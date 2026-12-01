@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>高级表达 — 言己 · OwnWords</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Noto+Serif+SC:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --ink: #1a1410;
+      --ink-mid: #4a3f35;
+      --ink-light: #8c7b6e;
+      --ink-ghost: #c4b5a8;
+      --paper: #faf7f2;
+      --paper-warm: #f2ede4;
+      --paper-deep: #e8e0d4;
+      --amber: #c8813a;
+      --amber-soft: #e8b87a;
+      --amber-pale: #f5e6cc;
+      --red-soft: #c85a3a;
+      --green-muted: #5a8a6a;
+    }
+
+    html, body {
+      height: 100%;
+      background: #ddd8cf;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      font-family: 'Noto Serif SC', serif;
+    }
+
+    .device {
+      width: 390px;
+      min-height: 100vh;
+      background: var(--paper);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .device::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      width: 390px;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 100;
+    }
+
+    .scroll-content {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 32px;
+    }
+
+    /* ── Top bar ── */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      padding: 52px 20px 14px;
+      gap: 8px;
+      position: sticky;
+      top: 0;
+      background: rgba(250, 247, 242, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      z-index: 10;
+      border-bottom: 1px solid var(--paper-deep);
+    }
+
+    .back-btn {
+      width: 36px;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: var(--paper-warm);
+      border: 1px solid var(--paper-deep);
+      text-decoration: none;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.2s;
+    }
+
+    .back-btn:hover { background: var(--paper-deep); }
+
+    .back-btn svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    .top-bar-title {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--ink);
+      flex: 1;
+    }
+
+    /* ── Hero header ── */
+    .hero {
+      padding: 32px 24px 28px;
+      background: linear-gradient(180deg, var(--paper-warm) 0%, var(--paper) 100%);
+      border-bottom: 1px solid var(--paper-deep);
+      opacity: 0;
+      animation: fadeUp 0.5s ease 0.1s forwards;
+    }
+
+    .hero-emoji {
+      font-size: 52px;
+      line-height: 1;
+      margin-bottom: 14px;
+      display: block;
+    }
+
+    .hero-title {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 26px;
+      font-weight: 600;
+      color: var(--ink);
+      line-height: 1.2;
+      margin-bottom: 6px;
+    }
+
+    .hero-subtitle {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 13px;
+      color: var(--ink-light);
+      font-weight: 300;
+      margin-bottom: 20px;
+    }
+
+    /* Progress in hero */
+    .hero-progress-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 8px;
+    }
+
+    .hero-progress-text {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 12px;
+      color: var(--ink-light);
+    }
+
+    .hero-progress-count {
+      font-family: 'Playfair Display', serif;
+      font-size: 13px;
+      color: var(--ink-mid);
+    }
+
+    .hero-progress-count em {
+      font-style: normal;
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--amber);
+    }
+
+    .progress-track {
+      height: 5px;
+      background: var(--paper-deep);
+      border-radius: 3px;
+      overflow: hidden;
+      margin-bottom: 20px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0;
+      background: linear-gradient(90deg, var(--amber) 0%, var(--amber-soft) 100%);
+      border-radius: 3px;
+      transition: width 1.2s cubic-bezier(0.4, 0, 0.2, 1) 0.6s;
+    }
+
+    /* Confirmed button */
+    .btn-confirmed {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 14px;
+      background: var(--ink);
+      color: var(--paper-warm);
+      border: none;
+      border-radius: 12px;
+      font-family: 'Noto Serif SC', serif;
+      font-size: 15px;
+      font-weight: 500;
+      cursor: default;
+      letter-spacing: 0.3px;
+    }
+
+    .btn-confirmed svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    /* ── Word list section ── */
+    .word-section {
+      padding: 24px 24px 0;
+      opacity: 0;
+      animation: fadeUp 0.5s ease 0.25s forwards;
+    }
+
+    .word-section-title {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-light);
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      margin-bottom: 14px;
+    }
+
+    .word-list {
+      border: 1px solid var(--paper-deep);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+
+    .word-row {
+      display: flex;
+      align-items: center;
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--paper-deep);
+      gap: 12px;
+      transition: background 0.15s ease;
+    }
+
+    .word-row:last-child { border-bottom: none; }
+    .word-row:hover { background: var(--paper-warm); }
+
+    .word-index {
+      font-family: 'Playfair Display', serif;
+      font-size: 11px;
+      color: var(--ink-ghost);
+      width: 18px;
+      flex-shrink: 0;
+      text-align: right;
+    }
+
+    .word-en {
+      font-family: 'Playfair Display', serif;
+      font-size: 14px;
+      color: var(--ink);
+      font-weight: 600;
+      flex: 1;
+    }
+
+    .word-dot {
+      width: 3px;
+      height: 3px;
+      background: var(--ink-ghost);
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .word-zh {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 13px;
+      color: var(--ink-mid);
+      font-weight: 300;
+      text-align: right;
+    }
+
+    .word-tag {
+      display: inline-block;
+      background: var(--amber-pale);
+      color: var(--amber);
+      font-family: 'Noto Serif SC', serif;
+      font-size: 9px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      margin-left: 4px;
+      vertical-align: middle;
+    }
+
+    /* Expand button */
+    .expand-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 13px;
+      background: var(--paper-warm);
+      border: 1px solid var(--paper-deep);
+      border-radius: 12px;
+      margin-top: 10px;
+      font-family: 'Noto Serif SC', serif;
+      font-size: 13px;
+      color: var(--ink-mid);
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .expand-btn:hover {
+      background: var(--amber-pale);
+      border-color: var(--amber-soft);
+      color: var(--amber);
+    }
+
+    .expand-count {
+      font-family: 'Playfair Display', serif;
+      font-weight: 600;
+    }
+
+    @keyframes fadeUp {
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .word-row {
+      opacity: 0;
+      transform: translateX(-8px);
+    }
+
+    .word-row:nth-child(1)  { animation: slideIn 0.35s ease 0.3s  forwards; }
+    .word-row:nth-child(2)  { animation: slideIn 0.35s ease 0.35s forwards; }
+    .word-row:nth-child(3)  { animation: slideIn 0.35s ease 0.4s  forwards; }
+    .word-row:nth-child(4)  { animation: slideIn 0.35s ease 0.45s forwards; }
+    .word-row:nth-child(5)  { animation: slideIn 0.35s ease 0.5s  forwards; }
+    .word-row:nth-child(6)  { animation: slideIn 0.35s ease 0.55s forwards; }
+    .word-row:nth-child(7)  { animation: slideIn 0.35s ease 0.6s  forwards; }
+    .word-row:nth-child(8)  { animation: slideIn 0.35s ease 0.65s forwards; }
+    .word-row:nth-child(9)  { animation: slideIn 0.35s ease 0.7s  forwards; }
+    .word-row:nth-child(10) { animation: slideIn 0.35s ease 0.75s forwards; }
+
+    @keyframes slideIn {
+      to { opacity: 1; transform: translateX(0); }
+    }
+  </style>
+</head>
+<body>
+<div class="device">
+  <div class="scroll-content">
+
+    <!-- Top Bar -->
+    <div class="top-bar">
+      <a href="M2-P2.1-词库管理首页.html" class="back-btn">
+        <svg viewBox="0 0 16 16" fill="none">
+          <path d="M10 3L5 8l5 5" stroke="#4a3f35" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </a>
+      <span class="top-bar-title">高级表达</span>
+    </div>
+
+    <!-- Hero -->
+    <div class="hero">
+      <span class="hero-emoji">🌟</span>
+      <div class="hero-title">高级表达</div>
+      <div class="hero-subtitle">120 个词汇 · 适合有基础的学习者</div>
+
+      <div class="hero-progress-label">
+        <span class="hero-progress-text">学习进度</span>
+        <span class="hero-progress-count"><em>12</em> / 120 个词</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+
+      <button class="btn-confirmed">
+        <svg viewBox="0 0 16 16" fill="none">
+          <path d="M3 8l3.5 3.5L13 4.5" stroke="#faf7f2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        已加入学习队列
+      </button>
+    </div>
+
+    <!-- Word List -->
+    <div class="word-section">
+      <div class="word-section-title">词汇预览（前 10 个）</div>
+
+      <div class="word-list">
+        <div class="word-row">
+          <span class="word-index">1</span>
+          <span class="word-en">Resilience <span class="word-tag">已学</span></span>
+          <span class="word-dot"></span>
+          <span class="word-zh">韧性</span>
+        </div>
+        <div class="word-row">
+          <span class="word-index">2</span>
+          <span class="word-en">Empathy <span class="word-tag">已学</span></span>
+          <span class="word-dot"></span>
+          <span class="word-zh">共情</span>
+        </div>
+        <div class="word-row">
+          <span class="word-index">3</span>
+          <span class="word-en">Meticulous</span>
+          <span class="word-dot"></span>
+          <span class="word-zh">一丝不苟</span>
+        </div>
+        <div class="word-row">
+          <span class="word-index">4</span>
+          <span class="word-en">Eloquent</span>
+          <span class="word-dot"></span>
+          <span class="word-zh">口才出众的</span>
+        </div>
+        <div class="word-row">
+          <span class="word-index">5</span>
+          <span class="word-en">Tenacious</span>
+          <span class="word-dot"></span>
+          <span class="word-zh">坚韧不拔的</span>
+        </div>
+        <div class="word-row">
+          <span class="word-index">6</span>
+          <span class="word-en">Pragmatic</span>
+          <span class="word-dot"></span>
+          <span class="word-zh">务实的</span>
+        </div>
+        <div class="word-row">
+          <span class="word-index">7</span>
+          <span class="word-en">Candid</span>
+          <span class="word-dot"></span>
+          <span class="word-zh">坦率的</span>
+        </div>
+        <div class="word-row">
+          <span class="word-index">8</span>
+          <span class="word-en">Nuanced</span>
+          <span class="word-dot"></span>
+          <span class="word-zh">细致入微的</span>
+        </div>
+        <div class="word-row">
+          <span class="word-index">9</span>
+          <span class="word-en">Astute</span>
+          <span class="word-dot"></span>
+          <span class="word-zh">精明的</span>
+        </div>
+        <div class="word-row">
+          <span class="word-index">10</span>
+          <span class="word-en">Articulate</span>
+          <span class="word-dot"></span>
+          <span class="word-zh">表达清晰的</span>
+        </div>
+      </div>
+
+      <button class="expand-btn">
+        查看全部 <span class="expand-count">120</span> 个 ↓
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  // Animate progress bar after load
+  window.addEventListener('load', () => {
+    setTimeout(() => {
+      document.getElementById('progressFill').style.width = '10%';
+    }, 200);
+  });
+</script>
+</body>
+</html>

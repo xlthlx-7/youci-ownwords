@@ -1,0 +1,78 @@
+"""Validated material generation with display-only incremental previews."""
+import hashlib
+import json
+from fastapi import APIRouter,Request
+from fastapi.responses import StreamingResponse
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from ownwords.ai import BASE_PROMPT,PROMPTS,MATERIAL_PROMPT,validate_operation,checked_result,anchor_context
+from ownwords.ai_schemas import AiInput,OUTPUTS
+from ownwords.db import OWNER_ID
+from ownwords.models import AiRequest,Tag,Scene
+from ownwords.questions import event
+from ownwords.json_preview import anchor_preview
+from ownwords.services import problem
+from ownwords.providers.text import CloudTextProvider
+from ownwords.providers.transcription import ProviderError
+
+router=APIRouter(prefix='/api/v1/anchors',tags=['anchors'])
+
+
+@router.post('/stream')
+def stream_anchor(payload:AiInput,request:Request):
+    validate_operation('anchor',payload)
+    settings=request.app.state.settings;provider=request.app.state.text_provider;factory=request.app.state.session_factory
+    if provider is None and not settings.text_configured:problem(503,'TEXT_NOT_CONFIGURED','尚未配置文本 AI 服务')
+    context=anchor_context(payload)
+    digest=hashlib.sha256(json.dumps(['anchor',payload.model_dump(exclude={'client_request_id'})],sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+    with factory() as db:
+        previous=db.scalar(select(AiRequest).where(AiRequest.owner_id==OWNER_ID,AiRequest.client_request_id==payload.client_request_id))
+        if previous:
+            if previous.operation!='anchor' or previous.request_hash!=digest:problem(409,'AI_REQUEST_CONFLICT','请求内容已变化，请重新生成')
+            if previous.status=='succeeded':
+                return StreamingResponse(iter([event('done',{'result':previous.result})]),media_type='text/event-stream')
+            if previous.status=='failed':problem(502,previous.error_code,previous.error_message)
+            problem(409,'AI_IN_PROGRESS','上次生成尚未确认，请稍后恢复；不会自动重复调用')
+        context['existing_tags']=list(db.scalars(select(Tag.name).where(Tag.owner_id==OWNER_ID).order_by(Tag.name).limit(100)))
+        context['existing_scenes']=list(db.scalars(select(Scene.name).where(Scene.owner_id==OWNER_ID).order_by(Scene.name).limit(100)))
+        record=AiRequest(owner_id=OWNER_ID,client_request_id=payload.client_request_id,request_hash=digest,operation='anchor');db.add(record)
+        try:db.commit()
+        except IntegrityError:
+            db.rollback();problem(409,'AI_IN_PROGRESS','请求已提交，请稍后恢复')
+        record_id=record.id
+    def generate():
+        completed=False
+        try:
+            yield event('start',{})
+            client=provider or CloudTextProvider(settings);prompt=BASE_PROMPT+PROMPTS['anchor']+MATERIAL_PROMPT
+            schema=OUTPUTS['anchor'].model_json_schema()
+            if hasattr(client,'stream_material'):chunks=client.stream_material(prompt,context,schema)
+            else:chunks=[json.dumps(client.complete(prompt,context,schema),ensure_ascii=False)]
+            raw='';last=None
+            for chunk in chunks:
+                raw+=chunk
+                if len(raw)>200_000:raise ProviderError('TEXT_INVALID_RESULT','生成内容过长，未保存')
+                try:preview=anchor_preview(raw)
+                except (ValueError,TypeError):preview=None
+                if preview is not None and preview!=last:
+                    last=preview;yield event('preview',{'preview':preview})
+            result=checked_result('anchor',payload,json.loads(raw))
+            with factory() as db:
+                record=db.get(AiRequest,record_id);record.status='succeeded';record.result=result;db.commit()
+            completed=True
+            yield event('done',{'result':result})
+        except GeneratorExit:raise
+        except Exception as exc:
+            code=exc.code if isinstance(exc,ProviderError) else 'TEXT_INVALID_RESULT'
+            message=exc.message if isinstance(exc,ProviderError) else '生成内容未通过完整校验，请调整回答后重试；预览未保存'
+            with factory() as db:
+                record=db.get(AiRequest,record_id);record.status='failed';record.error_code=code;record.error_message=message;db.commit()
+            completed=True
+            yield event('error',{'code':code,'message':message})
+        finally:
+            if not completed:
+                with factory() as db:
+                    record=db.get(AiRequest,record_id)
+                    if record and record.status not in ('succeeded','failed'):
+                        record.status='failed';record.error_code='AI_INTERRUPTED';record.error_message='生成连接中断，预览未保存，请重新生成';db.commit()
+    return StreamingResponse(generate(),media_type='text/event-stream',headers={'Cache-Control':'no-cache','X-Accel-Buffering':'no'})

@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>记忆锚点对话 · 言己 · OwnWords</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Noto+Serif+SC:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1a1410;
+    --ink-mid: #4a3f35;
+    --ink-light: #8c7b6e;
+    --ink-ghost: #c4b5a8;
+    --paper: #faf7f2;
+    --paper-warm: #f2ede4;
+    --paper-deep: #e8e0d4;
+    --amber: #c8813a;
+    --amber-soft: #e8b87a;
+    --amber-pale: #f5e6cc;
+    --red-soft: #c85a3a;
+    --green-muted: #5a8a6a;
+    --blue-muted: #4a6a8a;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    font-family: 'Noto Serif SC', serif;
+    background: var(--paper);
+    color: var(--ink);
+    max-width: 390px;
+    margin: 0 auto;
+    min-height: 100vh;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.3;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)' opacity='0.4'/%3E%3C/svg%3E");
+  }
+
+  /* Top bar */
+  .top-bar {
+    position: fixed;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 100%;
+    max-width: 390px;
+    z-index: 100;
+    background: var(--paper);
+    border-bottom: 1px solid var(--paper-deep);
+    padding: 48px 16px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .back-btn {
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: white;
+    border: 1px solid var(--paper-deep);
+    box-shadow: 0 1px 4px rgba(26,20,16,0.07);
+    cursor: pointer;
+    text-decoration: none;
+    font-size: 15px;
+    color: var(--ink-mid);
+    flex-shrink: 0;
+    transition: transform 0.15s ease;
+  }
+
+  .back-btn:active { transform: scale(0.9); }
+
+  .word-chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--ink);
+    border-radius: 20px;
+    padding: 6px 14px;
+    flex: 1;
+  }
+
+  .chip-word {
+    font-family: 'Playfair Display', serif;
+    font-size: 13px;
+    font-weight: 700;
+    color: white;
+    letter-spacing: 0.06em;
+  }
+
+  .chip-dot {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: var(--amber-soft);
+  }
+
+  .chip-meaning {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 11px;
+    font-weight: 300;
+    color: var(--ink-ghost);
+    letter-spacing: 0.04em;
+  }
+
+  /* Chat area */
+  .chat-area {
+    flex: 1;
+    padding: 116px 16px 160px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* AI bubble */
+  .bubble-ai {
+    align-self: flex-start;
+    max-width: 82%;
+    background: white;
+    border: 1px solid var(--paper-deep);
+    border-radius: 4px 16px 16px 16px;
+    padding: 16px 18px;
+    box-shadow: 0 2px 12px rgba(26,20,16,0.06);
+    opacity: 0;
+    transform: translateY(12px) translateX(-8px);
+    animation: fadeSlideRight 0.5s ease forwards 0.3s;
+    position: relative;
+  }
+
+  .bubble-ai-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .ai-avatar {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--ink);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    color: var(--amber-soft);
+    font-family: 'Playfair Display', serif;
+    font-weight: 700;
+    letter-spacing: 0;
+  }
+
+  .ai-name {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 10px;
+    font-weight: 400;
+    color: var(--ink-light);
+    letter-spacing: 0.06em;
+  }
+
+  .bubble-text {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--ink-mid);
+    line-height: 1.85;
+  }
+
+  .bubble-text .highlight-word {
+    color: var(--amber);
+    font-weight: 500;
+  }
+
+  /* Typewriter cursor */
+  .typewriter-cursor {
+    display: inline-block;
+    width: 2px;
+    height: 14px;
+    background: var(--amber);
+    margin-left: 2px;
+    vertical-align: middle;
+    animation: blink 0.8s step-end infinite;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+  }
+
+  /* Subtle hint below AI bubble */
+  .bubble-hint {
+    align-self: flex-start;
+    font-family: 'Noto Serif SC', serif;
+    font-size: 11px;
+    font-weight: 300;
+    color: var(--ink-ghost);
+    padding: 0 4px;
+    opacity: 0;
+    animation: fadeIn 0.4s ease forwards 1.2s;
+    letter-spacing: 0.04em;
+  }
+
+  /* User bubble */
+  .bubble-user {
+    align-self: flex-end;
+    max-width: 78%;
+    background: var(--amber-pale);
+    border: 1px solid rgba(200,129,58,0.2);
+    border-radius: 16px 4px 16px 16px;
+    padding: 14px 16px;
+    box-shadow: 0 2px 8px rgba(200,129,58,0.1);
+    opacity: 0;
+    transform: translateY(12px) translateX(8px);
+    animation: fadeSlideLeft 0.5s ease forwards 1.6s;
+  }
+
+  .user-text {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--ink-mid);
+    line-height: 1.8;
+  }
+
+  /* Input area */
+  .input-area {
+    position: fixed;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 100%;
+    max-width: 390px;
+    background: var(--paper);
+    border-top: 1px solid var(--paper-deep);
+    padding: 12px 16px 34px;
+    z-index: 100;
+  }
+
+  .textarea-wrap {
+    background: white;
+    border: 1px solid var(--paper-deep);
+    border-radius: 14px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-shadow: 0 1px 6px rgba(26,20,16,0.05);
+    transition: border-color 0.2s ease;
+  }
+
+  .textarea-wrap:focus-within {
+    border-color: var(--amber-soft);
+  }
+
+  .story-textarea {
+    width: 100%;
+    border: none;
+    outline: none;
+    resize: none;
+    font-family: 'Noto Serif SC', serif;
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--ink-mid);
+    background: transparent;
+    line-height: 1.7;
+    min-height: 48px;
+    caret-color: var(--amber);
+  }
+
+  .story-textarea::placeholder {
+    color: var(--ink-ghost);
+    font-weight: 300;
+  }
+
+  .textarea-footer {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .char-counter {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 11px;
+    font-weight: 300;
+    color: var(--ink-ghost);
+  }
+
+  .submit-row {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .submit-btn {
+    background: var(--ink);
+    color: white;
+    font-family: 'Noto Serif SC', serif;
+    font-size: 14px;
+    font-weight: 500;
+    padding: 12px 24px;
+    border-radius: 12px;
+    border: none;
+    cursor: pointer;
+    letter-spacing: 0.06em;
+    box-shadow: 0 3px 12px rgba(26,20,16,0.15);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    text-decoration: none;
+    display: inline-block;
+    text-align: center;
+  }
+
+  .submit-btn:active {
+    transform: scale(0.96);
+    box-shadow: 0 1px 6px rgba(26,20,16,0.1);
+  }
+
+  @keyframes fadeSlideRight {
+    to { opacity: 1; transform: translateY(0) translateX(0); }
+  }
+
+  @keyframes fadeSlideLeft {
+    to { opacity: 1; transform: translateY(0) translateX(0); }
+  }
+
+  @keyframes fadeIn {
+    to { opacity: 1; }
+  }
+
+  /* Scroll indicator fade */
+  .chat-area::-webkit-scrollbar { display: none; }
+</style>
+</head>
+<body>
+
+<!-- Top Bar -->
+<div class="top-bar">
+  <a href="M1-P1.1-词汇卡片.html" class="back-btn">←</a>
+  <div class="word-chip">
+    <span class="chip-word">RESILIENCE</span>
+    <span class="chip-dot"></span>
+    <span class="chip-meaning">韧性 · 复原力</span>
+  </div>
+</div>
+
+<!-- Chat Area -->
+<div class="chat-area">
+
+  <!-- AI Bubble -->
+  <div class="bubble-ai">
+    <div class="bubble-ai-label">
+      <div class="ai-avatar">W</div>
+      <span class="ai-name">言己 · OwnWords</span>
+    </div>
+    <div class="bubble-text" id="aiText"></div>
+  </div>
+
+  <div class="bubble-hint">用中文或英文都完全没问题 ✦</div>
+
+  <!-- User Bubble -->
+  <div class="bubble-user">
+    <div class="user-text">考研那年我生病了，但我还是坚持复习考上了</div>
+  </div>
+
+</div>
+
+<!-- Input Area -->
+<div class="input-area">
+  <div class="textarea-wrap">
+    <textarea class="story-textarea" placeholder="说说你的故事..." rows="2" maxlength="500" id="storyInput" oninput="updateCounter()">考研那年我生病了，但我还是坚持复习考上了</textarea>
+    <div class="textarea-footer">
+      <span class="char-counter" id="charCounter">24 / 500</span>
+    </div>
+  </div>
+  <div class="submit-row">
+    <a href="M1-P1.3-例句生成结果.html" class="submit-btn">生成例句 →</a>
+  </div>
+</div>
+
+<script>
+  // Typewriter animation
+  const aiMessage = "你人生中哪一次经历，最能体现 Resilience？\n\n用中文告诉我也完全没问题。";
+  const el = document.getElementById('aiText');
+  let i = 0;
+
+  function typeWriter() {
+    if (i < aiMessage.length) {
+      const char = aiMessage[i];
+      if (char === '\n') {
+        el.innerHTML = el.innerHTML.replace(/<span class="typewriter-cursor"><\/span>/, '') + '<br>';
+      } else {
+        el.innerHTML = el.innerHTML.replace(/<span class="typewriter-cursor"><\/span>/, '') + char;
+      }
+      el.innerHTML += '<span class="typewriter-cursor"></span>';
+      i++;
+      const highlightWord = 'Resilience';
+      setTimeout(typeWriter, char === '\n' ? 80 : 45);
+    } else {
+      // Replace cursor with permanent amber highlight on "Resilience"
+      el.innerHTML = el.innerHTML
+        .replace('<span class="typewriter-cursor"></span>', '')
+        .replace('Resilience', '<span class="highlight-word">Resilience</span>');
+    }
+  }
+
+  setTimeout(typeWriter, 600);
+
+  function updateCounter() {
+    const input = document.getElementById('storyInput');
+    document.getElementById('charCounter').textContent = input.value.length + ' / 500';
+  }
+</script>
+
+</body>
+</html>

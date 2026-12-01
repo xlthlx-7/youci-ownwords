@@ -1,0 +1,104 @@
+from typing import Literal
+from pydantic import Field, model_validator
+from ownwords.learning import StrictModel, LearningSupport, validate_support
+from ownwords.schemas import SentenceInput
+
+
+class Message(StrictModel):
+    role: Literal['user', 'assistant']
+    content: str = Field(min_length=1, max_length=2000)
+
+
+class AiInput(StrictModel):
+    client_request_id: str = Field(min_length=8, max_length=80)
+    source: Literal['word', 'scene', 'custom']
+    scene: str = Field(default='', max_length=40)
+    task: str = Field(default='', max_length=300)
+    target: str = Field(default='', max_length=80)
+    length: Literal['sentence', 'paragraph'] = 'paragraph'
+    original_text: str = Field(default='', max_length=5000)
+    messages: list[Message] = Field(default_factory=list, max_length=40)
+
+    @model_validator(mode='after')
+    def bounded_conversation(self):
+        # Includes role prefixes in the source text that will be saved with a proposal.
+        if len(self.transcript()) > 5000:
+            raise ValueError('对话依据超过 5000 字符，请基于已有信息生成或精简')
+        for i, message in enumerate(self.messages):
+            if message.role != ('assistant' if i % 2 == 0 else 'user'):
+                raise ValueError('对话必须从 Agent 提问开始并交替进行')
+        return self
+
+    def transcript(self):
+        return '\n'.join(('我：' if m.role == 'user' else 'Agent：') + m.content for m in self.messages)
+
+
+class Tasks(StrictModel):
+    tasks: list[str] = Field(min_length=3, max_length=3)
+
+    @model_validator(mode='after')
+    def valid_tasks(self):
+        if any(not x.strip() or len(x) > 300 for x in self.tasks) or len(set(self.tasks)) != 3:
+            raise ValueError('需要三个不同的非空任务')
+        return self
+
+
+class WordRecommendation(StrictModel):
+    text: str = Field(min_length=1, max_length=80)
+    meaning_zh: str = Field(min_length=1, max_length=200)
+    reason_zh: str = Field(min_length=1, max_length=300)
+
+
+class Words(StrictModel):
+    words: list[WordRecommendation] = Field(min_length=3, max_length=3)
+
+    @model_validator(mode='after')
+    def distinct_words(self):
+        if len({w.text.casefold() for w in self.words}) != 3:
+            raise ValueError('词组推荐不能重复')
+        return self
+
+
+class ChatReply(StrictModel):
+    reply: str = Field(min_length=1, max_length=1000)
+    ready_to_generate: bool
+    missing_information: list[str] = Field(max_length=5)
+
+
+class GeneratedMaterial(StrictModel):
+    memory_anchor: str = Field(default='', max_length=300)
+    title: str = Field(min_length=1, max_length=120)
+    task: str = Field(min_length=1, max_length=300)
+    scenes: list[str] = Field(min_length=1, max_length=10)
+    tags: list[str] = Field(default_factory=list, max_length=10)
+    words: list[str] = Field(max_length=20)
+    sentences: list[SentenceInput] = Field(min_length=1, max_length=30)
+    learning_support: LearningSupport
+
+    @model_validator(mode='after')
+    def valid_material(self):
+        from ownwords.schemas import ExpressionFields
+        ExpressionFields(title=self.title, task=self.task, scenes=self.scenes, words=self.words, tags=self.tags,
+                         sentences=self.sentences, learning_support=self.learning_support)
+        validate_support(self.learning_support, self.sentences, self.words)
+        return self
+
+
+class Proposal(StrictModel):
+    status: Literal['ready', 'needs_input']
+    missing_information: list[str] = Field(max_length=8)
+    warnings: list[str] = Field(max_length=8)
+    material: GeneratedMaterial | None
+
+    @model_validator(mode='after')
+    def consistent_status(self):
+        if self.status == 'ready' and self.material is None:
+            raise ValueError('成功结果必须包含材料')
+        if self.status == 'needs_input' and (self.material is not None or not self.missing_information):
+            raise ValueError('信息不足时必须明确追问，不得生成替代故事')
+        if any(not x.strip() or len(x) > 500 for x in self.missing_information + self.warnings):
+            raise ValueError('补充说明过长或为空')
+        return self
+
+
+OUTPUTS = {'tasks': Tasks, 'words': Words, 'chat': ChatReply, 'generate': Proposal, 'complete': Proposal, 'anchor': Proposal}

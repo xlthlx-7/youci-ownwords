@@ -1,0 +1,22 @@
+{
+  "name": "ownwords",
+  "private": true,
+  "version": "0.1.0",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "workspaces": [
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "start": "node scripts/dev.mjs --production",
+    "setup": "node scripts/setup.mjs",
+    "build": "npm run build --workspace apps/web",
+    "check": "npm run check --workspace apps/web",
+    "test": "npm run test --workspace apps/web",
+    "test:api": "node scripts/api.mjs test",
+    "backup": "node scripts/api.mjs backup",
+    "migrate": "node scripts/api.mjs migrate"
+  }
+}

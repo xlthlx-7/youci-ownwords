@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>言己 · OwnWords · 中文例句输入</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Noto+Serif+SC:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --ink: #1a1410;
+    --ink-mid: #4a3f35;
+    --ink-light: #8c7b6e;
+    --ink-ghost: #c4b5a8;
+    --paper: #faf7f2;
+    --paper-warm: #f2ede4;
+    --paper-deep: #e8e0d4;
+    --amber: #c8813a;
+    --amber-soft: #e8b87a;
+    --amber-pale: #f5e6cc;
+    --red-soft: #c85a3a;
+    --green-muted: #5a8a6a;
+  }
+
+  html, body {
+    height: 100%;
+    background: #2a2420;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+  }
+
+  .device {
+    width: 100%;
+    max-width: 390px;
+    min-height: 100vh;
+    background: var(--paper);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    font-family: 'Noto Serif SC', serif;
+  }
+
+  .device::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    max-width: 390px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23noise)' opacity='0.035'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  .progress-strip {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: var(--paper-deep);
+    z-index: 10;
+  }
+  .progress-strip-fill {
+    height: 100%;
+    width: 60%;
+    background: linear-gradient(90deg, var(--amber), var(--amber-soft));
+    border-radius: 0 2px 2px 0;
+  }
+
+  .top-bar {
+    padding: 16px 20px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: relative;
+  }
+
+  .btn-close {
+    width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; border-radius: 50%;
+    transition: background 0.2s;
+    border: none; background: transparent;
+    color: var(--ink-mid); font-size: 18px;
+  }
+  .btn-close:hover { background: var(--paper-deep); }
+
+  .top-center {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    position: absolute; left: 50%; transform: translateX(-50%);
+  }
+
+  .progress-label {
+    font-family: 'Playfair Display', serif;
+    font-size: 13px; color: var(--ink-mid);
+    letter-spacing: 0.05em; font-weight: 500;
+  }
+
+  .dot-track { display: flex; gap: 5px; }
+  .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--paper-deep);
+  }
+  .dot.filled { background: var(--amber); }
+  .dot.current { background: var(--amber-soft); box-shadow: 0 0 0 2px var(--amber-pale); }
+
+  /* Content */
+  .content {
+    flex: 1;
+    padding: 8px 20px 24px;
+    display: flex; flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .question-hint {
+    text-align: center;
+    font-size: 12px; color: var(--ink-light);
+    letter-spacing: 0.08em;
+    margin-bottom: 22px; font-weight: 300;
+  }
+
+  /* Sentence card */
+  .sentence-card {
+    background: var(--paper-warm);
+    border: 1px solid var(--paper-deep);
+    border-radius: 16px;
+    padding: 28px 24px;
+    margin-bottom: 14px;
+    position: relative;
+    box-shadow: 0 2px 20px rgba(26,20,16,0.06), inset 0 1px 0 rgba(255,255,255,0.6);
+  }
+
+  .card-tag {
+    font-size: 10px; color: var(--ink-ghost);
+    letter-spacing: 0.15em;
+    margin-bottom: 14px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card-tag::before, .card-tag::after {
+    content: ''; flex: 1; height: 1px; background: var(--paper-deep);
+  }
+
+  .sentence-text-zh {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 17px; line-height: 1.85;
+    color: var(--ink); font-weight: 400;
+    letter-spacing: 0.04em;
+  }
+
+  .blank-zh {
+    display: inline-block;
+    min-width: 80px;
+    border-bottom: 2px dashed var(--amber-soft);
+    margin: 0 3px;
+    vertical-align: middle;
+    height: 22px;
+    text-align: center;
+  }
+
+  /* Hint */
+  .hint-letter {
+    text-align: center;
+    font-family: 'Playfair Display', serif;
+    font-size: 13px;
+    color: var(--amber);
+    letter-spacing: 0.1em;
+    margin-bottom: 22px;
+    font-style: italic;
+  }
+
+  /* Input field */
+  .input-wrapper {
+    position: relative;
+    margin-bottom: 14px;
+  }
+
+  .word-input {
+    width: 100%;
+    padding: 16px 20px;
+    font-family: 'Playfair Display', serif;
+    font-size: 22px;
+    font-weight: 500;
+    color: var(--ink);
+    background: var(--paper-warm);
+    border: 2px solid var(--paper-deep);
+    border-radius: 12px;
+    outline: none;
+    text-align: center;
+    letter-spacing: 0.06em;
+    transition: border-color 0.25s, box-shadow 0.25s, background 0.25s;
+    caret-color: var(--amber);
+  }
+
+  .word-input:focus {
+    border-color: var(--amber-soft);
+    box-shadow: 0 0 0 4px var(--amber-pale);
+    background: #fff;
+  }
+
+  .word-input.correct {
+    border-color: var(--green-muted);
+    box-shadow: 0 0 0 4px rgba(90,138,106,0.12);
+    background: #f0f7f2;
+    color: var(--green-muted);
+  }
+
+  .word-input.incorrect {
+    border-color: var(--red-soft);
+    box-shadow: 0 0 0 4px rgba(200,90,58,0.1);
+    background: #fdf3f0;
+    color: var(--red-soft);
+  }
+
+  /* Input feedback icon */
+  .input-feedback {
+    position: absolute;
+    right: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 20px;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .input-feedback.visible { opacity: 1; }
+
+  /* Confirm button */
+  .btn-confirm {
+    width: 100%;
+    padding: 15px;
+    background: var(--ink);
+    color: var(--paper);
+    border: none; border-radius: 12px;
+    font-family: 'Noto Serif SC', serif;
+    font-size: 15px; font-weight: 500;
+    letter-spacing: 0.12em;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    margin-bottom: 20px;
+  }
+  .btn-confirm:hover {
+    background: var(--ink-mid);
+    transform: translateY(-1px);
+    box-shadow: 0 6px 20px rgba(26,20,16,0.2);
+  }
+  .btn-confirm:disabled {
+    background: var(--paper-deep);
+    color: var(--ink-ghost);
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+  }
+  .btn-confirm.confirmed {
+    background: var(--green-muted);
+  }
+
+  /* Analysis / result panel */
+  .result-panel {
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+    opacity: 0;
+  }
+  .result-panel.open {
+    max-height: 500px;
+    opacity: 1;
+    transition: max-height 0.5s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s ease 0.1s;
+  }
+
+  .result-inner {
+    padding-top: 4px;
+  }
+
+  .result-en-card {
+    background: var(--paper-warm);
+    border: 1px solid var(--paper-deep);
+    border-radius: 14px;
+    padding: 20px 20px;
+    margin-bottom: 10px;
+    box-shadow: 0 1px 8px rgba(26,20,16,0.04);
+  }
+
+  .result-en-text {
+    font-family: 'Playfair Display', serif;
+    font-size: 15px;
+    line-height: 1.75;
+    color: var(--ink-mid);
+    font-style: italic;
+  }
+
+  .result-en-text .keyword {
+    color: var(--amber);
+    font-style: normal;
+    font-weight: 700;
+  }
+
+  .result-divider {
+    height: 1px;
+    background: var(--paper-deep);
+    margin: 14px 0;
+  }
+
+  .result-zh-text {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 14px;
+    line-height: 1.8;
+    color: var(--ink-light);
+    font-weight: 300;
+  }
+
+  /* Bottom */
+  .bottom-area {
+    padding: 0 20px 40px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .divider-line {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--paper-deep), transparent);
+  }
+  .btn-next {
+    width: 100%; padding: 16px;
+    background: var(--ink); color: var(--paper);
+    border: none; border-radius: 12px;
+    font-family: 'Noto Serif SC', serif;
+    font-size: 15px; font-weight: 500;
+    letter-spacing: 0.1em; cursor: pointer;
+    transition: all 0.3s ease;
+    display: none; align-items: center; justify-content: center;
+    gap: 8px; text-decoration: none;
+  }
+  .btn-next.visible { display: flex; animation: slideUp 0.35s ease; }
+  .btn-next:hover {
+    background: var(--ink-mid);
+    transform: translateY(-1px);
+    box-shadow: 0 6px 20px rgba(26,20,16,0.2);
+  }
+
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .page-ornament {
+    text-align: center; font-size: 11px;
+    color: var(--ink-ghost); letter-spacing: 6px;
+  }
+
+  /* Shake animation for wrong */
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-6px); }
+    40% { transform: translateX(6px); }
+    60% { transform: translateX(-4px); }
+    80% { transform: translateX(4px); }
+  }
+  .shake { animation: shake 0.4s ease; }
+</style>
+</head>
+<body>
+<div class="device">
+  <div class="progress-strip">
+    <div class="progress-strip-fill"></div>
+  </div>
+
+  <div class="top-bar">
+    <button class="btn-close" onclick="window.history.back()">✕</button>
+    <div class="top-center">
+      <span class="progress-label">3 / 5</span>
+      <div class="dot-track">
+        <div class="dot filled"></div>
+        <div class="dot filled"></div>
+        <div class="dot filled"></div>
+        <div class="dot current"></div>
+        <div class="dot"></div>
+      </div>
+    </div>
+    <div style="width:32px"></div>
+  </div>
+
+  <div class="content">
+    <p class="question-hint">看中文例句，输入对应的英文单词</p>
+
+    <!-- Chinese sentence card -->
+    <div class="sentence-card">
+      <div class="card-tag">中文例句</div>
+      <div class="sentence-text-zh">
+        备考研究生那年我生病了，但
+        <span class="blank-zh">&nbsp;</span>
+        推着我跑到了终点。
+      </div>
+    </div>
+
+    <!-- Hint -->
+    <p class="hint-letter">首字母提示：R</p>
+
+    <!-- Input -->
+    <div class="input-wrapper">
+      <input
+        type="text"
+        class="word-input"
+        id="wordInput"
+        placeholder="输入英文单词…"
+        autocomplete="off"
+        autocorrect="off"
+        spellcheck="false"
+        oninput="onInputChange()"
+        onkeydown="onKeyDown(event)"
+      >
+      <span class="input-feedback" id="inputFeedback"></span>
+    </div>
+
+    <!-- Confirm button -->
+    <button class="btn-confirm" id="confirmBtn" onclick="confirmAnswer()" disabled>确认</button>
+
+    <!-- Result / analysis panel -->
+    <div class="result-panel" id="resultPanel">
+      <div class="result-inner">
+        <div class="result-en-card">
+          <div class="result-en-text">
+            Despite falling ill during my grad school prep, my
+            <span class="keyword">resilience</span>
+            pushed me to the finish line.
+          </div>
+          <div class="result-divider"></div>
+          <div class="result-zh-text">
+            备考研究生那年我生病了，但<strong style="color:var(--amber);">韧性</strong>推着我跑到了终点。
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-area">
+    <div class="divider-line"></div>
+    <div class="page-ornament">❧</div>
+    <a href="M5-P5.1-Q5-回忆个人故事.html" id="nextBtn" class="btn-next" style="text-decoration:none;">
+      下一题 &nbsp;→
+    </a>
+  </div>
+</div>
+
+<script>
+  const correctAnswer = 'resilience';
+  let confirmed = false;
+
+  function onInputChange() {
+    const input = document.getElementById('wordInput');
+    const btn = document.getElementById('confirmBtn');
+    const val = input.value.trim();
+    btn.disabled = val.length === 0;
+  }
+
+  function onKeyDown(e) {
+    if (e.key === 'Enter') confirmAnswer();
+  }
+
+  function confirmAnswer() {
+    if (confirmed) return;
+    const input = document.getElementById('wordInput');
+    const val = input.value.trim().toLowerCase();
+
+    if (val === '') return;
+    confirmed = true;
+
+    const btn = document.getElementById('confirmBtn');
+    const feedback = document.getElementById('inputFeedback');
+
+    input.disabled = true;
+    btn.disabled = true;
+
+    if (val === correctAnswer) {
+      input.classList.add('correct');
+      feedback.textContent = '✓';
+      feedback.style.color = 'var(--green-muted)';
+      feedback.classList.add('visible');
+      btn.classList.add('confirmed');
+      btn.textContent = '正确 ✓';
+
+      // Show result panel
+      setTimeout(() => {
+        document.getElementById('resultPanel').classList.add('open');
+        document.getElementById('nextBtn').classList.add('visible');
+      }, 400);
+    } else {
+      input.classList.add('incorrect');
+      input.classList.add('shake');
+      feedback.textContent = '✗';
+      feedback.style.color = 'var(--red-soft)';
+      feedback.classList.add('visible');
+      btn.textContent = '正确答案：Resilience';
+      btn.style.background = 'var(--red-soft)';
+
+      // Show correct word visually
+      setTimeout(() => {
+        input.classList.remove('shake');
+        document.getElementById('resultPanel').classList.add('open');
+        document.getElementById('nextBtn').classList.add('visible');
+      }, 600);
+    }
+  }
+</script>
+</body>
+</html>

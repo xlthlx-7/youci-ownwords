@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>词库 — 言己 · OwnWords</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Noto+Serif+SC:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --ink: #1a1410;
+      --ink-mid: #4a3f35;
+      --ink-light: #8c7b6e;
+      --ink-ghost: #c4b5a8;
+      --paper: #faf7f2;
+      --paper-warm: #f2ede4;
+      --paper-deep: #e8e0d4;
+      --amber: #c8813a;
+      --amber-soft: #e8b87a;
+      --amber-pale: #f5e6cc;
+      --red-soft: #c85a3a;
+      --green-muted: #5a8a6a;
+    }
+
+    html, body {
+      height: 100%;
+      background: #ddd8cf;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      font-family: 'Noto Serif SC', serif;
+    }
+
+    .device {
+      width: 390px;
+      min-height: 100vh;
+      background: var(--paper);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Subtle paper texture */
+    .device::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      width: 390px;
+      background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 100;
+    }
+
+    /* ── Scrollable content ── */
+    .scroll-content {
+      flex: 1;
+      overflow-y: auto;
+      padding-bottom: 80px;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    /* ── Page header ── */
+    .page-header {
+      padding: 56px 24px 20px;
+      background: var(--paper);
+    }
+
+    .page-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 34px;
+      font-weight: 700;
+      color: var(--ink);
+      letter-spacing: -0.5px;
+      line-height: 1;
+      opacity: 0;
+      transform: translateY(12px);
+      animation: fadeUp 0.5s ease forwards;
+    }
+
+    .page-subtitle {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 12px;
+      color: var(--ink-light);
+      margin-top: 4px;
+      font-weight: 300;
+      opacity: 0;
+      animation: fadeUp 0.5s ease 0.1s forwards;
+    }
+
+    /* ── Section ── */
+    .section {
+      padding: 0 24px;
+      margin-top: 28px;
+      opacity: 0;
+      transform: translateY(16px);
+    }
+
+    .section.anim-1 { animation: fadeUp 0.5s ease 0.15s forwards; }
+    .section.anim-2 { animation: fadeUp 0.5s ease 0.25s forwards; }
+    .section.anim-3 { animation: fadeUp 0.5s ease 0.35s forwards; }
+    .section.anim-4 { animation: fadeUp 0.5s ease 0.45s forwards; }
+
+    .section-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .section-label {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ink-light);
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+    }
+
+    .section-link {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 12px;
+      color: var(--amber);
+      text-decoration: none;
+      font-weight: 400;
+    }
+
+    .section-link:hover { text-decoration: underline; }
+
+    /* ── Queue pills ── */
+    .queue-scroll-wrap {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      margin: 0 -24px;
+      padding: 0 24px;
+    }
+    .queue-scroll-wrap::-webkit-scrollbar { display: none; }
+
+    .queue-pills {
+      display: flex;
+      gap: 8px;
+      padding-bottom: 2px;
+      white-space: nowrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      background: var(--paper-warm);
+      border: 1px solid var(--paper-deep);
+      border-radius: 20px;
+      padding: 5px 12px;
+      font-family: 'Playfair Display', serif;
+      font-size: 12px;
+      color: var(--ink-mid);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .pill-more {
+      background: var(--amber-pale);
+      border-color: var(--amber-soft);
+      color: var(--amber);
+      font-family: 'Noto Serif SC', serif;
+    }
+
+    /* ── Divider ── */
+    .divider {
+      height: 1px;
+      background: var(--paper-deep);
+      margin: 24px 24px 0;
+    }
+
+    /* ── Library cards ── */
+    .lib-card {
+      background: var(--paper);
+      border: 1px solid var(--paper-deep);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: box-shadow 0.2s ease, transform 0.2s ease;
+      text-decoration: none;
+      color: inherit;
+    }
+
+    .lib-card:hover {
+      box-shadow: 0 4px 20px rgba(26,20,16,0.08);
+      transform: translateY(-1px);
+    }
+
+    .lib-card-top {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .lib-icon {
+      width: 44px;
+      height: 44px;
+      background: var(--paper-warm);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      flex-shrink: 0;
+    }
+
+    .lib-info { flex: 1; }
+
+    .lib-name {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink);
+      line-height: 1.3;
+    }
+
+    .lib-meta {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 11px;
+      color: var(--ink-light);
+      margin-top: 2px;
+      font-weight: 300;
+    }
+
+    .lib-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: #eef6f0;
+      border: 1px solid #b8d9c2;
+      border-radius: 10px;
+      padding: 3px 8px;
+      font-family: 'Noto Serif SC', serif;
+      font-size: 11px;
+      color: var(--green-muted);
+      font-weight: 500;
+    }
+
+    .lib-badge svg {
+      width: 10px;
+      height: 10px;
+    }
+
+    /* Progress bar */
+    .progress-wrap {
+      width: 100%;
+    }
+
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-family: 'Playfair Display', serif;
+      font-size: 10px;
+      color: var(--ink-ghost);
+      margin-bottom: 5px;
+    }
+
+    .progress-label span:first-child {
+      font-family: 'Noto Serif SC', serif;
+    }
+
+    .progress-track {
+      height: 3px;
+      background: var(--paper-deep);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--amber) 0%, var(--amber-soft) 100%);
+      border-radius: 2px;
+      transition: width 1s ease;
+    }
+
+    /* CTA button on card */
+    .lib-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--amber);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 16px;
+      font-family: 'Noto Serif SC', serif;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.2s ease;
+      align-self: flex-start;
+    }
+
+    .lib-btn:hover { background: var(--ink-mid); }
+
+    /* ── Custom card ── */
+    .custom-card {
+      border: 1.5px dashed var(--ink-ghost);
+      border-radius: 14px;
+      padding: 20px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .custom-card:hover {
+      border-color: var(--amber);
+      background: var(--amber-pale);
+    }
+
+    .custom-plus {
+      width: 40px;
+      height: 40px;
+      background: var(--paper-warm);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      color: var(--ink-ghost);
+      flex-shrink: 0;
+      transition: color 0.2s ease, background 0.2s ease;
+    }
+
+    .custom-card:hover .custom-plus {
+      background: var(--amber-pale);
+      color: var(--amber);
+    }
+
+    .custom-text-main {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 14px;
+      color: var(--ink-mid);
+      font-weight: 500;
+    }
+
+    .custom-text-sub {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 11px;
+      color: var(--ink-light);
+      margin-top: 2px;
+      font-weight: 300;
+    }
+
+    /* ── Bottom Nav ── */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      width: 390px;
+      height: 72px;
+      background: rgba(250, 247, 242, 0.95);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-top: 1px solid var(--paper-deep);
+      display: flex;
+      align-items: stretch;
+      z-index: 50;
+    }
+
+    .nav-item {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      text-decoration: none;
+      padding-bottom: 4px;
+    }
+
+    .nav-icon {
+      width: 22px;
+      height: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .nav-icon svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    .nav-label {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 10px;
+      font-weight: 400;
+      color: var(--ink-ghost);
+    }
+
+    .nav-item.active .nav-label { color: var(--amber); }
+    .nav-item.active .nav-icon svg path,
+    .nav-item.active .nav-icon svg rect,
+    .nav-item.active .nav-icon svg circle { fill: var(--amber); }
+
+    .nav-dot {
+      width: 4px;
+      height: 4px;
+      background: var(--amber);
+      border-radius: 50%;
+      margin-top: -2px;
+    }
+
+    @keyframes fadeUp {
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+<div class="device">
+  <div class="scroll-content">
+
+    <!-- Page Header -->
+    <div class="page-header">
+      <h1 class="page-title">词库</h1>
+      <p class="page-subtitle">管理你的学习资源</p>
+    </div>
+
+    <!-- Section 1: Queue -->
+    <div class="section anim-1">
+      <div class="section-header">
+        <span class="section-label">我的学习队列</span>
+        <a href="#" class="section-link">管理队列 →</a>
+      </div>
+      <div class="queue-scroll-wrap">
+        <div class="queue-pills">
+          <span class="pill">Resilience</span>
+          <span class="pill">Empathy</span>
+          <span class="pill">Meticulous</span>
+          <span class="pill">Eloquent</span>
+          <span class="pill">Tenacious</span>
+          <span class="pill pill-more">+5 个</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- Section 2: Preset Libraries -->
+    <div class="section anim-2">
+      <div class="section-header">
+        <span class="section-label">预设词库</span>
+      </div>
+
+      <!-- Card 1: Subscribed -->
+      <a href="M2-P2.2-预设词库详情.html" class="lib-card" style="border-color: #d0e8d8;">
+        <div class="lib-card-top">
+          <div class="lib-icon">🌟</div>
+          <div class="lib-info">
+            <div class="lib-name">高级表达</div>
+            <div class="lib-meta">120 个词汇 · 适合有基础的学习者</div>
+          </div>
+          <div class="lib-badge">
+            <svg viewBox="0 0 10 10" fill="none">
+              <path d="M2 5l2.5 2.5L8 3" stroke="#5a8a6a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            已订阅
+          </div>
+        </div>
+        <div class="progress-wrap">
+          <div class="progress-label">
+            <span>学习进度</span>
+            <span>12 / 120</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width: 10%;"></div>
+          </div>
+        </div>
+      </a>
+
+      <!-- Card 2: Not subscribed -->
+      <div class="lib-card">
+        <div class="lib-card-top">
+          <div class="lib-icon">💼</div>
+          <div class="lib-info">
+            <div class="lib-name">职场英语</div>
+            <div class="lib-meta">85 个词汇 · 职场场景专项</div>
+          </div>
+        </div>
+        <button class="lib-btn">加入学习队列</button>
+      </div>
+
+      <!-- Card 3: Not subscribed -->
+      <div class="lib-card">
+        <div class="lib-card-top">
+          <div class="lib-icon">💬</div>
+          <div class="lib-info">
+            <div class="lib-name">日常口语</div>
+            <div class="lib-meta">60 个词汇 · 生活场景必备</div>
+          </div>
+        </div>
+        <button class="lib-btn">加入学习队列</button>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- Section 3: Custom -->
+    <div class="section anim-3" style="margin-bottom: 12px;">
+      <div class="section-header">
+        <span class="section-label">自定义词汇</span>
+      </div>
+      <a href="M2-P2.3-自定义添加词汇.html" class="custom-card">
+        <div class="custom-plus">＋</div>
+        <div>
+          <div class="custom-text-main">添加单词或短语</div>
+          <div class="custom-text-sub">搜索或直接输入你想学的词</div>
+        </div>
+      </a>
+    </div>
+
+  </div>
+
+  <!-- Bottom Nav -->
+  <nav class="bottom-nav">
+    <a href="#" class="nav-item">
+      <div class="nav-icon">
+        <svg viewBox="0 0 20 20" fill="none">
+          <path d="M4 6h12M4 10h12M4 14h8" stroke="#c4b5a8" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <span class="nav-label">学习</span>
+    </a>
+    <a href="M2-P2.1-词库管理首页.html" class="nav-item active">
+      <div class="nav-icon">
+        <svg viewBox="0 0 20 20" fill="none">
+          <rect x="3" y="4" width="6" height="13" rx="1.5" fill="#c8813a"/>
+          <rect x="11" y="4" width="6" height="13" rx="1.5" fill="#c8813a"/>
+        </svg>
+      </div>
+      <span class="nav-label">词库</span>
+      <div class="nav-dot"></div>
+    </a>
+    <a href="#" class="nav-item">
+      <div class="nav-icon">
+        <svg viewBox="0 0 20 20" fill="none">
+          <path d="M10 3a7 7 0 100 14A7 7 0 0010 3z" stroke="#c4b5a8" stroke-width="1.5"/>
+          <path d="M10 7v3l2 2" stroke="#c4b5a8" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <span class="nav-label">记忆库</span>
+    </a>
+    <a href="#" class="nav-item">
+      <div class="nav-icon">
+        <svg viewBox="0 0 20 20" fill="none">
+          <circle cx="10" cy="7" r="3" stroke="#c4b5a8" stroke-width="1.5"/>
+          <path d="M4 17c0-3.314 2.686-6 6-6s6 2.686 6 6" stroke="#c4b5a8" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <span class="nav-label">设置</span>
+    </a>
+  </nav>
+</div>
+</body>
+</html>

@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>今日学习 · 言己 · OwnWords</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400;1,600&family=Noto+Serif+SC:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #18120e;
+    --ink-mid: #3e3028;
+    --ink-light: #7a6a5a;
+    --ink-ghost: #b8a898;
+    --paper: #f8f4ee;
+    --paper-warm: #f0e8dc;
+    --paper-deep: #e2d8cc;
+    --amber: #b87030;
+    --amber-soft: #d4924e;
+    --amber-pale: #f2e0c4;
+    --green: #4a7a5a;
+    --green-pale: #daeade;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    font-family: 'Noto Serif SC', serif;
+    background: var(--paper);
+    color: var(--ink);
+    max-width: 390px;
+    margin: 0 auto;
+    min-height: 100vh;
+    overflow-x: hidden;
+    position: relative;
+  }
+
+  /* Grain overlay */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 9999;
+    opacity: 0.022;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 200px 200px;
+  }
+
+  /* ─── AMBIENT LIGHT ────────────────────────── */
+  .ambient {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .ambient-orb {
+    position: absolute;
+    border-radius: 50%;
+  }
+  /* warm top glow */
+  .ambient-orb-1 {
+    width: 320px;
+    height: 320px;
+    top: -80px;
+    right: -60px;
+    background: radial-gradient(circle, rgba(184,112,48,0.10) 0%, transparent 70%);
+  }
+  /* cool bottom breath */
+  .ambient-orb-2 {
+    width: 260px;
+    height: 260px;
+    bottom: 60px;
+    left: -70px;
+    background: radial-gradient(circle, rgba(74,122,90,0.07) 0%, transparent 70%);
+  }
+
+  /* ─── TOP STATUS BAR ───────────────────────── */
+  .status-bar {
+    position: fixed;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 100%;
+    max-width: 390px;
+    padding: 50px 24px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 200;
+  }
+
+  .logo-mark {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--ink-light);
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+
+  .status-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .streak-chip {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    background: var(--ink);
+    border-radius: 20px;
+    padding: 5px 11px 5px 8px;
+  }
+  .streak-flame {
+    font-size: 13px;
+    animation: flamePulse 2.4s ease-in-out infinite;
+  }
+  @keyframes flamePulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.18) rotate(4deg); }
+  }
+  .streak-num {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--amber-soft);
+    line-height: 1;
+  }
+
+  .queue-chip {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 11px;
+    font-weight: 300;
+    color: var(--ink-light);
+    background: var(--paper-warm);
+    border: 1px solid var(--paper-deep);
+    border-radius: 20px;
+    padding: 4px 10px;
+    letter-spacing: 0.04em;
+  }
+
+  /* ─── MAIN STAGE ───────────────────────────── */
+  .stage {
+    position: relative;
+    z-index: 1;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    padding: 110px 0 140px;
+  }
+
+  /* ─── WORD AREA ────────────────────────────── */
+  .word-area {
+    flex: 0 0 auto;
+    padding: 0 28px;
+    margin-bottom: 0;
+    opacity: 0;
+    transform: translateY(24px);
+    animation: riseIn 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards 0.1s;
+  }
+
+  .word-type-label {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 11px;
+    font-weight: 300;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .word-type-label.new-word { color: var(--amber); }
+  .word-type-label.review { color: var(--green); }
+
+  .type-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .new-word .type-dot { background: var(--amber); }
+  .review .type-dot { background: var(--green); }
+
+  .word-en {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 58px;
+    font-weight: 300;
+    color: var(--ink);
+    line-height: 0.95;
+    letter-spacing: -0.01em;
+    margin-bottom: 12px;
+  }
+
+  .phonetic-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .phonetic {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 16px;
+    font-style: italic;
+    font-weight: 300;
+    color: var(--ink-ghost);
+    letter-spacing: 0.01em;
+  }
+  .sound-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--paper-warm);
+    border: 1px solid var(--paper-deep);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.15s ease;
+    flex-shrink: 0;
+  }
+  .sound-btn:active { transform: scale(0.88); background: var(--amber-pale); }
+
+  .word-zh {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 15px;
+    font-weight: 400;
+    color: var(--ink-mid);
+    letter-spacing: 0.06em;
+  }
+
+  /* ─── THIN RULE ────────────────────────────── */
+  .thin-rule {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--paper-deep) 20%, var(--paper-deep) 80%, transparent);
+    margin: 28px 28px;
+    opacity: 0;
+    animation: fadeIn 0.5s ease forwards 0.55s;
+  }
+
+  /* ─── ECHO PANEL ───────────────────────────── */
+  /* NEW WORD: Resonance Question */
+  .resonance-panel {
+    flex: 1;
+    padding: 0 28px;
+    opacity: 0;
+    transform: translateY(20px);
+    animation: riseIn 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards 0.45s;
+  }
+
+  .panel-eyebrow {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 10px;
+    font-weight: 300;
+    letter-spacing: 0.16em;
+    color: var(--ink-ghost);
+    text-transform: uppercase;
+    margin-bottom: 14px;
+  }
+
+  .resonance-question {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 26px;
+    font-weight: 400;
+    font-style: italic;
+    color: var(--ink-mid);
+    line-height: 1.45;
+    letter-spacing: 0.01em;
+  }
+  .resonance-question em {
+    font-style: normal;
+    color: var(--amber);
+  }
+
+  /* Subtle ink-blot deco behind question */
+  .resonance-panel {
+    position: relative;
+  }
+  .resonance-panel::before {
+    content: '"';
+    position: absolute;
+    top: -18px;
+    left: 20px;
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 120px;
+    font-weight: 300;
+    color: var(--paper-deep);
+    line-height: 1;
+    pointer-events: none;
+    user-select: none;
+    z-index: 0;
+  }
+  .resonance-panel .panel-eyebrow,
+  .resonance-panel .resonance-question {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* REVIEW: Personal Story Echo */
+  .story-panel {
+    flex: 1;
+    padding: 0 28px;
+    opacity: 0;
+    transform: translateY(20px);
+    animation: riseIn 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards 0.45s;
+  }
+
+  .story-card {
+    background: white;
+    border: 1px solid var(--paper-deep);
+    border-radius: 16px;
+    padding: 22px 20px;
+    box-shadow: 0 3px 18px rgba(24,18,14,0.06), 0 1px 4px rgba(24,18,14,0.03);
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* Left accent line */
+  .story-card::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 16px;
+    bottom: 16px;
+    width: 3px;
+    background: var(--green);
+    border-radius: 0 3px 3px 0;
+  }
+
+  .story-sentence {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 19px;
+    font-style: italic;
+    font-weight: 400;
+    color: var(--ink-mid);
+    line-height: 1.65;
+    margin-bottom: 14px;
+    padding-left: 4px;
+  }
+  .story-sentence .word-highlight {
+    color: var(--green);
+    font-weight: 600;
+    font-style: italic;
+  }
+
+  .story-origin {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 12px;
+    font-weight: 300;
+    color: var(--ink-ghost);
+    line-height: 1.7;
+    padding-top: 12px;
+    border-top: 1px solid var(--paper-warm);
+    padding-left: 4px;
+  }
+
+  .story-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 14px;
+    padding-left: 4px;
+  }
+  .mastery-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-family: 'Noto Serif SC', serif;
+    font-size: 10px;
+    font-weight: 400;
+    color: var(--green);
+    background: var(--green-pale);
+    border-radius: 20px;
+    padding: 3px 9px;
+    letter-spacing: 0.04em;
+  }
+  .time-ago {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 10px;
+    font-weight: 300;
+    color: var(--ink-ghost);
+    letter-spacing: 0.04em;
+  }
+
+  /* ─── QUEUE PEEK ────────────────────────────── */
+  .queue-peek {
+    margin: 28px 28px 0;
+    opacity: 0;
+    animation: fadeIn 0.5s ease forwards 0.85s;
+  }
+
+  .peek-label {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 10px;
+    font-weight: 300;
+    letter-spacing: 0.12em;
+    color: var(--ink-ghost);
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+
+  .peek-dots {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .peek-dot-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .peek-dot {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 1.5px solid var(--paper-deep);
+    background: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--ink-ghost);
+    transition: border-color 0.2s ease;
+  }
+  .peek-dot.done {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--paper);
+  }
+  .peek-dot.current {
+    border-color: var(--amber);
+    color: var(--amber);
+    background: var(--amber-pale);
+  }
+  .peek-dot.review-dot {
+    border-color: var(--green);
+    color: var(--green);
+    background: var(--green-pale);
+  }
+
+  .peek-connector {
+    flex: 1;
+    height: 1px;
+    background: var(--paper-deep);
+    max-width: 18px;
+  }
+
+  /* ─── PRIMARY CTA ──────────────────────────── */
+  .cta-area {
+    position: fixed;
+    bottom: 68px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: calc(100% - 40px);
+    max-width: 350px;
+    z-index: 300;
+    opacity: 0;
+    animation: riseIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards 0.7s;
+  }
+
+  .cta-btn {
+    display: block;
+    width: 100%;
+    background: var(--ink);
+    color: white;
+    text-decoration: none;
+    border: none;
+    border-radius: 14px;
+    padding: 18px 24px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: 0 6px 28px rgba(24,18,14,0.22), 0 2px 6px rgba(24,18,14,0.10);
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+  }
+  .cta-btn:active {
+    transform: scale(0.975);
+    box-shadow: 0 3px 14px rgba(24,18,14,0.15);
+  }
+  .cta-left {}
+  .cta-action {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 15px;
+    font-weight: 500;
+    color: white;
+    letter-spacing: 0.05em;
+    display: block;
+    margin-bottom: 3px;
+  }
+  .cta-hint {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 11px;
+    font-weight: 300;
+    color: rgba(255,255,255,0.45);
+    letter-spacing: 0.04em;
+    display: block;
+  }
+  .cta-arrow {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 22px;
+    font-weight: 300;
+    color: var(--amber-soft);
+    flex-shrink: 0;
+  }
+
+  /* ─── BOTTOM NAV ───────────────────────────── */
+  .bottom-nav {
+    position: fixed;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 100%;
+    max-width: 390px;
+    background: rgba(248,244,238,0.94);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-top: 1px solid var(--paper-deep);
+    display: flex;
+    height: 68px;
+    z-index: 400;
+  }
+  .nav-tab {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    cursor: pointer;
+    text-decoration: none;
+    padding: 8px 0 12px;
+  }
+  .nav-icon { font-size: 19px; line-height: 1; }
+  .nav-label {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 10px;
+    font-weight: 300;
+    color: var(--ink-light);
+    letter-spacing: 0.05em;
+  }
+  .nav-tab.active .nav-label { color: var(--amber); font-weight: 500; }
+
+  /* ─── KEYFRAMES ────────────────────────────── */
+  @keyframes riseIn {
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes fadeIn {
+    to { opacity: 1; }
+  }
+
+  /* ─── TOGGLE STATES ─────────────────────────── */
+  /* Default: show new-word view */
+  .view-review { display: none; }
+  body.show-review .view-new { display: none; }
+  body.show-review .view-review { display: flex; flex-direction: column; }
+
+  /* Dev toggle button */
+  .dev-toggle {
+    position: fixed;
+    top: 50px;
+    right: 24px;
+    z-index: 9998;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+
+<!-- Ambient light -->
+<div class="ambient">
+  <div class="ambient-orb ambient-orb-1"></div>
+  <div class="ambient-orb ambient-orb-2"></div>
+</div>
+
+<!-- Status Bar -->
+<div class="status-bar">
+  <span class="logo-mark">言己 · OwnWords</span>
+  <div class="status-right">
+    <div class="streak-chip">
+      <span class="streak-flame">🔥</span>
+      <span class="streak-num">12</span>
+    </div>
+    <span class="queue-chip">今日 2 / 5</span>
+  </div>
+</div>
+
+<!-- ═══ VIEW A: NEW WORD ═══════════════════════ -->
+<div class="stage view-new">
+
+  <!-- Word -->
+  <div class="word-area">
+    <div class="word-type-label new-word">
+      <span class="type-dot"></span>新词
+    </div>
+    <div class="word-en">Meticulous</div>
+    <div class="phonetic-row">
+      <span class="phonetic">/məˈtɪkjʊləs/</span>
+      <div class="sound-btn" onclick="this.style.transform='scale(0.85)';setTimeout(()=>this.style.transform='',120)">🔊</div>
+    </div>
+    <div class="word-zh">一丝不苟的 · 极为细致的</div>
+  </div>
+
+  <div class="thin-rule"></div>
+
+  <!-- Resonance Question -->
+  <div class="resonance-panel">
+    <div class="panel-eyebrow">唤起共鸣</div>
+    <div class="resonance-question">
+      你做过最<em>细致</em>的一件事<br>是什么？
+    </div>
+  </div>
+
+  <!-- Queue Peek -->
+  <div class="queue-peek">
+    <div class="peek-label">今日队列</div>
+    <div class="peek-dots">
+      <div class="peek-dot-item">
+        <div class="peek-dot done">R</div>
+      </div>
+      <div class="peek-connector"></div>
+      <div class="peek-dot-item">
+        <div class="peek-dot done">T</div>
+      </div>
+      <div class="peek-connector"></div>
+      <div class="peek-dot-item">
+        <div class="peek-dot current">M</div>
+      </div>
+      <div class="peek-connector"></div>
+      <div class="peek-dot-item">
+        <div class="peek-dot">E</div>
+      </div>
+      <div class="peek-connector"></div>
+      <div class="peek-dot-item">
+        <div class="peek-dot">A</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ═══ VIEW B: REVIEW WORD ════════════════════ -->
+<div class="stage view-review">
+
+  <!-- Word -->
+  <div class="word-area">
+    <div class="word-type-label review">
+      <span class="type-dot"></span>旧词回响
+    </div>
+    <div class="word-en">Resilience</div>
+    <div class="phonetic-row">
+      <span class="phonetic">/rɪˈzɪliəns/</span>
+      <div class="sound-btn" onclick="this.style.transform='scale(0.85)';setTimeout(()=>this.style.transform='',120)">🔊</div>
+    </div>
+    <div class="word-zh">韧性 · 复原力</div>
+  </div>
+
+  <div class="thin-rule"></div>
+
+  <!-- Story Panel -->
+  <div class="story-panel">
+    <div class="panel-eyebrow">你的故事</div>
+    <div class="story-card">
+      <div class="story-sentence">
+        My first startup failed, but that experience gave me the
+        <span class="word-highlight">resilience</span>
+        to keep building without fear.
+      </div>
+      <div class="story-origin">
+        第一次创业失败，但那段经历让我在此后面对失败时不再害怕，反而越挫越勇。
+      </div>
+      <div class="story-meta">
+        <span class="mastery-badge">🌿 幼苗</span>
+        <span class="time-ago">写于 3 天前</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Queue Peek -->
+  <div class="queue-peek">
+    <div class="peek-label">今日队列</div>
+    <div class="peek-dots">
+      <div class="peek-dot-item">
+        <div class="peek-dot done">R</div>
+      </div>
+      <div class="peek-connector"></div>
+      <div class="peek-dot-item">
+        <div class="peek-dot current review-dot">T</div>
+      </div>
+      <div class="peek-connector"></div>
+      <div class="peek-dot-item">
+        <div class="peek-dot">M</div>
+      </div>
+      <div class="peek-connector"></div>
+      <div class="peek-dot-item">
+        <div class="peek-dot">E</div>
+      </div>
+      <div class="peek-connector"></div>
+      <div class="peek-dot-item">
+        <div class="peek-dot">A</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Primary CTA -->
+<div class="cta-area">
+  <a href="M1-P1.1-词汇卡片.html" class="cta-btn" id="ctaBtn">
+    <div class="cta-left">
+      <span class="cta-action" id="ctaAction">开始记忆这个词</span>
+      <span class="cta-hint" id="ctaHint">说说你的故事，让它留下来</span>
+    </div>
+    <span class="cta-arrow">→</span>
+  </a>
+</div>
+
+<!-- Bottom Nav -->
+<nav class="bottom-nav">
+  <a class="nav-tab active" href="M1-P1.0-今日学习队列.html">
+    <span class="nav-icon">✦</span>
+    <span class="nav-label">学习</span>
+  </a>
+  <a class="nav-tab" href="M2-P2.1-词库管理首页.html">
+    <span class="nav-icon">◈</span>
+    <span class="nav-label">词库</span>
+  </a>
+  <a class="nav-tab" href="M3-P3.1-我的记忆库.html">
+    <span class="nav-icon">◉</span>
+    <span class="nav-label">记忆库</span>
+  </a>
+  <a class="nav-tab" href="M4-P4.2-个人设置.html">
+    <span class="nav-icon">◎</span>
+    <span class="nav-label">设置</span>
+  </a>
+</nav>
+
+<!-- Demo toggle: press space to flip between new/review states -->
+<script>
+  // Prototype toggle: press Space to switch between new-word and review views
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      const isReview = document.body.classList.toggle('show-review');
+      const btn = document.getElementById('ctaBtn');
+      const action = document.getElementById('ctaAction');
+      const hint = document.getElementById('ctaHint');
+      if (isReview) {
+        btn.href = 'M1-P1.4-复习卡片.html';
+        action.textContent = '回想这个词的故事';
+        hint.textContent = '它还记得你';
+      } else {
+        btn.href = 'M1-P1.1-词汇卡片.html';
+        action.textContent = '开始记忆这个词';
+        hint.textContent = '说说你的故事，让它留下来';
+      }
+    }
+  });
+
+  // Tap bottom of screen to toggle on mobile (for prototype demo)
+  let tapCount = 0;
+  document.addEventListener('touchstart', e => {
+    const touch = e.touches[0];
+    if (touch.clientY > window.innerHeight * 0.45 && touch.clientY < window.innerHeight * 0.7) {
+      tapCount++;
+      if (tapCount === 3) {
+        tapCount = 0;
+        const isReview = document.body.classList.toggle('show-review');
+        const btn = document.getElementById('ctaBtn');
+        const action = document.getElementById('ctaAction');
+        const hint = document.getElementById('ctaHint');
+        if (isReview) {
+          btn.href = 'M1-P1.4-复习卡片.html';
+          action.textContent = '回想这个词的故事';
+          hint.textContent = '它还记得你';
+        } else {
+          btn.href = 'M1-P1.1-词汇卡片.html';
+          action.textContent = '开始记忆这个词';
+          hint.textContent = '说说你的故事，让它留下来';
+        }
+      }
+      setTimeout(() => tapCount = 0, 800);
+    }
+  });
+</script>
+
+</body>
+</html>

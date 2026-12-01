@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>验证码 — 言己 · OwnWords</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Noto+Serif+SC:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --ink: #1a1410;
+      --ink-mid: #4a3f35;
+      --ink-light: #8c7b6e;
+      --ink-ghost: #c4b5a8;
+      --paper: #faf7f2;
+      --paper-warm: #f2ede4;
+      --paper-deep: #e8e0d4;
+      --amber: #c8813a;
+      --amber-soft: #e8b87a;
+      --amber-pale: #f5e6cc;
+    }
+
+    html, body {
+      height: 100%;
+      background: #ddd8cf;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      font-family: 'Noto Serif SC', serif;
+    }
+
+    .device {
+      width: 390px;
+      min-height: 100vh;
+      background: linear-gradient(170deg, #f5efe4 0%, #f2ede4 40%, #ece5d8 100%);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .device::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='400' height='400' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* bg orb */
+    .bg-orb {
+      position: absolute;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 0;
+      width: 240px;
+      height: 240px;
+      background: radial-gradient(circle, rgba(200, 129, 58, 0.07) 0%, transparent 70%);
+      top: 30px;
+      right: -60px;
+    }
+
+    /* ── Top bar ── */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      padding: 52px 20px 14px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .back-btn {
+      width: 38px;
+      height: 38px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: rgba(250, 247, 242, 0.7);
+      border: 1px solid var(--paper-deep);
+      text-decoration: none;
+      cursor: pointer;
+      transition: background 0.2s;
+      flex-shrink: 0;
+    }
+
+    .back-btn:hover { background: var(--paper); }
+
+    .back-btn svg { width: 16px; height: 16px; }
+
+    /* ── Main content ── */
+    .main-content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 20px 28px 0;
+      position: relative;
+      z-index: 1;
+    }
+
+    .send-label {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 14px;
+      color: var(--ink-light);
+      font-weight: 300;
+      line-height: 1.6;
+      margin-bottom: 4px;
+      opacity: 0;
+      animation: fadeUp 0.5s ease 0.15s forwards;
+    }
+
+    .phone-display {
+      font-family: 'Playfair Display', serif;
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--amber);
+      letter-spacing: 1px;
+      margin-bottom: 36px;
+      opacity: 0;
+      animation: fadeUp 0.5s ease 0.2s forwards;
+    }
+
+    /* ── OTP boxes ── */
+    .otp-wrap {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 24px;
+      opacity: 0;
+      animation: fadeUp 0.5s ease 0.3s forwards;
+    }
+
+    .otp-box {
+      flex: 1;
+      height: 60px;
+      background: var(--paper);
+      border: 1.5px solid var(--paper-deep);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Playfair Display', serif;
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--ink);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .otp-box.filled {
+      border-color: var(--amber-soft);
+      background: var(--paper);
+    }
+
+    .otp-box.active {
+      border-color: var(--amber);
+      box-shadow: 0 0 0 3px var(--amber-pale);
+      background: var(--paper);
+    }
+
+    .otp-box.active::after {
+      content: '';
+      position: absolute;
+      width: 1.5px;
+      height: 28px;
+      background: var(--amber);
+      border-radius: 1px;
+      animation: blink 1s ease infinite;
+    }
+
+    .otp-box.empty {
+      border-color: var(--paper-deep);
+      background: rgba(250, 247, 242, 0.6);
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0; }
+    }
+
+    /* Subtle shine on filled boxes */
+    .otp-box.filled::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(255,255,255,0.15) 0%, transparent 60%);
+    }
+
+    /* ── Countdown ── */
+    .countdown-wrap {
+      text-align: center;
+      margin-bottom: 40px;
+      opacity: 0;
+      animation: fadeUp 0.5s ease 0.4s forwards;
+    }
+
+    .countdown-text {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 13px;
+      color: var(--ink-light);
+      font-weight: 300;
+    }
+
+    .countdown-num {
+      font-family: 'Playfair Display', serif;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink-mid);
+    }
+
+    /* ── Confirm button ── */
+    .btn-area {
+      padding: 0 28px;
+      margin-top: auto;
+      padding-bottom: 48px;
+      position: relative;
+      z-index: 1;
+      opacity: 0;
+      animation: fadeUp 0.5s ease 0.5s forwards;
+    }
+
+    .btn-primary {
+      display: block;
+      width: 100%;
+      padding: 16px;
+      background: var(--ink);
+      color: var(--paper-warm);
+      border: none;
+      border-radius: 14px;
+      font-family: 'Noto Serif SC', serif;
+      font-size: 16px;
+      font-weight: 500;
+      text-align: center;
+      cursor: pointer;
+      letter-spacing: 1px;
+      transition: background 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
+      box-shadow: 0 4px 16px rgba(26, 20, 16, 0.15);
+      text-decoration: none;
+    }
+
+    .btn-primary:hover {
+      background: var(--amber);
+      transform: translateY(-1px);
+      box-shadow: 0 6px 20px rgba(200, 129, 58, 0.3);
+    }
+
+    .btn-primary:active { transform: translateY(0); }
+
+    /* hint under button */
+    .btn-hint {
+      text-align: center;
+      font-family: 'Noto Serif SC', serif;
+      font-size: 11px;
+      color: var(--ink-ghost);
+      font-weight: 300;
+      margin-top: 14px;
+    }
+
+    /* Decorative element above OTP */
+    .section-heading {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 22px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 6px;
+      opacity: 0;
+      animation: fadeUp 0.5s ease 0.1s forwards;
+    }
+
+    .section-desc {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 13px;
+      color: var(--ink-light);
+      font-weight: 300;
+      margin-bottom: 32px;
+      opacity: 0;
+      animation: fadeUp 0.5s ease 0.15s forwards;
+      line-height: 1.6;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+<div class="device">
+  <div class="bg-orb"></div>
+
+  <!-- Top bar -->
+  <div class="top-bar">
+    <a href="M6-P6.1-登录页.html" class="back-btn">
+      <svg viewBox="0 0 16 16" fill="none">
+        <path d="M10 3L5 8l5 5" stroke="#4a3f35" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </a>
+  </div>
+
+  <!-- Main content -->
+  <div class="main-content">
+    <div class="section-heading">输入验证码</div>
+
+    <div class="section-desc">
+      验证码已发送至<br/>
+      <span style="font-family:'Playfair Display',serif; font-size:16px; font-weight:600; color:var(--amber); letter-spacing:1px;">+86 138****8888</span>
+    </div>
+
+    <!-- OTP digit boxes -->
+    <div class="otp-wrap">
+      <!-- 3 filled -->
+      <div class="otp-box filled">4</div>
+      <div class="otp-box filled">8</div>
+      <div class="otp-box filled">2</div>
+      <!-- cursor on 4th -->
+      <div class="otp-box active"></div>
+      <!-- 2 empty -->
+      <div class="otp-box empty"></div>
+      <div class="otp-box empty"></div>
+    </div>
+
+    <!-- Countdown -->
+    <div class="countdown-wrap">
+      <span class="countdown-text">
+        <span class="countdown-num" id="countdownNum">53</span>
+        &nbsp;秒后可重新发送
+      </span>
+    </div>
+
+  </div>
+
+  <!-- Button area -->
+  <div class="btn-area">
+    <button class="btn-primary">验证并登录</button>
+    <div class="btn-hint">输入 6 位验证码以完成登录</div>
+  </div>
+
+</div>
+
+<script>
+  let seconds = 53;
+  const el = document.getElementById('countdownNum');
+
+  const timer = setInterval(() => {
+    seconds--;
+    el.textContent = seconds;
+    if (seconds <= 0) {
+      clearInterval(timer);
+      el.closest('.countdown-wrap').innerHTML =
+        '<span style="font-family:\'Noto Serif SC\',serif;font-size:13px;color:var(--amber);cursor:pointer;font-weight:500;">重新发送验证码</span>';
+    }
+  }, 1000);
+</script>
+</body>
+</html>

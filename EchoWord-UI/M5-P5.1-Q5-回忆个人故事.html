@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>言己 · OwnWords · 回忆个人故事</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Noto+Serif+SC:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --ink: #1a1410;
+    --ink-mid: #4a3f35;
+    --ink-light: #8c7b6e;
+    --ink-ghost: #c4b5a8;
+    --paper: #faf7f2;
+    --paper-warm: #f2ede4;
+    --paper-deep: #e8e0d4;
+    --amber: #c8813a;
+    --amber-soft: #e8b87a;
+    --amber-pale: #f5e6cc;
+    --red-soft: #c85a3a;
+    --green-muted: #5a8a6a;
+  }
+
+  html, body {
+    height: 100%;
+    background: #2a2420;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+  }
+
+  .device {
+    width: 100%;
+    max-width: 390px;
+    min-height: 100vh;
+    background: var(--paper);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+    font-family: 'Noto Serif SC', serif;
+  }
+
+  /* Noise overlay */
+  .device::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    max-width: 390px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23noise)' opacity='0.035'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  /* Full amber progress strip */
+  .progress-strip {
+    position: absolute; top: 0; left: 0; right: 0;
+    height: 3px; background: var(--paper-deep); z-index: 10;
+  }
+  .progress-strip-fill {
+    height: 100%; width: 100%;
+    background: linear-gradient(90deg, var(--amber), var(--amber-soft));
+    border-radius: 0 2px 2px 0;
+    /* Celebratory shimmer */
+    background-size: 200% 100%;
+    animation: shimmer 2s ease infinite;
+  }
+
+  @keyframes shimmer {
+    0% { background-position: -200% center; }
+    100% { background-position: 200% center; }
+  }
+
+  /* Top bar */
+  .top-bar {
+    padding: 16px 20px 12px;
+    display: flex; align-items: center; justify-content: space-between;
+    position: relative;
+  }
+
+  .btn-close {
+    width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; border-radius: 50%;
+    transition: background 0.2s;
+    border: none; background: transparent;
+    color: var(--ink-mid); font-size: 18px;
+  }
+  .btn-close:hover { background: var(--paper-deep); }
+
+  .top-center {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    position: absolute; left: 50%; transform: translateX(-50%);
+  }
+
+  .progress-label {
+    font-family: 'Playfair Display', serif;
+    font-size: 13px; color: var(--amber);
+    letter-spacing: 0.05em; font-weight: 600;
+  }
+
+  .dot-track { display: flex; gap: 5px; }
+  .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--amber);
+    transition: all 0.3s;
+  }
+  .dot.last {
+    background: var(--amber-soft);
+    box-shadow: 0 0 0 2px var(--amber-pale);
+    animation: dotPulse 1.5s ease infinite;
+  }
+
+  @keyframes dotPulse {
+    0%, 100% { box-shadow: 0 0 0 2px var(--amber-pale); }
+    50% { box-shadow: 0 0 0 4px var(--amber-pale); }
+  }
+
+  /* Content */
+  .content {
+    flex: 1;
+    padding: 8px 20px 28px;
+    display: flex; flex-direction: column;
+    overflow-y: auto;
+    gap: 0;
+  }
+
+  .question-hint {
+    text-align: center;
+    font-size: 12px; color: var(--ink-light);
+    letter-spacing: 0.08em;
+    margin-bottom: 22px; font-weight: 300;
+  }
+
+  /* Word + meaning card */
+  .hero-card {
+    background: var(--paper-warm);
+    border: 1px solid var(--paper-deep);
+    border-radius: 20px;
+    padding: 32px 24px 28px;
+    text-align: center;
+    margin-bottom: 20px;
+    position: relative;
+    box-shadow:
+      0 2px 20px rgba(26,20,16,0.07),
+      inset 0 1px 0 rgba(255,255,255,0.7),
+      inset 0 -1px 0 rgba(26,20,16,0.03);
+    overflow: hidden;
+  }
+
+  /* Decorative corner flourishes */
+  .hero-card::before {
+    content: '✦';
+    position: absolute;
+    top: 14px; left: 18px;
+    font-size: 8px;
+    color: var(--amber-soft);
+    opacity: 0.6;
+  }
+  .hero-card::after {
+    content: '✦';
+    position: absolute;
+    top: 14px; right: 18px;
+    font-size: 8px;
+    color: var(--amber-soft);
+    opacity: 0.6;
+  }
+
+  .hero-word-en {
+    font-family: 'Playfair Display', serif;
+    font-size: 36px; font-weight: 700;
+    color: var(--ink);
+    letter-spacing: 0.05em;
+    line-height: 1.1;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+
+  .hero-divider-ornament {
+    display: flex; align-items: center; gap: 10px;
+    margin: 10px 0;
+    justify-content: center;
+  }
+  .hero-divider-ornament::before,
+  .hero-divider-ornament::after {
+    content: '';
+    width: 40px; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--amber-soft));
+  }
+  .hero-divider-ornament::after {
+    background: linear-gradient(90deg, var(--amber-soft), transparent);
+  }
+  .hero-divider-ornament span {
+    font-size: 10px; color: var(--amber); letter-spacing: 2px;
+  }
+
+  .hero-meaning-zh {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 18px; font-weight: 500;
+    color: var(--ink-mid);
+    letter-spacing: 0.12em;
+  }
+
+  .hero-pos {
+    margin-top: 6px;
+    font-family: 'Playfair Display', serif;
+    font-size: 11px; color: var(--ink-ghost);
+    font-style: italic; letter-spacing: 0.1em;
+  }
+
+  /* Analysis section */
+  .analysis-block {
+    background: var(--paper-warm);
+    border: 1px solid var(--paper-deep);
+    border-radius: 16px;
+    overflow: hidden;
+    margin-bottom: 20px;
+    box-shadow: 0 1px 8px rgba(26,20,16,0.04);
+    animation: fadeInUp 0.5s ease both;
+  }
+
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .analysis-header {
+    padding: 12px 18px;
+    display: flex; align-items: center; gap: 10px;
+    border-bottom: 1px solid var(--paper-deep);
+    background: rgba(245,230,204,0.3);
+  }
+  .analysis-header-icon {
+    font-size: 14px;
+  }
+  .analysis-header-label {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 12px; color: var(--ink-light);
+    font-weight: 400; letter-spacing: 0.1em;
+  }
+
+  .analysis-en-block {
+    padding: 18px 20px 14px;
+  }
+
+  .analysis-en-text {
+    font-family: 'Playfair Display', serif;
+    font-size: 15px; line-height: 1.8;
+    color: var(--ink-mid);
+    font-style: italic;
+  }
+  .analysis-en-text .keyword {
+    color: var(--amber); font-style: normal;
+    font-weight: 700; letter-spacing: 0.02em;
+  }
+
+  .analysis-sep {
+    height: 1px;
+    background: var(--paper-deep);
+    margin: 0 20px;
+  }
+
+  .analysis-zh-block {
+    padding: 14px 20px 16px;
+  }
+
+  .analysis-zh-text {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 13px; line-height: 1.85;
+    color: var(--ink-light); font-weight: 300;
+  }
+  .analysis-zh-text strong {
+    color: var(--amber); font-weight: 500;
+  }
+
+  .analysis-story {
+    padding: 12px 20px 16px;
+    border-top: 1px solid var(--paper-deep);
+    background: rgba(200,129,58,0.04);
+  }
+  .analysis-story-text {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 12px; line-height: 1.8;
+    color: var(--ink-ghost);
+    font-style: italic; font-weight: 300;
+    letter-spacing: 0.04em;
+  }
+
+  /* Self-rating section */
+  .rating-section {
+    margin-bottom: 20px;
+    animation: fadeInUp 0.5s ease 0.15s both;
+  }
+
+  .rating-label {
+    text-align: center;
+    font-family: 'Noto Serif SC', serif;
+    font-size: 13px; color: var(--ink-light);
+    letter-spacing: 0.08em; font-weight: 300;
+    margin-bottom: 14px;
+  }
+
+  .rating-buttons {
+    display: flex; flex-direction: column;
+    gap: 9px;
+  }
+
+  .rating-btn {
+    display: flex; align-items: center; gap: 14px;
+    padding: 15px 18px;
+    background: var(--paper-warm);
+    border: 1.5px solid var(--paper-deep);
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    width: 100%;
+    box-shadow: 0 1px 4px rgba(26,20,16,0.04);
+  }
+
+  .rating-btn:hover {
+    border-color: var(--amber-soft);
+    background: var(--amber-pale);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(200,129,58,0.1);
+  }
+
+  .rating-emoji {
+    font-size: 22px;
+    line-height: 1;
+    width: 32px; text-align: center;
+    flex-shrink: 0;
+  }
+
+  .rating-text {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 15px; color: var(--ink-mid);
+    font-weight: 400; letter-spacing: 0.06em;
+    flex: 1;
+  }
+
+  .rating-sub {
+    font-size: 11px; color: var(--ink-ghost);
+    letter-spacing: 0.04em; display: block;
+    margin-top: 2px; font-weight: 300;
+  }
+
+  /* Selected states */
+  .rating-btn.selected-a {
+    border-color: var(--green-muted);
+    background: #f0f7f2;
+    box-shadow: 0 2px 12px rgba(90,138,106,0.15);
+  }
+  .rating-btn.selected-a .rating-text { color: var(--green-muted); }
+
+  .rating-btn.selected-b {
+    border-color: var(--amber);
+    background: var(--amber-pale);
+    box-shadow: 0 2px 12px rgba(200,129,58,0.15);
+  }
+  .rating-btn.selected-b .rating-text { color: var(--amber); }
+
+  .rating-btn.selected-c {
+    border-color: var(--red-soft);
+    background: #fdf3f0;
+    box-shadow: 0 2px 12px rgba(200,90,58,0.1);
+  }
+  .rating-btn.selected-c .rating-text { color: var(--red-soft); }
+
+  /* Hovered/active first button hint state */
+  .rating-btn.hint-active {
+    border-color: var(--green-muted);
+    background: linear-gradient(135deg, #f0f7f2, #f5faf7);
+    box-shadow: 0 3px 16px rgba(90,138,106,0.18);
+  }
+
+  /* Bottom area */
+  .bottom-area {
+    padding: 0 20px 44px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+
+  .divider-line {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--paper-deep), transparent);
+  }
+
+  .btn-finish {
+    width: 100%; padding: 17px;
+    background: var(--amber);
+    color: white;
+    border: none; border-radius: 14px;
+    font-family: 'Noto Serif SC', serif;
+    font-size: 16px; font-weight: 500;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    display: flex; align-items: center; justify-content: center;
+    gap: 10px;
+    opacity: 0.4;
+    pointer-events: none;
+    box-shadow: 0 4px 20px rgba(200,129,58,0.25);
+    text-decoration: none;
+  }
+
+  .btn-finish.active {
+    opacity: 1;
+    pointer-events: auto;
+    animation: slideUp 0.4s ease;
+    transform: none;
+  }
+
+  .btn-finish.active:hover {
+    background: #b5722f;
+    transform: translateY(-2px);
+    box-shadow: 0 8px 28px rgba(200,129,58,0.35);
+  }
+
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .complete-badge {
+    text-align: center;
+    font-family: 'Noto Serif SC', serif;
+    font-size: 11px; color: var(--amber);
+    letter-spacing: 0.15em; font-weight: 300;
+    margin-bottom: 4px;
+    animation: fadeInUp 0.5s ease 0.3s both;
+  }
+</style>
+</head>
+<body>
+<div class="device">
+  <div class="progress-strip">
+    <div class="progress-strip-fill"></div>
+  </div>
+
+  <div class="top-bar">
+    <button class="btn-close" onclick="window.history.back()">✕</button>
+    <div class="top-center">
+      <span class="progress-label">5 / 5</span>
+      <div class="dot-track">
+        <div class="dot"></div>
+        <div class="dot"></div>
+        <div class="dot"></div>
+        <div class="dot"></div>
+        <div class="dot last"></div>
+      </div>
+    </div>
+    <div style="width:32px"></div>
+  </div>
+
+  <div class="content">
+    <p class="question-hint">试着回忆你与这个词的故事</p>
+
+    <!-- Hero word card -->
+    <div class="hero-card">
+      <div class="hero-word-en">RESILIENCE</div>
+      <div class="hero-divider-ornament"><span>·</span></div>
+      <div class="hero-meaning-zh">韧性 · 复原力</div>
+      <div class="hero-pos">noun &nbsp;/rɪˈzɪliəns/</div>
+    </div>
+
+    <!-- Analysis block (post-reveal state) -->
+    <div class="analysis-block">
+      <div class="analysis-header">
+        <span class="analysis-header-icon">✦</span>
+        <span class="analysis-header-label">你的例句</span>
+      </div>
+      <div class="analysis-en-block">
+        <div class="analysis-en-text">
+          Despite falling ill during my grad school prep, my
+          <span class="keyword">resilience</span>
+          pushed me to the finish line.
+        </div>
+      </div>
+      <div class="analysis-sep"></div>
+      <div class="analysis-zh-block">
+        <div class="analysis-zh-text">
+          备考研究生那年我生病了，但<strong>韧性</strong>推着我跑到了终点。
+        </div>
+      </div>
+      <div class="analysis-story">
+        <div class="analysis-story-text">
+          💬 考研那年我生病了，但还是考上了
+        </div>
+      </div>
+    </div>
+
+    <!-- Self-rating -->
+    <div class="rating-section">
+      <p class="rating-label">你回忆起来了吗？</p>
+      <div class="rating-buttons">
+        <button class="rating-btn hint-active" id="ratingA" onclick="selectRating('A')">
+          <span class="rating-emoji">😊</span>
+          <div>
+            <div class="rating-text">完全记得</div>
+            <span class="rating-sub">故事和意义都清晰</span>
+          </div>
+        </button>
+        <button class="rating-btn" id="ratingB" onclick="selectRating('B')">
+          <span class="rating-emoji">🤔</span>
+          <div>
+            <div class="rating-text">模糊记得</div>
+            <span class="rating-sub">有印象但不太确定</span>
+          </div>
+        </button>
+        <button class="rating-btn" id="ratingC" onclick="selectRating('C')">
+          <span class="rating-emoji">😅</span>
+          <div>
+            <div class="rating-text">没想起来</div>
+            <span class="rating-sub">需要再复习一遍</span>
+          </div>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-area">
+    <div class="complete-badge">· 本轮复习完成 ·</div>
+    <div class="divider-line"></div>
+    <a href="#" id="btnFinish" class="btn-finish" style="text-decoration:none;">
+      下一个词 &nbsp;→
+    </a>
+  </div>
+</div>
+
+<script>
+  let rated = false;
+
+  function selectRating(type) {
+    if (rated) return;
+    rated = true;
+
+    const btnA = document.getElementById('ratingA');
+    const btnB = document.getElementById('ratingB');
+    const btnC = document.getElementById('ratingC');
+    const finish = document.getElementById('btnFinish');
+
+    // Reset hint-active on A
+    btnA.classList.remove('hint-active');
+
+    // Dim all
+    [btnA, btnB, btnC].forEach(b => {
+      b.style.opacity = '0.45';
+      b.style.pointerEvents = 'none';
+      b.style.transform = 'none';
+    });
+
+    let selected;
+    if (type === 'A') { selected = btnA; btnA.classList.add('selected-a'); }
+    if (type === 'B') { selected = btnB; btnB.classList.add('selected-b'); }
+    if (type === 'C') { selected = btnC; btnC.classList.add('selected-c'); }
+
+    selected.style.opacity = '1';
+
+    setTimeout(() => {
+      finish.classList.add('active');
+    }, 350);
+  }
+</script>
+</body>
+</html>

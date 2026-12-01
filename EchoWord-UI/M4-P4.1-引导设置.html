@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>引导设置 — 言己 · OwnWords</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Noto+Serif+SC:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --ink: #1a1410;
+      --ink-mid: #4a3f35;
+      --ink-light: #8c7b6e;
+      --ink-ghost: #c4b5a8;
+      --paper: #faf7f2;
+      --paper-warm: #f2ede4;
+      --paper-deep: #e8e0d4;
+      --amber: #c8813a;
+      --amber-soft: #e8b87a;
+      --amber-pale: #f5e6cc;
+      --red-soft: #c85a3a;
+      --green-muted: #5a8a6a;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--paper-warm);
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      font-family: 'Noto Serif SC', serif;
+    }
+
+    .device {
+      width: 100%;
+      max-width: 390px;
+      min-height: 100vh;
+      background: var(--paper);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .noise-overlay {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      max-width: 390px;
+      pointer-events: none;
+      z-index: 100;
+      opacity: 0.025;
+    }
+
+    /* Background gradient accent */
+    .bg-accent {
+      position: absolute;
+      top: -100px;
+      right: -80px;
+      width: 280px;
+      height: 280px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(200,129,58,0.08) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .page-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 60px 28px 40px;
+      position: relative;
+    }
+
+    /* Progress dots */
+    .progress-dots {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 44px;
+      opacity: 0;
+      animation: fadeUp 0.4s 0.05s ease forwards;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      border: 1.5px solid var(--ink-ghost);
+      background: transparent;
+      transition: all 0.3s;
+      font-family: 'Playfair Display', serif;
+    }
+
+    .dot.active {
+      width: 28px;
+      border-radius: 4px;
+      background: var(--amber);
+      border-color: var(--amber);
+    }
+
+    .dot.done {
+      background: var(--amber-soft);
+      border-color: var(--amber-soft);
+    }
+
+    /* Heading */
+    .step-label {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 11px;
+      color: var(--amber);
+      letter-spacing: 2px;
+      font-weight: 400;
+      text-align: center;
+      margin-bottom: 16px;
+      opacity: 0;
+      animation: fadeUp 0.4s 0.12s ease forwards;
+    }
+
+    .heading {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 24px;
+      font-weight: 600;
+      color: var(--ink);
+      line-height: 1.4;
+      letter-spacing: 0.5px;
+      text-align: center;
+      margin-bottom: 10px;
+      opacity: 0;
+      animation: fadeUp 0.4s 0.18s ease forwards;
+    }
+
+    .subheading {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 13px;
+      color: var(--ink-light);
+      font-weight: 300;
+      text-align: center;
+      line-height: 1.7;
+      letter-spacing: 0.3px;
+      margin-bottom: 36px;
+      opacity: 0;
+      animation: fadeUp 0.4s 0.24s ease forwards;
+    }
+
+    /* Tags grid */
+    .tags-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 36px;
+    }
+
+    .tag-item {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 10px;
+      padding: 16px 18px;
+      border-radius: 14px;
+      border: 1.5px solid var(--paper-deep);
+      background: var(--paper-warm);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      opacity: 0;
+      transform: scale(0.94);
+      position: relative;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .tag-item::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 13px;
+      opacity: 0;
+      transition: opacity 0.2s;
+      background: linear-gradient(135deg, rgba(200,129,58,0.06) 0%, transparent 100%);
+    }
+
+    .tag-item.selected {
+      border-color: var(--amber);
+      background: var(--amber-pale);
+    }
+
+    .tag-item.selected::after {
+      opacity: 1;
+    }
+
+    .tag-item:active {
+      transform: scale(0.97);
+    }
+
+    .tag-icon {
+      font-size: 22px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+
+    .tag-label {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--ink-mid);
+      letter-spacing: 0.5px;
+    }
+
+    .tag-item.selected .tag-label {
+      color: var(--ink);
+    }
+
+    /* Check mark */
+    .tag-check {
+      position: absolute;
+      top: 8px;
+      right: 10px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--amber);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9px;
+      color: white;
+      opacity: 0;
+      transform: scale(0);
+      transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .tag-item.selected .tag-check {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    /* Spacer push */
+    .flex-grow { flex: 1; }
+
+    /* CTA button */
+    .cta-section {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      opacity: 0;
+      animation: fadeUp 0.4s 0.7s ease forwards;
+    }
+
+    .cta-btn {
+      width: 100%;
+      padding: 18px;
+      border-radius: 14px;
+      background: var(--ink);
+      color: var(--paper);
+      font-family: 'Noto Serif SC', serif;
+      font-size: 16px;
+      font-weight: 500;
+      letter-spacing: 1px;
+      border: none;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.15s, box-shadow 0.2s;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 4px 20px rgba(26, 20, 16, 0.15);
+    }
+
+    .cta-btn::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, var(--amber) 0%, var(--amber-soft) 100%);
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+
+    .cta-btn:hover::before {
+      opacity: 1;
+    }
+
+    .cta-btn:active {
+      transform: scale(0.98);
+    }
+
+    .cta-btn-text {
+      position: relative;
+      z-index: 1;
+    }
+
+    .step-counter {
+      font-family: 'Playfair Display', serif;
+      font-size: 11px;
+      font-style: italic;
+      color: var(--ink-ghost);
+      letter-spacing: 0.5px;
+    }
+
+    /* Animation tag stagger */
+    @keyframes fadeUp {
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.9); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    .tag-anim { animation: popIn 0.35s ease forwards; }
+    .t-1 { animation-delay: 0.30s; }
+    .t-2 { animation-delay: 0.36s; }
+    .t-3 { animation-delay: 0.42s; }
+    .t-4 { animation-delay: 0.48s; }
+    .t-5 { animation-delay: 0.54s; }
+    .t-6 { animation-delay: 0.60s; }
+  </style>
+</head>
+<body>
+  <svg class="noise-overlay" xmlns="http://www.w3.org/2000/svg">
+    <filter id="noise">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="4" stitchTiles="stitch" />
+      <feColorMatrix type="saturate" values="0" />
+    </filter>
+    <rect width="100%" height="100%" filter="url(#noise)" />
+  </svg>
+
+  <div class="device">
+    <div class="bg-accent"></div>
+
+    <div class="page-wrap">
+      <!-- Progress dots -->
+      <div class="progress-dots">
+        <div class="dot done"></div>
+        <div class="dot done"></div>
+        <div class="dot active"></div>
+      </div>
+
+      <!-- Step label -->
+      <div class="step-label">STEP 3</div>
+
+      <!-- Heading -->
+      <div class="heading">你更想在哪些场景<br/>用上英语？</div>
+
+      <!-- Subheading -->
+      <div class="subheading">可以多选，AI 会往这个方向引导你</div>
+
+      <!-- Scenario tags -->
+      <div class="tags-grid">
+        <div class="tag-item selected tag-anim t-1" onclick="toggleTag(this)">
+          <div class="tag-check">✓</div>
+          <span class="tag-icon">💼</span>
+          <span class="tag-label">职场</span>
+        </div>
+
+        <div class="tag-item tag-anim t-2" onclick="toggleTag(this)">
+          <div class="tag-check">✓</div>
+          <span class="tag-icon">🎓</span>
+          <span class="tag-label">学术</span>
+        </div>
+
+        <div class="tag-item selected tag-anim t-3" onclick="toggleTag(this)">
+          <div class="tag-check">✓</div>
+          <span class="tag-icon">☕</span>
+          <span class="tag-label">日常</span>
+        </div>
+
+        <div class="tag-item tag-anim t-4" onclick="toggleTag(this)">
+          <div class="tag-check">✓</div>
+          <span class="tag-icon">✈️</span>
+          <span class="tag-label">旅行</span>
+        </div>
+
+        <div class="tag-item selected tag-anim t-5" onclick="toggleTag(this)">
+          <div class="tag-check">✓</div>
+          <span class="tag-icon">📺</span>
+          <span class="tag-label">影视</span>
+        </div>
+
+        <div class="tag-item tag-anim t-6" onclick="toggleTag(this)">
+          <div class="tag-check">✓</div>
+          <span class="tag-icon">📖</span>
+          <span class="tag-label">阅读</span>
+        </div>
+      </div>
+
+      <div class="flex-grow"></div>
+
+      <!-- CTA section -->
+      <div class="cta-section">
+        <button class="cta-btn" onclick="handleStart()">
+          <span class="cta-btn-text">开始学习 →</span>
+        </button>
+        <div class="step-counter">第 3 步，共 3 步</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function toggleTag(el) {
+      el.classList.toggle('selected');
+    }
+
+    function handleStart() {
+      const btn = document.querySelector('.cta-btn');
+      btn.style.transform = 'scale(0.97)';
+      btn.querySelector('.cta-btn-text').textContent = '正在进入...';
+      setTimeout(() => {
+        btn.style.transform = '';
+      }, 150);
+    }
+  </script>
+</body>
+</html>

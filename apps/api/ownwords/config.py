@@ -1,0 +1,52 @@
+from pathlib import Path
+import shutil
+from typing import Literal
+from functools import lru_cache
+from pydantic import SecretStr, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ROOT = Path(__file__).resolve().parents[3]
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=ROOT / '.env', extra='ignore')
+    app_mode: str = 'local'
+    storage_root: Path = ROOT / 'data'
+    database_url: str = ''
+    app_allowed_origins: str = 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000'
+    stt_provider: Literal['cloud','local'] = 'cloud'
+    whisper_model_path: str = ''
+    whisper_preview_model_path: str = ''
+    whisper_cli: str = 'whisper-cli'
+    ffmpeg_path: str = 'ffmpeg'
+    stt_base_url: str = ''
+    stt_model: str = ''
+    stt_api_key: SecretStr = SecretStr('')
+    stt_timeout_seconds: int = 120
+    max_audio_mb: int = 24
+    text_base_url: str = ''
+    text_model: str = ''
+    text_api_key: SecretStr = SecretStr('')
+    text_timeout_seconds: int = Field(default=90, ge=10, le=300)
+    text_json_mode: bool = True
+
+    @property
+    def text_configured(self) -> bool:
+        return bool(self.text_base_url and self.text_model and self.text_api_key.get_secret_value())
+
+    @property
+    def db_url(self) -> str:
+        return self.database_url or f'sqlite:///{self.storage_root.resolve() / "ownwords.sqlite3"}'
+
+    @property
+    def preview_available(self) -> bool:
+        return bool(self.stt_provider=='local' and self.stt_configured and self.whisper_preview_model_path and Path(self.whisper_preview_model_path).expanduser().is_file())
+
+    @property
+    def stt_configured(self) -> bool:
+        if self.stt_provider == 'local':
+            return bool(self.whisper_model_path and Path(self.whisper_model_path).expanduser().is_file() and shutil.which(self.whisper_cli) and shutil.which(self.ffmpeg_path))
+        return bool(self.stt_base_url and self.stt_model and self.stt_api_key.get_secret_value())
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

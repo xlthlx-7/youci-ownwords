@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>记忆库 — 言己 · OwnWords</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Noto+Serif+SC:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --ink: #1a1410;
+      --ink-mid: #4a3f35;
+      --ink-light: #8c7b6e;
+      --ink-ghost: #c4b5a8;
+      --paper: #faf7f2;
+      --paper-warm: #f2ede4;
+      --paper-deep: #e8e0d4;
+      --amber: #c8813a;
+      --amber-soft: #e8b87a;
+      --amber-pale: #f5e6cc;
+      --red-soft: #c85a3a;
+      --green-muted: #5a8a6a;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      background: #ddd6ca;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      font-family: 'Noto Serif SC', 'Playfair Display', serif;
+    }
+
+    .device {
+      width: 100%;
+      max-width: 390px;
+      min-height: 100vh;
+      background: var(--paper);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* SVG Noise Filter */
+    .noise-overlay {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      max-width: 390px;
+      pointer-events: none;
+      z-index: 100;
+      opacity: 0.025;
+    }
+
+    /* Scrollable content area */
+    .scroll-area {
+      flex: 1;
+      overflow-y: auto;
+      padding-bottom: 80px;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    /* Header */
+    .page-header {
+      padding: 56px 24px 20px;
+      background: var(--paper);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .page-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 38px;
+      font-style: italic;
+      font-weight: 600;
+      color: var(--ink);
+      letter-spacing: -0.5px;
+      line-height: 1;
+      margin-bottom: 4px;
+    }
+
+    .page-subtitle {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 12px;
+      color: var(--ink-light);
+      font-weight: 300;
+      letter-spacing: 0.5px;
+    }
+
+    /* Header border */
+    .page-header::after {
+      content: '';
+      display: block;
+      margin-top: 16px;
+      height: 1px;
+      background: linear-gradient(90deg, var(--amber-soft) 0%, transparent 100%);
+      opacity: 0.5;
+    }
+
+    /* Stat cards */
+    .stat-row {
+      display: flex;
+      gap: 10px;
+      padding: 16px 20px 4px;
+    }
+
+    .stat-card {
+      flex: 1;
+      background: var(--paper-warm);
+      border: 1px solid var(--paper-deep);
+      border-radius: 10px;
+      padding: 14px 10px 12px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+      opacity: 0;
+      transform: translateY(12px);
+    }
+
+    .stat-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--amber) 0%, var(--amber-soft) 100%);
+      opacity: 0.6;
+    }
+
+    .stat-number {
+      font-family: 'Playfair Display', serif;
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--amber);
+      line-height: 1;
+      margin-bottom: 5px;
+      letter-spacing: -1px;
+    }
+
+    .stat-label {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 10px;
+      color: var(--ink-light);
+      font-weight: 400;
+      letter-spacing: 0.3px;
+    }
+
+    /* Search bar */
+    .search-wrap {
+      padding: 16px 20px 8px;
+      opacity: 0;
+      transform: translateY(8px);
+    }
+
+    .search-bar {
+      width: 100%;
+      background: var(--paper-warm);
+      border: 1.5px solid var(--paper-deep);
+      border-radius: 10px;
+      padding: 11px 16px;
+      font-family: 'Noto Serif SC', serif;
+      font-size: 13px;
+      color: var(--ink-light);
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      letter-spacing: 0.2px;
+    }
+
+    .search-bar::placeholder {
+      color: var(--ink-ghost);
+    }
+
+    .search-bar:focus {
+      border-color: var(--amber-soft);
+      box-shadow: 0 0 0 3px rgba(200, 129, 58, 0.08);
+    }
+
+    /* Group header */
+    .group-header {
+      padding: 20px 20px 8px;
+      font-family: 'Playfair Display', serif;
+      font-size: 11px;
+      font-variant: small-caps;
+      letter-spacing: 2px;
+      color: var(--ink-light);
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      opacity: 0;
+    }
+
+    .group-header::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--paper-deep);
+    }
+
+    /* Word cards */
+    .word-cards {
+      padding: 0 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .word-card {
+      background: var(--paper-warm);
+      border: 1px solid var(--paper-deep);
+      border-radius: 12px;
+      padding: 14px 16px 14px 20px;
+      position: relative;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+      opacity: 0;
+      transform: translateX(-10px);
+      display: block;
+      text-decoration: none;
+    }
+
+    .word-card::before {
+      content: '';
+      position: absolute;
+      left: 0; top: 10%; bottom: 10%;
+      width: 3px;
+      background: linear-gradient(180deg, var(--amber) 0%, var(--amber-soft) 100%);
+      border-radius: 0 2px 2px 0;
+    }
+
+    .word-card:active {
+      transform: scale(0.985);
+      background: var(--paper-deep);
+    }
+
+    .word-card-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 5px;
+    }
+
+    .word-english {
+      font-family: 'Playfair Display', serif;
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--ink);
+      letter-spacing: -0.3px;
+    }
+
+    .word-chinese {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 12px;
+      color: var(--ink-mid);
+      font-weight: 400;
+    }
+
+    .word-date {
+      font-family: 'Playfair Display', serif;
+      font-size: 11px;
+      color: var(--ink-ghost);
+      letter-spacing: 0.5px;
+    }
+
+    .word-sentence {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 12px;
+      color: var(--ink-light);
+      font-style: italic;
+      line-height: 1.5;
+      margin-top: 5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .word-card-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 2px;
+    }
+
+    /* Bottom Nav */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 390px;
+      background: var(--paper);
+      border-top: 1px solid var(--paper-deep);
+      display: flex;
+      z-index: 50;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    .nav-item {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 0 12px;
+      text-decoration: none;
+      gap: 4px;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+
+    .nav-item:active { opacity: 0.6; }
+
+    .nav-icon {
+      font-size: 20px;
+      line-height: 1;
+    }
+
+    .nav-label {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 10px;
+      font-weight: 400;
+      color: var(--ink-ghost);
+      letter-spacing: 0.3px;
+    }
+
+    .nav-item.active .nav-label {
+      color: var(--amber);
+      font-weight: 500;
+    }
+
+    .nav-dot {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--amber);
+      margin-top: 1px;
+      opacity: 0;
+    }
+
+    .nav-item.active .nav-dot {
+      opacity: 1;
+    }
+
+    /* Animations */
+    @keyframes fadeUp {
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fadeIn {
+      to { opacity: 1; }
+    }
+    @keyframes slideIn {
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    .anim-fadeup { animation: fadeUp 0.4s ease forwards; }
+    .anim-fadein { animation: fadeIn 0.35s ease forwards; }
+    .anim-slidein { animation: slideIn 0.38s ease forwards; }
+
+    .d-100 { animation-delay: 0.10s; }
+    .d-150 { animation-delay: 0.15s; }
+    .d-200 { animation-delay: 0.20s; }
+    .d-250 { animation-delay: 0.25s; }
+    .d-300 { animation-delay: 0.30s; }
+    .d-350 { animation-delay: 0.35s; }
+    .d-400 { animation-delay: 0.40s; }
+    .d-450 { animation-delay: 0.45s; }
+    .d-500 { animation-delay: 0.50s; }
+    .d-550 { animation-delay: 0.55s; }
+    .d-600 { animation-delay: 0.60s; }
+    .d-650 { animation-delay: 0.65s; }
+    .d-700 { animation-delay: 0.70s; }
+    .d-750 { animation-delay: 0.75s; }
+    .d-800 { animation-delay: 0.80s; }
+  </style>
+</head>
+<body>
+  <!-- SVG Noise texture -->
+  <svg class="noise-overlay" xmlns="http://www.w3.org/2000/svg">
+    <filter id="noise">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="4" stitchTiles="stitch" />
+      <feColorMatrix type="saturate" values="0" />
+    </filter>
+    <rect width="100%" height="100%" filter="url(#noise)" />
+  </svg>
+
+  <div class="device">
+    <!-- Header -->
+    <div class="page-header">
+      <div class="page-title">记忆库</div>
+      <div class="page-subtitle">你珍藏的每一个词</div>
+    </div>
+
+    <div class="scroll-area">
+      <!-- Stat cards -->
+      <div class="stat-row">
+        <div class="stat-card anim-fadeup d-100">
+          <div class="stat-number">47</div>
+          <div class="stat-label">总词汇</div>
+        </div>
+        <div class="stat-card anim-fadeup d-200">
+          <div class="stat-number">5</div>
+          <div class="stat-label">本周新增</div>
+        </div>
+        <div class="stat-card anim-fadeup d-300">
+          <div class="stat-number">12</div>
+          <div class="stat-label">连续学习</div>
+        </div>
+      </div>
+
+      <!-- Search -->
+      <div class="search-wrap anim-fadeup d-350">
+        <input class="search-bar" type="text" placeholder="🔍  搜索我的词汇..." />
+      </div>
+
+      <!-- March group -->
+      <div class="group-header anim-fadein d-400">2026年3月</div>
+
+      <div class="word-cards">
+        <a href="M3-P3.2-词汇详情.html" class="word-card anim-slidein d-450">
+          <div class="word-card-meta">
+            <div class="word-english">Resilience</div>
+            <div class="word-date">03-06</div>
+          </div>
+          <div class="word-chinese">韧性 · 复原力</div>
+          <div class="word-sentence">"我想用这个词来描述我面对压力时的那种内在力量..."</div>
+        </a>
+
+        <a href="M3-P3.2-词汇详情.html" class="word-card anim-slidein d-500">
+          <div class="word-card-meta">
+            <div class="word-english">Serendipity</div>
+            <div class="word-date">03-04</div>
+          </div>
+          <div class="word-chinese">意外惊喜 · 缘分</div>
+          <div class="word-sentence">"就像那次在书店无意间遇到了多年未见的老朋友..."</div>
+        </a>
+
+        <a href="M3-P3.2-词汇详情.html" class="word-card anim-slidein d-550">
+          <div class="word-card-meta">
+            <div class="word-english">Melancholy</div>
+            <div class="word-date">03-01</div>
+          </div>
+          <div class="word-chinese">忧郁 · 感伤</div>
+          <div class="word-sentence">"那种独自一人在雨天听老歌时的淡淡愁绪..."</div>
+        </a>
+      </div>
+
+      <!-- February group -->
+      <div class="group-header anim-fadein d-600">2026年2月</div>
+
+      <div class="word-cards" style="padding-bottom: 8px;">
+        <a href="M3-P3.2-词汇详情.html" class="word-card anim-slidein d-650">
+          <div class="word-card-meta">
+            <div class="word-english">Ephemeral</div>
+            <div class="word-date">02-22</div>
+          </div>
+          <div class="word-chinese">短暂的 · 转瞬即逝</div>
+          <div class="word-sentence">"烟花只有几秒，但那一刻的美好却记了很久..."</div>
+        </a>
+
+        <a href="M3-P3.2-词汇详情.html" class="word-card anim-slidein d-700">
+          <div class="word-card-meta">
+            <div class="word-english">Nostalgia</div>
+            <div class="word-date">02-14</div>
+          </div>
+          <div class="word-chinese">怀旧 · 乡愁</div>
+          <div class="word-sentence">"每次闻到外婆做的饭香，就会想起小时候的夏天..."</div>
+        </a>
+
+        <a href="M3-P3.2-词汇详情.html" class="word-card anim-slidein d-750">
+          <div class="word-card-meta">
+            <div class="word-english">Tranquil</div>
+            <div class="word-date">02-08</div>
+          </div>
+          <div class="word-chinese">宁静的 · 平和</div>
+          <div class="word-sentence">"早起的那段时间，整个城市还没醒来，特别tranquil..."</div>
+        </a>
+      </div>
+
+      <!-- January group -->
+      <div class="group-header anim-fadein d-800">2026年1月</div>
+
+      <div class="word-cards" style="padding-bottom: 8px;">
+        <a href="M3-P3.2-词汇详情.html" class="word-card anim-slidein" style="animation-delay:0.85s;">
+          <div class="word-card-meta">
+            <div class="word-english">Serenity</div>
+            <div class="word-date">01-28</div>
+          </div>
+          <div class="word-chinese">安详 · 平静</div>
+          <div class="word-sentence">"新年第一天在山顶看日出，那种感觉只能用serenity来形容..."</div>
+        </a>
+      </div>
+    </div>
+
+    <!-- Bottom Nav -->
+    <nav class="bottom-nav">
+      <a href="#" class="nav-item">
+        <span class="nav-icon">📖</span>
+        <span class="nav-label">学习</span>
+        <div class="nav-dot"></div>
+      </a>
+      <a href="#" class="nav-item">
+        <span class="nav-icon">📚</span>
+        <span class="nav-label">词库</span>
+        <div class="nav-dot"></div>
+      </a>
+      <a href="M3-P3.1-我的记忆库.html" class="nav-item active">
+        <span class="nav-icon">💎</span>
+        <span class="nav-label">记忆库</span>
+        <div class="nav-dot"></div>
+      </a>
+      <a href="M4-P4.2-个人设置.html" class="nav-item">
+        <span class="nav-icon">⚙️</span>
+        <span class="nav-label">设置</span>
+        <div class="nav-dot"></div>
+      </a>
+    </nav>
+  </div>
+</body>
+</html>

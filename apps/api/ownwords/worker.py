@@ -1,0 +1,122 @@
+import fcntl
+import json
+import signal
+import time
+from datetime import datetime, timedelta, timezone
+from sqlalchemy import select, update
+from pydantic import ValidationError
+from ownwords.config import get_settings, Settings
+from ownwords.db import make_engine, sessions, OWNER_ID
+from ownwords.models import Job, AudioAsset, TrainingAttempt, now
+from ownwords.providers.transcription import transcription_provider, ProviderError, TranscriptionProvider
+
+
+def heartbeat_path(settings: Settings):
+    return settings.storage_root / '.worker-heartbeat'
+
+
+def worker_alive(settings: Settings) -> bool:
+    try:
+        return time.time() - heartbeat_path(settings).stat().st_mtime < max(settings.stt_timeout_seconds+30,settings.text_timeout_seconds) + 15
+    except OSError:
+        return False
+
+
+def process_next(factory, settings: Settings, provider: TranscriptionProvider, text_provider=None) -> bool:
+    with factory() as db:
+        job = db.scalar(select(Job).where(Job.owner_id == OWNER_ID, Job.status == 'queued').order_by(Job.created_at).limit(1))
+        if job is None:
+            return False
+        claimed = db.execute(update(Job).where(Job.id == job.id, Job.status == 'queued').values(status='running', started_at=now()))
+        db.commit()
+        if claimed.rowcount != 1:
+            return False
+        job_id = job.id
+        kind = job.kind
+        if kind=='transcription':
+            audio = db.get(AudioAsset, job.audio_id)
+            path = settings.storage_root / audio.storage_key
+            mime = audio.mime_type
+        if job.attempt_id:
+            attempt=db.get(TrainingAttempt,job.attempt_id)
+            if kind=='evaluation': attempt.status='evaluating'
+            db.commit()
+    started = time.monotonic()
+    text, code, message, result = '', '', '', None
+    try:
+        if kind=='evaluation':
+            from ownwords.training import process_evaluation
+            from ownwords.providers.text import CloudTextProvider
+            result=process_evaluation(factory,job_id,text_provider or CloudTextProvider(settings))
+        else:
+            transcript=provider.transcribe(path,mime)
+            text,result=transcript.text,transcript.metadata
+    except ProviderError as exc:
+        code, message = exc.code, exc.message
+    except (ValidationError,ValueError):
+        code,message='INVALID_EVALUATION','AI 返回的反馈证据不完整，本轮未更新成绩；可核对文字后重新检查'
+    except Exception:
+        code, message = 'WORKER_ERROR', '任务处理失败或返回结构无效，请核对服务与材料后重试'
+    with factory() as db:
+        job = db.get(Job, job_id)
+        job.status = 'failed' if code else 'succeeded'
+        job.result_text = text
+        job.result_json = {**(job.result_json or {}),'result':result}
+        job.error_code, job.error_message = code, message
+        job.elapsed_ms = int((time.monotonic() - started) * 1000)
+        job.completed_at = now()
+        if job.attempt_id:
+            attempt=db.get(TrainingAttempt,job.attempt_id)
+            current=(attempt.evaluation_job_id if kind=='evaluation' else attempt.transcription_job_id)==job.id
+            if current:
+                if code: attempt.status='failed'
+                elif kind=='transcription':
+                    attempt.raw_transcript=text
+                    attempt.status='awaiting_review'
+        db.commit()
+    return True
+
+
+def recover_interrupted(factory, settings: Settings):
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=max(settings.stt_timeout_seconds+30,settings.text_timeout_seconds) + 30)
+    with factory() as db:
+        interrupted=db.scalars(select(Job).where(Job.status=='running',Job.started_at<cutoff)).all()
+        for job in interrupted:
+            if job.attempt_id:
+                attempt=db.get(TrainingAttempt,job.attempt_id)
+                if attempt: attempt.status='failed'
+        db.execute(update(Job).where(Job.status == 'running', Job.started_at < cutoff).values(
+            status='failed', error_code='INTERRUPTED', error_message='任务执行中断，请核对后手动重试', completed_at=now()))
+        db.commit()
+
+
+def main():
+    settings = get_settings()
+    if settings.app_mode != 'local':
+        raise SystemExit('M1 尚未实现服务器身份校验，不能以非本地模式启动。')
+    settings.storage_root.mkdir(parents=True, exist_ok=True)
+    engine = make_engine(settings)
+    factory = sessions(engine)
+    running = True
+    def stop(*_):
+        nonlocal running
+        running = False
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    with (settings.storage_root / '.worker.lock').open('a') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit('已有任务执行器，不能重复启动。') from None
+        try:
+            while running:
+                heartbeat_path(settings).write_text(json.dumps({'timestamp': time.time()}))
+                recover_interrupted(factory, settings)
+                if not process_next(factory, settings, transcription_provider(settings)):
+                    time.sleep(1)
+        finally:
+            heartbeat_path(settings).unlink(missing_ok=True)
+            engine.dispose()
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f7f9ff">
+  <meta name="description" content="有词 OwnWords：从自己的经历、感受和偏好出发，生成个人英文表达，再通过开口练习把它变成自己的英文。">
+  <title>有词 OwnWords · 把自己的故事，练成自己的英文</title>
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body id="top">
+  <svg class="icon-defs" aria-hidden="true"><defs>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m9 5 11 7-11 7Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6Z"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20.2 5.8a5.2 5.2 0 0 0-7.4 0L12 7l-.8-1.2a5.2 5.2 0 0 0-7.4 7.4L12 21l8.2-7.8a5.2 5.2 0 0 0 0-7.4Z"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 10v4m4-7v10m5-14v18m5-14v10m4-7v4"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-3-3-7-3-10-2v15c3-1 7-1 10 2 3-3 7-3 10-2V4c-3-1-7-1-10 2Zm0 0v15"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .8a11.2 11.2 0 0 0-3.54 21.83c.56.1.77-.24.77-.54v-2.1c-3.13.68-3.79-1.33-3.79-1.33-.51-1.3-1.25-1.65-1.25-1.65-1.02-.7.08-.69.08-.69 1.13.08 1.73 1.16 1.73 1.16 1 1.72 2.62 1.22 3.26.93.1-.73.39-1.22.71-1.5-2.5-.28-5.13-1.25-5.13-5.54 0-1.22.44-2.22 1.16-3-.12-.28-.5-1.42.11-2.96 0 0 .94-.3 3.08 1.15a10.8 10.8 0 0 1 5.61 0c2.14-1.45 3.08-1.15 3.08-1.15.61 1.54.23 2.68.11 2.96.72.78 1.16 1.78 1.16 3 0 4.3-2.63 5.25-5.14 5.53.4.35.76 1.03.76 2.08v3.11c0 .3.2.65.77.54A11.2 11.2 0 0 0 12 .8Z"/></symbol>
+  </defs></svg>
+
+  <header class="header wrap">
+    <a class="brand" href="#top" aria-label="有词 OwnWords 首页"><img src="assets/mark.svg" width="34" height="34" alt=""><span>有词 <small>OwnWords</small></span></a>
+    <nav aria-label="页面导航"><a href="#example">看看怎么用</a><a href="#why">设计背后</a><a class="github-link" href="https://github.com/xlthlx-7/youci-ownwords" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看有词项目代码（新窗口）"><svg aria-hidden="true"><use href="#i-github"/></svg>GitHub</a><button class="nav-watch" data-watch>看短片</button></nav>
+  </header>
+
+  <main>
+    <section class="hero wrap" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="tiny-line"></span> 给看得懂，却说不出的你</p>
+        <h1 id="hero-title">把自己的故事，<br>练成自己的英文。</h1>
+        <p class="hero-description">从一个词开始，聊聊你的经历、感受和偏好。<br class="desktop-break">让英文里，有你自己的生活。</p>
+        <div class="hero-actions"><button class="button primary" data-watch><svg><use href="#i-play"/></svg>看 48 秒介绍</button><a class="button quiet" href="#example">体验一个例子</a></div>
+        <div class="small-thought"><svg><use href="#i-heart"/></svg><span>不需要精彩的人生故事。一点生活，就够了。</span></div>
+      </div>
+      <div class="hero-film">
+        <div class="film-orbit" aria-hidden="true"></div>
+        <span class="float-note note-top" aria-hidden="true"><svg><use href="#i-spark"/></svg>和我有关的英文</span>
+        <button class="film-preview" data-watch aria-label="播放有词产品介绍，约48秒">
+          <img src="assets/video-poster.jpg" width="720" height="1280" alt="unwind 示例：回家在沙发上放松、摸摸猫，生成个人英文表达" fetchpriority="high">
+          <span class="film-bottom"><span class="play-circle"><svg><use href="#i-play"/></svg></span><span>从自己的生活开始<small>有词 · 产品短片</small></span><span class="film-duration">00:48</span></span>
+        </button>
+        <span class="float-note note-bottom" aria-hidden="true"><span class="word-mini">unwind</span><span>下班后的沙发，还有我的猫。</span></span>
+      </div>
+    </section>
+
+    <section class="recognition wrap" aria-label="学习的另一种开始"><p>背过的词很多。<br class="mobile-break">能说出自己的话，才开始有意思。</p><div class="recognition-tags"><span>自己的经历</span><span>真实的感受</span><span>独特的偏好</span></div></section>
+
+    <section id="example" class="example-section section-pad">
+      <div class="wrap">
+        <div class="section-heading"><div><p class="eyebrow">从一个词，到一句自己的话</p><h2>比如，今天的 <span class="english">unwind</span></h2></div><p class="section-intro">不急着找标准答案。<br>先从“你一般怎么放松”聊起。</p></div>
+        <div class="demo-layout">
+          <div class="demo-picture"><span class="word-sticker"><strong>unwind</strong><span>放松下来</span></span><img src="assets/unwind-room.png" width="936" height="735" alt="二维插画：一个人躺在沙发上，轻轻抚摸身边的猫" loading="lazy"><p><svg><use href="#i-heart"/></svg>下班后的沙发，还有我的猫。</p></div>
+          <div class="demo-content">
+            <div class="demo-tabs" role="tablist" aria-label="查看表达生成流程"><button role="tab" id="tab-chat" aria-controls="panel-chat" aria-selected="true" data-tab="chat">聊自己</button><button role="tab" id="tab-expression" aria-controls="panel-expression" aria-selected="false" tabindex="-1" data-tab="expression">生成表达</button><button role="tab" id="tab-practice" aria-controls="panel-practice" aria-selected="false" tabindex="-1" data-tab="practice">开口练习</button></div>
+            <div id="panel-chat" class="demo-panel" role="tabpanel" aria-labelledby="tab-chat" tabindex="0">
+              <p class="speaker">有词问</p><div class="chat-bubble">忙完一天，你最喜欢怎么放松？</div><p class="speaker user-speaker">你说</p><div class="chat-bubble user-bubble">回家躺在沙发上，摸摸我的猫。</div><p class="panel-note">中文、英文或混合回答，都可以。</p><button class="text-button" data-next="expression">看看它会生成什么</button>
+            </div>
+            <div id="panel-expression" class="demo-panel" role="tabpanel" aria-labelledby="tab-expression" tabindex="0" hidden>
+              <p class="speaker">属于你的英文</p><p class="generated-english">I <mark>unwind</mark> by relaxing on the sofa and petting my cat.</p><p class="translation">我在沙发上放松，摸摸我的猫。</p><div class="memory-note"><svg><use href="#i-spark"/></svg><div><span>记忆锚点</span><p>想到 unwind，就想到回家撸猫的自己。</p></div></div><button class="text-button" data-next="practice">再试着说出来</button>
+            </div>
+            <div id="panel-practice" class="demo-panel" role="tabpanel" aria-labelledby="tab-practice" tabindex="0" hidden>
+              <div class="mode-switch" role="group" aria-label="切换示例练法"><button aria-pressed="true" data-mode="zh">中－英</button><button aria-pressed="false" data-mode="en">英－英</button></div><p class="speaker" id="practice-label">看中文说英文</p><p class="practice-prompt" id="practice-prompt">我在沙发上放松，摸摸我的猫。</p><div class="waveform" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><p class="practice-detail">在有词中录音，边说边看字幕；结束后回放、核对文字，获得反馈。</p>
+            </div>
+            <p class="demo-disclosure">交互演示 · 使用示例内容</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="audience wrap section-pad" aria-labelledby="audience-title"><div><p class="eyebrow">也许，你也有这种感觉</p><h2 id="audience-title">英文里，<br>还少了一个你。</h2></div><div class="audience-list"><div><svg><use href="#i-book"/></svg><p><strong>输入很多，开口还是卡住</strong><span>文章能读，美剧能看，却不知道怎么聊自己的事。</span></p></div><div><svg><use href="#i-heart"/></svg><p><strong>例句记住了，和自己却没关系</strong><span>比起陌生人的故事，更想学会表达自己的生活和看法。</span></p></div><div><svg><use href="#i-wave"/></svg><p><strong>想练口语，但不想先准备一大篇</strong><span>从一个词、一句回答开始，留下能反复开口练习的材料。</span></p></div></div></section>
+
+    <section id="why" class="why-section"><div class="wrap why-layout"><div class="memory-graphic" aria-hidden="true"><svg viewBox="0 0 400 320"><path class="thread" d="M65 75C200 75 100 160 200 160S270 70 335 95M65 250C140 250 110 160 200 160S260 280 335 250"/><circle cx="65" cy="75" r="38"/><circle cx="335" cy="95" r="38"/><circle cx="65" cy="250" r="38"/><circle cx="335" cy="250" r="38"/><circle class="self" cx="200" cy="160" r="58"/><text x="65" y="81">经历</text><text x="335" y="101">感受</text><text x="65" y="256">偏好</text><text x="335" y="256">记忆</text><text class="self-text" x="200" y="168">自己</text></svg></div><div><p class="eyebrow">设计背后的一点心理学</p><h2>与自己有关，<br>多一条记忆的线索。</h2><p class="why-copy">“自我参照效应”的研究发现，把信息与自己联系起来，有助于记忆。有词以此为启发，让词汇联系到你的经历、感受和偏好，再通过练习尝试把它说出来。</p><a class="research-link" href="https://pubmed.ncbi.nlm.nih.gov/909043/" target="_blank" rel="noopener noreferrer">阅读研究 · Rogers 等，1977</a><p class="research-note">研究支持设计思路，并非对本产品学习效果的验证。</p></div></div></section>
+
+    <section class="closing wrap"><img src="assets/mark.svg" width="50" height="50" alt=""><h2>从一句自己的话开始。</h2><p>一个词，一点生活。<br>慢慢练成自己能用的英文。</p><button class="button primary" data-watch><svg><use href="#i-play"/></svg>看看有词</button></section>
+  </main>
+  <footer class="footer wrap"><a class="brand" href="#top">有词 <small>OwnWords</small></a><p>把自己的故事，练成自己的英文。</p><a class="github-link footer-github" href="https://github.com/xlthlx-7/youci-ownwords" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看有词项目代码（新窗口）"><svg aria-hidden="true"><use href="#i-github"/></svg>GitHub</a><span>产品介绍 · 持续打磨中</span></footer>
+
+  <dialog class="video-dialog" id="video-dialog" aria-labelledby="video-title"><div class="dialog-heading"><h2 id="video-title">有词 · 从自己的生活开始</h2><button class="close-button" id="close-video" aria-label="关闭视频"><svg><use href="#i-close"/></svg></button></div><video id="intro-video" controls playsinline preload="none" poster="assets/video-poster.jpg" aria-label="有词产品介绍视频"><source src="assets/youci-intro.mp4" type="video/mp4">浏览器无法播放，请<a href="assets/youci-intro.mp4">下载视频</a>观看。</video><p>约 48 秒 · 含 AI 合成配音</p></dialog>
+</body>
+</html>

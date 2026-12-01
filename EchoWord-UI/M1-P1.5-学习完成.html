@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>学习完成 · 言己 · OwnWords</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Noto+Serif+SC:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1a1410;
+    --ink-mid: #4a3f35;
+    --ink-light: #8c7b6e;
+    --ink-ghost: #c4b5a8;
+    --paper: #faf7f2;
+    --paper-warm: #f2ede4;
+    --paper-deep: #e8e0d4;
+    --amber: #c8813a;
+    --amber-soft: #e8b87a;
+    --amber-pale: #f5e6cc;
+    --red-soft: #c85a3a;
+    --green-muted: #5a8a6a;
+    --blue-muted: #4a6a8a;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    font-family: 'Noto Serif SC', serif;
+    background: linear-gradient(160deg, #fdf8f0 0%, #f5e9d4 40%, #f0e8d8 100%);
+    color: var(--ink);
+    max-width: 390px;
+    margin: 0 auto;
+    min-height: 100vh;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.25;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)' opacity='0.4'/%3E%3C/svg%3E");
+  }
+
+  /* Confetti container */
+  .confetti-container {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+    overflow: hidden;
+  }
+
+  .confetti-piece {
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    top: -12px;
+    animation: confettiFall linear infinite;
+    opacity: 0;
+  }
+
+  @keyframes confettiFall {
+    0% {
+      transform: translateY(0) rotate(0deg) scale(0.8);
+      opacity: 0;
+    }
+    5% { opacity: 1; }
+    85% { opacity: 0.8; }
+    100% {
+      transform: translateY(100vh) rotate(720deg) scale(1);
+      opacity: 0;
+    }
+  }
+
+  /* Page content */
+  .page-content {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    padding: 40px 24px 120px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  /* Celebration emoji */
+  .celebration-emoji {
+    font-size: 58px;
+    margin-bottom: 24px;
+    animation: popIn 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards 0.2s;
+    opacity: 0;
+    transform: scale(0.5);
+  }
+
+  @keyframes popIn {
+    to { opacity: 1; transform: scale(1); }
+  }
+
+  /* Word preserved heading */
+  .preserved-heading {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 14px;
+    font-weight: 300;
+    color: var(--ink-light);
+    letter-spacing: 0.1em;
+    margin-bottom: 8px;
+    opacity: 0;
+    animation: fadeSlideUp 0.5s ease forwards 0.5s;
+  }
+
+  .main-heading {
+    font-family: 'Playfair Display', serif;
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.3;
+    margin-bottom: 8px;
+    opacity: 0;
+    animation: fadeSlideUp 0.5s ease forwards 0.65s;
+  }
+
+  .main-heading em {
+    color: var(--amber);
+    font-style: italic;
+  }
+
+  .sub-heading {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 14px;
+    font-weight: 300;
+    color: var(--ink-light);
+    letter-spacing: 0.06em;
+    margin-bottom: 32px;
+    opacity: 0;
+    animation: fadeSlideUp 0.5s ease forwards 0.8s;
+  }
+
+  .sub-heading strong {
+    font-weight: 500;
+    color: var(--amber);
+  }
+
+  /* Progress line */
+  .progress-achievement {
+    background: rgba(255,255,255,0.65);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(196,181,168,0.3);
+    border-radius: 14px;
+    padding: 16px 22px;
+    width: 100%;
+    margin-bottom: 20px;
+    opacity: 0;
+    animation: fadeSlideUp 0.5s ease forwards 0.95s;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .achievement-label {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 12px;
+    font-weight: 300;
+    color: var(--ink-light);
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+
+  .achievement-blocks {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    flex: 1;
+    justify-content: center;
+  }
+
+  .block {
+    width: 22px;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--amber);
+    animation: blockPop 0.3s ease forwards;
+    opacity: 0;
+  }
+
+  .block:nth-child(1) { animation-delay: 1.05s; }
+  .block:nth-child(2) { animation-delay: 1.15s; }
+  .block:nth-child(3) { animation-delay: 1.25s; }
+  .block:nth-child(4) { animation-delay: 1.35s; }
+  .block:nth-child(5) { animation-delay: 1.45s; }
+
+  @keyframes blockPop {
+    0% { opacity: 0; transform: scaleX(0.2); }
+    100% { opacity: 1; transform: scaleX(1); }
+  }
+
+  .achievement-count {
+    font-family: 'Playfair Display', serif;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--amber);
+    white-space: nowrap;
+    letter-spacing: 0.04em;
+  }
+
+  /* Sentence preview card */
+  .preview-card {
+    background: white;
+    border-radius: 16px;
+    padding: 18px 20px;
+    width: 100%;
+    margin-bottom: 16px;
+    box-shadow: 0 4px 20px rgba(200,129,58,0.1), 0 1px 6px rgba(26,20,16,0.06);
+    border: 1px solid rgba(200,129,58,0.12);
+    opacity: 0;
+    transform: translateY(12px);
+    animation: fadeSlideUp 0.5s ease forwards 1.6s;
+    text-align: left;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .preview-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--amber), var(--amber-soft));
+  }
+
+  .preview-label {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 10px;
+    font-weight: 400;
+    color: var(--amber);
+    letter-spacing: 0.1em;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .preview-sentence {
+    font-family: 'Playfair Display', serif;
+    font-size: 14px;
+    font-style: italic;
+    color: var(--ink-mid);
+    line-height: 1.7;
+  }
+
+  .preview-sentence .key-word {
+    color: var(--amber);
+    font-weight: 700;
+  }
+
+  .preview-fade {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 32px;
+    background: linear-gradient(to top, white, transparent);
+  }
+
+  /* Action buttons */
+  .action-area {
+    position: fixed;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 100%;
+    max-width: 390px;
+    padding: 16px 20px 40px;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    opacity: 0;
+    animation: fadeSlideUp 0.5s ease forwards 1.8s;
+  }
+
+  .primary-btn {
+    display: block;
+    width: 100%;
+    background: var(--ink);
+    color: white;
+    text-align: center;
+    text-decoration: none;
+    font-family: 'Noto Serif SC', serif;
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    padding: 17px 24px;
+    border-radius: 14px;
+    box-shadow: 0 4px 20px rgba(26,20,16,0.18);
+    transition: transform 0.15s ease;
+    cursor: pointer;
+    border: none;
+  }
+
+  .primary-btn:active { transform: scale(0.98); }
+
+  .text-btn {
+    display: block;
+    width: 100%;
+    text-align: center;
+    text-decoration: none;
+    font-family: 'Noto Serif SC', serif;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--ink-light);
+    padding: 8px;
+    cursor: pointer;
+    background: none;
+    border: none;
+    letter-spacing: 0.04em;
+    transition: color 0.15s ease;
+  }
+
+  .text-btn:hover { color: var(--amber); }
+
+  /* Background warm glow */
+  .bg-glow {
+    position: fixed;
+    width: 350px;
+    height: 350px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(232,184,122,0.2) 0%, transparent 70%);
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 1;
+    animation: glowPulse 3s ease-in-out infinite;
+  }
+
+  @keyframes glowPulse {
+    0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 0.7; }
+    50% { transform: translate(-50%, -50%) scale(1.1); opacity: 1; }
+  }
+
+  @keyframes fadeSlideUp {
+    to { opacity: 1; transform: translateY(0); }
+  }
+</style>
+</head>
+<body>
+
+<!-- Background glow -->
+<div class="bg-glow"></div>
+
+<!-- Confetti -->
+<div class="confetti-container" id="confettiContainer"></div>
+
+<!-- Page Content -->
+<div class="page-content">
+
+  <!-- Celebration emoji -->
+  <div class="celebration-emoji">🎉</div>
+
+  <div class="preserved-heading">你已将这个词刻入记忆</div>
+
+  <h1 class="main-heading">「<em>Resilience</em>」<br>已刻入记忆</h1>
+
+  <div class="sub-heading">你已积累 <strong>47</strong> 个专属记忆</div>
+
+  <!-- Progress achievement -->
+  <div class="progress-achievement">
+    <span class="achievement-label">今日</span>
+    <div class="achievement-blocks">
+      <div class="block"></div>
+      <div class="block"></div>
+      <div class="block"></div>
+      <div class="block"></div>
+      <div class="block"></div>
+    </div>
+    <span class="achievement-count">5/5 全部完成！</span>
+  </div>
+
+  <!-- Sentence preview -->
+  <div class="preview-card">
+    <div class="preview-label">✦ 你的专属例句</div>
+    <div class="preview-sentence">
+      Even when illness threatened to derail her preparation, she drew on her deep <span class="key-word">resilience</span>...
+    </div>
+    <div class="preview-fade"></div>
+  </div>
+
+</div>
+
+<!-- Action Buttons -->
+<div class="action-area">
+  <a href="M1-P1.1-词汇卡片.html" class="primary-btn">继续下一个词 →</a>
+  <a href="#" class="text-btn">去我的记忆库看看</a>
+</div>
+
+<script>
+  // Generate confetti
+  const container = document.getElementById('confettiContainer');
+  const colors = [
+    '#c8813a', '#e8b87a', '#f5e6cc',
+    '#5a8a6a', '#4a6a8a', '#c85a3a',
+    '#1a1410', '#8c7b6e', '#f2ede4'
+  ];
+
+  for (let i = 0; i < 55; i++) {
+    const piece = document.createElement('div');
+    piece.className = 'confetti-piece';
+
+    const color = colors[Math.floor(Math.random() * colors.length)];
+    const size = 5 + Math.random() * 8;
+    const left = Math.random() * 100;
+    const duration = 2.5 + Math.random() * 3;
+    const delay = Math.random() * 3;
+    const borderRadius = Math.random() > 0.5 ? '50%' : (Math.random() > 0.5 ? '2px' : '0');
+
+    piece.style.cssText = `
+      background: ${color};
+      width: ${size}px;
+      height: ${size}px;
+      left: ${left}%;
+      animation-duration: ${duration}s;
+      animation-delay: ${delay}s;
+      border-radius: ${borderRadius};
+      opacity: 0;
+    `;
+
+    container.appendChild(piece);
+  }
+</script>
+
+</body>
+</html>

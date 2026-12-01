@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Resilience — 言己 · OwnWords</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Noto+Serif+SC:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --ink: #1a1410;
+      --ink-mid: #4a3f35;
+      --ink-light: #8c7b6e;
+      --ink-ghost: #c4b5a8;
+      --paper: #faf7f2;
+      --paper-warm: #f2ede4;
+      --paper-deep: #e8e0d4;
+      --amber: #c8813a;
+      --amber-soft: #e8b87a;
+      --amber-pale: #f5e6cc;
+      --red-soft: #c85a3a;
+      --green-muted: #5a8a6a;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      background: #ddd6ca;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      font-family: 'Noto Serif SC', serif;
+    }
+
+    .device {
+      width: 100%;
+      max-width: 390px;
+      min-height: 100vh;
+      background: var(--paper);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .noise-overlay {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      max-width: 390px;
+      pointer-events: none;
+      z-index: 100;
+      opacity: 0.025;
+    }
+
+    .scroll-area {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 60px;
+    }
+
+    /* Top bar */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      padding: 52px 20px 16px;
+      position: sticky;
+      top: 0;
+      background: var(--paper);
+      z-index: 10;
+    }
+
+    .back-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      color: var(--ink-light);
+      font-family: 'Noto Serif SC', serif;
+      font-size: 13px;
+      font-weight: 400;
+      letter-spacing: 0.3px;
+      transition: color 0.15s;
+    }
+
+    .back-btn:active { color: var(--amber); }
+
+    .back-arrow {
+      font-size: 16px;
+      line-height: 1;
+    }
+
+    .top-bar-title {
+      flex: 1;
+      text-align: center;
+      font-family: 'Noto Serif SC', serif;
+      font-size: 13px;
+      color: var(--ink-ghost);
+      letter-spacing: 0.5px;
+      margin-right: 40px;
+    }
+
+    /* Hero word section */
+    .hero {
+      padding: 20px 24px 0;
+      text-align: center;
+      opacity: 0;
+      transform: translateY(16px);
+      animation: fadeUp 0.5s 0.1s ease forwards;
+    }
+
+    .hero-word {
+      font-family: 'Playfair Display', serif;
+      font-size: 52px;
+      font-weight: 700;
+      color: var(--ink);
+      letter-spacing: -2px;
+      line-height: 1;
+      margin-bottom: 14px;
+    }
+
+    .phonetic-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .phonetic {
+      font-family: 'Playfair Display', serif;
+      font-size: 15px;
+      font-style: italic;
+      color: var(--ink-light);
+      letter-spacing: 0.5px;
+    }
+
+    .speaker-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--paper-warm);
+      border: 1px solid var(--paper-deep);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .speaker-btn:active {
+      background: var(--amber-pale);
+    }
+
+    .chinese-meaning {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 18px;
+      font-weight: 500;
+      color: var(--ink-mid);
+      letter-spacing: 1px;
+      margin-bottom: 10px;
+    }
+
+    .study-date {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 11px;
+      color: var(--ink-ghost);
+      letter-spacing: 0.8px;
+      font-weight: 300;
+    }
+
+    /* Decorative divider */
+    .ornament-divider {
+      display: flex;
+      align-items: center;
+      padding: 20px 24px;
+      gap: 12px;
+      opacity: 0;
+      animation: fadeIn 0.4s 0.35s ease forwards;
+    }
+
+    .ornament-line {
+      flex: 1;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--paper-deep), transparent);
+    }
+
+    .ornament-symbol {
+      font-family: 'Playfair Display', serif;
+      font-size: 14px;
+      color: var(--amber-soft);
+      letter-spacing: 4px;
+    }
+
+    /* Section heading */
+    .section {
+      padding: 0 20px 16px;
+      opacity: 0;
+      transform: translateY(10px);
+    }
+
+    .section-heading {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-light);
+      letter-spacing: 1.5px;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* User description card */
+    .user-desc-card {
+      background: var(--paper-warm);
+      border: 1px solid var(--paper-deep);
+      border-radius: 12px;
+      padding: 16px 18px;
+      position: relative;
+    }
+
+    .user-desc-card::before {
+      content: '\201C';
+      position: absolute;
+      top: -6px;
+      left: 14px;
+      font-family: 'Playfair Display', serif;
+      font-size: 48px;
+      color: var(--amber-soft);
+      line-height: 1;
+      opacity: 0.6;
+    }
+
+    .user-desc-text {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 14px;
+      color: var(--ink-mid);
+      line-height: 1.8;
+      font-weight: 400;
+      padding-top: 8px;
+    }
+
+    /* Example sentence card */
+    .sentence-card {
+      background: var(--paper-warm);
+      border: 1px solid var(--paper-deep);
+      border-radius: 12px;
+      padding: 20px 18px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .sentence-card::before {
+      content: '';
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 4px;
+      background: linear-gradient(180deg, var(--amber) 0%, var(--amber-soft) 100%);
+    }
+
+    .sentence-english {
+      font-family: 'Playfair Display', serif;
+      font-size: 16px;
+      font-style: italic;
+      color: var(--ink-mid);
+      line-height: 1.7;
+      margin-bottom: 14px;
+    }
+
+    .sentence-highlight {
+      font-style: normal;
+      font-weight: 700;
+      color: var(--amber);
+    }
+
+    .sentence-divider {
+      height: 1px;
+      background: var(--paper-deep);
+      margin: 0 0 14px;
+    }
+
+    .sentence-chinese {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 13px;
+      color: var(--ink-light);
+      line-height: 1.7;
+      font-weight: 300;
+    }
+
+    .copy-hint {
+      text-align: center;
+      margin-top: 10px;
+      font-family: 'Noto Serif SC', serif;
+      font-size: 11px;
+      color: var(--ink-ghost);
+      letter-spacing: 0.5px;
+    }
+
+    /* Prev/Next navigation */
+    .prev-next {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 24px 24px 12px;
+      opacity: 0;
+      animation: fadeIn 0.4s 0.7s ease forwards;
+    }
+
+    .nav-link {
+      font-family: 'Playfair Display', serif;
+      font-size: 13px;
+      font-style: italic;
+      color: var(--ink-light);
+      text-decoration: none;
+      letter-spacing: 0.3px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .nav-link:active {
+      background: var(--amber-pale);
+      color: var(--amber);
+    }
+
+    .nav-link.disabled {
+      opacity: 0.3;
+      pointer-events: none;
+    }
+
+    /* Word type badge */
+    .word-badge {
+      display: inline-block;
+      background: var(--amber-pale);
+      color: var(--amber);
+      font-family: 'Playfair Display', serif;
+      font-size: 10px;
+      font-style: italic;
+      letter-spacing: 0.8px;
+      padding: 3px 8px;
+      border-radius: 20px;
+      margin-bottom: 10px;
+    }
+
+    /* Animations */
+    @keyframes fadeUp {
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fadeIn {
+      to { opacity: 1; }
+    }
+
+    .anim-fadeup { animation: fadeUp 0.45s ease forwards; }
+    .anim-fadein { animation: fadeIn 0.4s ease forwards; }
+
+    .d-a { animation-delay: 0.15s; }
+    .d-b { animation-delay: 0.30s; }
+    .d-c { animation-delay: 0.45s; }
+    .d-d { animation-delay: 0.60s; }
+  </style>
+</head>
+<body>
+  <svg class="noise-overlay" xmlns="http://www.w3.org/2000/svg">
+    <filter id="noise">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="4" stitchTiles="stitch" />
+      <feColorMatrix type="saturate" values="0" />
+    </filter>
+    <rect width="100%" height="100%" filter="url(#noise)" />
+  </svg>
+
+  <div class="device">
+    <!-- Top bar -->
+    <div class="top-bar">
+      <a href="M3-P3.1-我的记忆库.html" class="back-btn">
+        <span class="back-arrow">←</span>
+        记忆库
+      </a>
+      <div class="top-bar-title">词汇详情</div>
+    </div>
+
+    <div class="scroll-area">
+      <!-- Hero word -->
+      <div class="hero">
+        <div class="word-badge">noun · 名词</div>
+        <div class="hero-word">RESILIENCE</div>
+        <div class="phonetic-row">
+          <span class="phonetic">/rɪˈzɪliəns/</span>
+          <button class="speaker-btn" title="播放发音">🔊</button>
+        </div>
+        <div class="chinese-meaning">韧性 · 复原力</div>
+        <div class="study-date">学习于 2026年03月06日</div>
+      </div>
+
+      <!-- Ornament divider -->
+      <div class="ornament-divider">
+        <div class="ornament-line"></div>
+        <div class="ornament-symbol">✦</div>
+        <div class="ornament-line"></div>
+      </div>
+
+      <!-- User description section -->
+      <div class="section anim-fadeup d-a">
+        <div class="section-heading">
+          <span>💬</span>
+          你当时说…
+        </div>
+        <div class="user-desc-card">
+          <div class="user-desc-text">
+            我想用一个词来描述那种无论遇到多大的困难，都能在跌倒后重新站起来的力量——就像弹簧一样，越压越有劲。
+          </div>
+        </div>
+      </div>
+
+      <!-- Example sentence section -->
+      <div class="section anim-fadeup d-b">
+        <div class="section-heading">
+          <span>✨</span>
+          你的专属例句
+        </div>
+        <div class="sentence-card">
+          <div class="sentence-english">
+            Her <span class="sentence-highlight">resilience</span> in the face of setbacks inspired everyone around her — she always found a way to rise again.
+          </div>
+          <div class="sentence-divider"></div>
+          <div class="sentence-chinese">
+            她面对挫折时展现出的韧性鼓舞了周围所有人——她总能找到重新站起来的方法。
+          </div>
+        </div>
+        <div class="copy-hint">长按英文例句可复制</div>
+      </div>
+
+      <!-- Additional context card -->
+      <div class="section anim-fadeup d-c">
+        <div class="section-heading">
+          <span>📝</span>
+          近义词参考
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <span style="background: var(--paper-warm); border: 1px solid var(--paper-deep); border-radius: 20px; padding: 5px 12px; font-family: 'Playfair Display', serif; font-size: 12px; font-style: italic; color: var(--ink-mid);">perseverance</span>
+          <span style="background: var(--paper-warm); border: 1px solid var(--paper-deep); border-radius: 20px; padding: 5px 12px; font-family: 'Playfair Display', serif; font-size: 12px; font-style: italic; color: var(--ink-mid);">tenacity</span>
+          <span style="background: var(--paper-warm); border: 1px solid var(--paper-deep); border-radius: 20px; padding: 5px 12px; font-family: 'Playfair Display', serif; font-size: 12px; font-style: italic; color: var(--ink-mid);">fortitude</span>
+          <span style="background: var(--paper-warm); border: 1px solid var(--paper-deep); border-radius: 20px; padding: 5px 12px; font-family: 'Playfair Display', serif; font-size: 12px; font-style: italic; color: var(--ink-mid);">grit</span>
+        </div>
+      </div>
+
+      <!-- Prev/Next navigation -->
+      <div class="prev-next">
+        <a href="#" class="nav-link nav-link--prev">← 上一个</a>
+        <span style="font-family: 'Playfair Display', serif; font-size: 10px; color: var(--ink-ghost); letter-spacing: 1px;">3 / 47</span>
+        <a href="#" class="nav-link nav-link--next">下一个 →</a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
