@@ -10,9 +10,13 @@
 
 ## 产品介绍页
 
+公开访问：https://xlthlx-7.github.io/youci-ownwords/ 。访客可直接观看视频和浏览示例，不需要登录或配置 API。
+
 启动开发服务后访问 http://localhost:5173/intro/index.html ，包含宣传视频与可切换的 unwind 流程演示。
 
 介绍页源码和素材位于 `apps/web/public/intro/`，可作为独立静态页面发布到 GitHub Pages，无需 Python 后端或 AI API。资源使用相对路径，部署时保持本目录文件结构。
+
+`.github/workflows/pages.yml` 只上传该静态目录；推送介绍页或部署工作流到 `main` 后自动发布，也可在 GitHub Actions 中手动运行。正式学习应用不由 Pages 托管。
 
 仓库仅包含源码、配置示例与公开演示素材；`.env`、学习数据库、用户录音、本地验收记录及视频制作中间文件不会提交。`docs/validation/` 与 `outputs/` 的历史引用仅在原开发环境可用。
 
