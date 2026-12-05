@@ -1,0 +1,20 @@
+[Unit]
+Description=OwnWords protected personal API
+After=network.target
+[Service]
+User=ownwords
+Group=ownwords
+WorkingDirectory=/opt/ownwords/current
+EnvironmentFile=/etc/ownwords/app.env
+ExecStart=/opt/ownwords/current/apps/api/.venv/bin/uvicorn ownwords.mobile_access:create_server_app --factory --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/ownwords
+[Install]
+WantedBy=multi-user.target

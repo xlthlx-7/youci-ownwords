@@ -109,7 +109,7 @@ def training(expression_id:str,request:Request):
 
 @router.post('/expressions/{expression_id}/training/prepare')
 def prepare(expression_id:str,payload:Prepare,request:Request):
-    factory,settings = request.app.state.session_factory,request.app.state.settings
+    factory,settings = request.app.state.session_factory,request.state.settings
     with factory() as db:
         expression = find_expression(db,expression_id)
         units = [u for u in sync_units(db,expression) if u.kind=='paragraph']
@@ -221,7 +221,7 @@ def evaluate(attempt_id:str,payload:AnswerCheck,request:Request):
             problem(409,'ANSWER_FROZEN','回答已提交，请恢复结果或开始新一轮')
         job=db.get(Job,payload.transcription_job_id)
         if not job or job.owner_id!=OWNER_ID or job.attempt_id!=attempt.id or job.id!=attempt.transcription_job_id or job.kind!='transcription' or job.status!='succeeded': problem(422,'TRANSCRIPT_REQUIRED','请先完成本次录音转写并核对文字')
-        if request.app.state.text_provider is None and not request.app.state.settings.text_configured: problem(503,'TEXT_NOT_CONFIGURED','评价需要配置文本 AI')
+        if request.app.state.text_provider is None and not request.state.settings.text_configured: problem(503,'TEXT_NOT_CONFIGURED','评价需要配置文本 AI')
         claimed=db.execute(update(TrainingAttempt).where(TrainingAttempt.id==attempt.id,TrainingAttempt.evaluation_job_id==old_job_id).values(status='queued',answer_text=payload.answer))
         if claimed.rowcount!=1: db.rollback();problem(409,'ALREADY_SUBMITTED','回答已提交，请恢复本轮结果')
         if payload.automatic and payload.answer.strip()!=job.result_text.strip():

@@ -19,7 +19,7 @@ class CloudTextProvider:
     def complete(self, system: str, context: dict, schema: dict) -> dict:
         s = self.settings
         if not s.text_configured:
-            raise ProviderError('TEXT_NOT_CONFIGURED', '尚未配置文本 AI，请填写 .env 中的 TEXT_BASE_URL、TEXT_MODEL、TEXT_API_KEY 后重启')
+            raise ProviderError('TEXT_NOT_CONFIGURED', '请在设置 → AI 与语音服务中配置文本 AI')
         url = urlsplit(s.text_base_url)
         if url.scheme != 'https' or not url.hostname or url.username or url.password or url.query or url.fragment:
             raise ProviderError('TEXT_INVALID_URL', '文本 AI 根地址必须是无账号、查询参数或片段的 HTTPS 地址')

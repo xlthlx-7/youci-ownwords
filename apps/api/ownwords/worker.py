@@ -9,6 +9,7 @@ from ownwords.config import get_settings, Settings
 from ownwords.db import make_engine, sessions, OWNER_ID
 from ownwords.models import Job, AudioAsset, TrainingAttempt, now
 from ownwords.providers.transcription import transcription_provider, ProviderError, TranscriptionProvider
+from ownwords.service_settings import load_service_settings, ServiceConfigError
 
 
 def heartbeat_path(settings: Settings):
@@ -111,8 +112,13 @@ def main():
         try:
             while running:
                 heartbeat_path(settings).write_text(json.dumps({'timestamp': time.time()}))
-                recover_interrupted(factory, settings)
-                if not process_next(factory, settings, transcription_provider(settings)):
+                try:
+                    active=load_service_settings(settings)
+                except ServiceConfigError:
+                    time.sleep(1)
+                    continue
+                recover_interrupted(factory, active)
+                if not process_next(factory, active, transcription_provider(active)):
                     time.sleep(1)
         finally:
             heartbeat_path(settings).unlink(missing_ok=True)

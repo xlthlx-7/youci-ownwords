@@ -21,6 +21,7 @@ from ownwords.tags import router as tags_router
 from ownwords.wordbanks import router as wordbanks_router
 from ownwords.questions import router as questions_router
 from ownwords.anchors import router as anchors_router
+from ownwords.service_settings import router as service_settings_router, load_service_settings, ServiceConfigError
 
 
 def detect_audio(header: bytes):
@@ -58,6 +59,7 @@ def create_app(settings: Settings | None = None):
     app.include_router(wordbanks_router)
     app.include_router(questions_router)
     app.include_router(anchors_router)
+    app.include_router(service_settings_router)
 
     def db_session():
         with factory() as db:
@@ -71,11 +73,17 @@ def create_app(settings: Settings | None = None):
         if request.method not in ('GET', 'HEAD', 'OPTIONS') and origin and origin not in allowed:
             return JSONResponse({'detail': {'code': 'ORIGIN_REJECTED', 'message': '此页面来源未获准写入本地应用'}}, status_code=403)
         try:
+            request.state.settings=load_service_settings(app.state.settings)
+        except ServiceConfigError as exc:
+            return JSONResponse({'detail':{'code':'SERVICE_SETTINGS_UNAVAILABLE','message':str(exc)}},status_code=503)
+        try:
             response = await call_next(request)
         except OperationalError:
             response = JSONResponse({'detail': {'code': 'DATABASE_UNAVAILABLE', 'message': '数据库未准备好，请先执行迁移或稍后重试'}}, status_code=503)
         response.headers['X-Request-ID'] = request_id
         response.headers['X-Content-Type-Options'] = 'nosniff'
+        if request.url.path.startswith('/api/v1/service-settings'):
+            response.headers['Cache-Control']='no-store'
         return response
 
     @app.exception_handler(RequestValidationError)
@@ -88,13 +96,15 @@ def create_app(settings: Settings | None = None):
         return {'status': 'ok'}
 
     @app.get('/health/ready')
-    def ready(db=Depends(db_session)):
+    def ready(request:Request,db=Depends(db_session)):
         db.execute(select(Expression.id).limit(0))
-        return {'status': 'ok', 'database': 'ready', 'worker_running': worker_alive(settings)}
+        return {'status': 'ok', 'database': 'ready', 'worker_running': worker_alive(request.state.settings)}
 
     @app.get('/api/v1/system')
-    def system():
-        return {'app': '有词 · OwnWords', 'stage': 'M3', 'mode': 'local',
+    def system(request:Request):
+        settings=request.state.settings
+        return {'app': '有词 · OwnWords', 'stage': 'M3', 'mode': 'local', 'mobile_access':getattr(app.state,'mobile_access_enabled',False),
+                'mobile_network':settings.mobile_access_profile if getattr(app.state,'mobile_access_enabled',False) else None,
                 'transcription': {'configured': settings.stt_configured, 'provider':settings.stt_provider, 'preview_available':settings.preview_available, 'worker_running': worker_alive(settings)},
                 'text_ai': {'implemented': True, 'configured': settings.text_configured}, 'data_persistent': True}
 
@@ -183,7 +193,8 @@ def create_app(settings: Settings | None = None):
         return {'expressions': count, 'scenes': scene_count, 'words': word_count}
 
     @app.post('/api/v1/transcriptions', status_code=202)
-    async def transcribe(audio: UploadFile = File(...), attempt_id: str = Form(''), upload_key: str = Form(''), db=Depends(db_session)):
+    async def transcribe(request:Request, audio: UploadFile = File(...), attempt_id: str = Form(''), upload_key: str = Form(''), db=Depends(db_session)):
+        settings=request.state.settings
         attempt=None
         if upload_key:
             if len(upload_key)>80:

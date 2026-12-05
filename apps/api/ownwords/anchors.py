@@ -21,7 +21,7 @@ router=APIRouter(prefix='/api/v1/anchors',tags=['anchors'])
 @router.post('/stream')
 def stream_anchor(payload:AiInput,request:Request):
     validate_operation('anchor',payload)
-    settings=request.app.state.settings;provider=request.app.state.text_provider;factory=request.app.state.session_factory
+    settings=request.state.settings;provider=request.app.state.text_provider;factory=request.app.state.session_factory
     if provider is None and not settings.text_configured:problem(503,'TEXT_NOT_CONFIGURED','尚未配置文本 AI 服务')
     context=anchor_context(payload)
     digest=hashlib.sha256(json.dumps(['anchor',payload.model_dump(exclude={'client_request_id'})],sort_keys=True,ensure_ascii=False).encode()).hexdigest()

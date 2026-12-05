@@ -17,6 +17,19 @@
     "test": "npm run test --workspace apps/web",
     "test:api": "node scripts/api.mjs test",
     "backup": "node scripts/api.mjs backup",
-    "migrate": "node scripts/api.mjs migrate"
+    "migrate": "node scripts/api.mjs migrate",
+    "mobile": "node scripts/mobile.mjs",
+    "mobile:prepare": "node scripts/mobile.mjs prepare",
+    "mobile:pair": "node scripts/mobile.mjs pair",
+    "mobile:revoke": "node scripts/mobile.mjs revoke",
+    "remote": "node scripts/remote.mjs",
+    "remote:check": "node scripts/remote.mjs check",
+    "remote:pair": "node scripts/remote.mjs pair",
+    "remote:revoke": "node scripts/remote.mjs revoke",
+    "test:remote": "node --test scripts/tailscale.test.mjs",
+    "server:status": "node scripts/server-admin.mjs status",
+    "server:pair": "node scripts/server-admin.mjs pair",
+    "server:backup": "node scripts/server-admin.mjs backup",
+    "server:revoke": "node scripts/server-admin.mjs revoke"
   }
 }

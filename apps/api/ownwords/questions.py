@@ -59,7 +59,7 @@ def question(payload:QuestionInput,request:Request):
         word=next((w for w in bank.words if w['text']==payload.target),None) if bank else None
         if not word: problem(422,'INVALID_BANK_WORD','未找到当前词库中的词汇')
         provider=request.app.state.text_provider
-        if provider is None and not request.app.state.settings.text_configured: problem(503,'TEXT_NOT_CONFIGURED','请先配置文本 AI 服务')
+        if provider is None and not request.state.settings.text_configured: problem(503,'TEXT_NOT_CONFIGURED','请先配置文本 AI 服务')
         record=AiRequest(owner_id=OWNER_ID,client_request_id=payload.client_request_id,request_hash=digest,operation='question')
         db.add(record)
         try: db.commit()
@@ -71,7 +71,7 @@ def question(payload:QuestionInput,request:Request):
         completed=False
         try:
             yield event('start',{})
-            client=provider or CloudTextProvider(request.app.state.settings)
+            client=provider or CloudTextProvider(request.state.settings)
             if hasattr(client,'stream_question'):
                 chunks=client.stream_question(PROMPT,context)
             else:

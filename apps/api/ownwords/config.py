@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[3]
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ROOT / '.env', extra='ignore')
     app_mode: str = 'local'
+    mobile_access_profile: Literal['lan','tailscale','server'] = 'lan'
     storage_root: Path = ROOT / 'data'
     database_url: str = ''
     app_allowed_origins: str = 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000'

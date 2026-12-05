@@ -1,0 +1,9 @@
+[Unit]
+Description=Check OwnWords GitHub releases every ten minutes
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=10min
+RandomizedDelaySec=30
+Persistent=true
+[Install]
+WantedBy=timers.target

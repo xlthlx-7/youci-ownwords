@@ -1,0 +1,6 @@
+[Unit]
+Description=Daily OwnWords data and configuration backup
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ownwords-admin backup
+UMask=0077

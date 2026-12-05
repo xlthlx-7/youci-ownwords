@@ -1,0 +1,20 @@
+[Unit]
+Description=OwnWords transcription and feedback worker
+After=network.target
+[Service]
+User=ownwords
+Group=ownwords
+WorkingDirectory=/opt/ownwords/current
+EnvironmentFile=/etc/ownwords/app.env
+ExecStart=/opt/ownwords/current/apps/api/.venv/bin/python -m ownwords.worker
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=150
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/ownwords
+[Install]
+WantedBy=multi-user.target

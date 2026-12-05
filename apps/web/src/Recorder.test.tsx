@@ -25,3 +25,21 @@ it('retains the last preview after stop and after a denied re-recording permissi
  fireEvent.click(screen.getByRole('button',{name:'重练'}));await screen.findByRole('alert');
  expect(screen.getByText('My last spoken words.')).toBeTruthy();expect(started).toHaveBeenCalledOnce();expect(prepare).toHaveBeenCalledOnce();
 });
+it('ends and retains one take when the page is hidden, without duplicate uploads',async()=>{
+ const audio=vi.fn();
+ render(<Recorder disabled={false} beforeStart={async()=> 'a'} onAudio={audio} onBusy={()=>{}} previewAvailable={false} onCaptionViewed={()=>{}} compact/>);
+ fireEvent.click(screen.getByRole('button',{name:'开始录音'}));await screen.findByRole('button',{name:'结束录音'});
+ Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});
+ fireEvent(document,new Event('visibilitychange'));
+ fireEvent(window,new Event('pagehide'));
+ expect(audio).toHaveBeenCalledOnce();expect(audio.mock.calls[0][0].size).toBeGreaterThan(32);
+ expect(screen.getByRole('alert').textContent).toContain('已录内容会保留');
+ Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});
+});
+it('keeps the take when the microphone track ends',async()=>{
+ const track=new EventTarget();Object.assign(track,{stop:stopTrack});mic.mockResolvedValueOnce({getTracks:()=>[track]});const audio=vi.fn();
+ render(<Recorder disabled={false} beforeStart={async()=> 'a'} onAudio={audio} onBusy={()=>{}} previewAvailable={false} onCaptionViewed={()=>{}} compact/>);
+ fireEvent.click(screen.getByRole('button',{name:'开始录音'}));await screen.findByRole('button',{name:'结束录音'});
+ act(()=>track.dispatchEvent(new Event('ended')));
+ expect(audio).toHaveBeenCalledOnce();expect(screen.getByRole('alert').textContent).toContain('麦克风已中断');
+});

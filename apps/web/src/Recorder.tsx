@@ -12,6 +12,7 @@ export function Recorder({disabled,beforeStart,onAudio,onBusy,previewAvailable,o
   const captionsSupported=previewAvailable&&typeof AudioContext!=='undefined'&&typeof AudioWorkletNode!=='undefined';
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;stopPreview.current?.();void contextRef.current?.close().catch(()=>{});if(media.current?.state==='recording')media.current.stop();stream.current?.getTracks().forEach(t=>t.stop())}},[]);
   useEffect(()=>{if(!recording)return;const id=setInterval(()=>setSeconds(n=>{if(n>=179)media.current?.stop();return n+1}),1000);return()=>clearInterval(id)},[recording]);
+  useEffect(()=>{const stop=()=>{if(media.current?.state==='recording'){setError('录音已暂停，已录内容会保留。');media.current.stop()}};const hidden=()=>{if(document.visibilityState==='hidden')stop()};document.addEventListener('visibilitychange',hidden);window.addEventListener('pagehide',stop);return()=>{document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',stop)}},[]);
   async function start(){
     if(lock.current)return;lock.current=true;setStarting(true);setError('');onBusy(true);
     try{
@@ -21,6 +22,7 @@ export function Recorder({disabled,beforeStart,onAudio,onBusy,previewAvailable,o
       if(!alive.current){input.getTracks().forEach(t=>t.stop());void contextRef.current?.close().catch(()=>{});return}
       const attemptId=await beforeStart();
       if(!alive.current){input.getTracks().forEach(t=>t.stop());void contextRef.current?.close().catch(()=>{});return}
+      if(document.visibilityState==='hidden')throw new Error('请回到页面后开始录音。');
       const mime=['audio/webm;codecs=opus','audio/mp4','audio/webm','audio/ogg;codecs=opus'].find(t=>MediaRecorder.isTypeSupported(t));
       const recorder=new MediaRecorder(input,mime?{mimeType:mime}:undefined);media.current=recorder;const chunks:Blob[]=[];let failed=false;
       recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
@@ -32,7 +34,8 @@ export function Recorder({disabled,beforeStart,onAudio,onBusy,previewAvailable,o
         onAudio(blob,'practice.'+(blob.type.includes('mp4')?'m4a':blob.type.includes('ogg')?'ogg':'webm'),attemptId);
       };
       recorder.onerror=()=>{failed=true;stopPreview.current?.();input.getTracks().forEach(t=>t.stop());lock.current=false;if(alive.current){setRecording(false);setStarting(false);onBusy(false);setError('录音失败，请检查麦克风后重试。')}};
-      recorder.start();setCaption('');setSeconds(0);onStarted?.(attemptId);setRecording(true);setStarting(false);onBusy(true,true);
+      input.getTracks().forEach(track=>track.addEventListener?.('ended',()=>{if(recorder.state==='recording'){setError('麦克风已中断，已录内容会保留。');recorder.stop()}},{once:true}));
+      recorder.start(1000);setCaption('');setSeconds(0);onStarted?.(attemptId);setRecording(true);setStarting(false);onBusy(true,true);
       if(contextRef.current){
         setCaption('正在听……');
         stopPreview.current=startAudioPreview(contextRef.current,input,{

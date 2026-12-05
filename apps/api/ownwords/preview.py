@@ -16,7 +16,7 @@ EDITABLE=('draft','awaiting_review','failed','uncertain')
 
 @router.post('/{attempt_id}/preview')
 def preview(attempt_id:str,request:Request,audio:UploadFile=File(...)):
-    settings=request.app.state.settings
+    settings=request.state.settings
     try:
         if not settings.preview_available: problem(503,'PREVIEW_UNAVAILABLE','实时字幕需要本地 base.en 预览模型；最终转写仍可正常使用')
         with request.app.state.session_factory() as db:

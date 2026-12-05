@@ -117,10 +117,10 @@ def checked_result(operation, payload, result):
 @router.post('/{operation}')
 def perform(operation: str, payload: AiInput, request: Request):
     validate_operation(operation, payload)
-    settings = request.app.state.settings
+    settings = request.state.settings
     provider = request.app.state.text_provider
     if provider is None and not settings.text_configured:
-        problem(503, 'TEXT_NOT_CONFIGURED', '尚未配置文本 AI，请填写 .env 中的 TEXT_BASE_URL、TEXT_MODEL、TEXT_API_KEY 后重启；输入已保留')
+        problem(503, 'TEXT_NOT_CONFIGURED', '请在设置 → AI 与语音服务中配置文本 AI；输入已保留')
     context = anchor_context(payload) if operation == 'anchor' else payload.model_dump(exclude={'client_request_id'})
     if operation in ('generate', 'complete', 'anchor'):
         from ownwords.models import Tag, Scene
