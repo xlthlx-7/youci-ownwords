@@ -132,8 +132,8 @@ class HTTPSRedirect(urllib.request.HTTPRedirectHandler):
   if not newurl.startswith('https://'):raise ValueError('Non-HTTPS redirect rejected')
   return super().redirect_request(req,fp,code,msg,headers,newurl)
 OPENER=urllib.request.build_opener(HTTPSRedirect(),urllib.request.ProxyHandler({}))
-def download(url,path,limit):
- with OPENER.open(urllib.request.Request(url,headers={'User-Agent':'OwnWords-deploy','Accept':'application/vnd.github+json'}),timeout=30) as source,path.open('wb') as target:
+def download(url,path,limit,accept='application/vnd.github+json'):
+ with OPENER.open(urllib.request.Request(url,headers={'User-Agent':'OwnWords-deploy','Accept':accept,'X-GitHub-Api-Version':'2022-11-28'}),timeout=30) as source,path.open('wb') as target:
   size=0
   while block:=source.read(128*1024):
    size+=len(block)
@@ -155,11 +155,15 @@ def poll():
   if (STATE/'failed-version').exists() and (STATE/'failed-version').read_text().strip()==version:raise RuntimeError('This version previously failed; deploy a new commit or inspect manually')
   assets={a['name']:a for a in info['assets']}
   for name,limit in [('ownwords.tar.gz',50*1024*1024),('ownwords.tar.gz.sha256',200)]:
-   url=assets[name]['browser_download_url']
-   if url!=f'https://github.com/{REPO}/releases/download/{tag}/{name}':raise ValueError('Unexpected artifact URL')
-   download(url,folder/name,limit)
+   asset=assets[name];asset_id=asset['id']
+   if not isinstance(asset_id,int) or isinstance(asset_id,bool) or asset_id<=0:raise ValueError('Invalid artifact ID')
+   url=f'https://api.github.com/repos/{REPO}/releases/assets/{asset_id}'
+   if asset['url']!=url or asset['browser_download_url']!=f'https://github.com/{REPO}/releases/download/{tag}/{name}':raise ValueError('Unexpected artifact URL')
+   # The official asset API avoids the slow github.com release-page connection.
+   download(url,folder/name,limit,accept='application/octet-stream')
   digest=(folder/'ownwords.tar.gz.sha256').read_text().split()[0]
   if not re.fullmatch('[0-9a-f]{64}',digest) or hashlib.sha256((folder/'ownwords.tar.gz').read_bytes()).hexdigest()!=digest:raise ValueError('Artifact checksum mismatch')
+  if assets['ownwords.tar.gz'].get('digest')!='sha256:'+digest:raise ValueError('GitHub asset digest mismatch')
   deploy(folder/'ownwords.tar.gz',version)
 
 def rollback():

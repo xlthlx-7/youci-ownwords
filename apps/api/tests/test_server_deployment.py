@@ -46,3 +46,27 @@ def test_failed_health_restores_previous_code_and_database(tmp_path,monkeypatch)
  assert events==['stop','start','stop','start']
  assert not (config/'auto-update').exists()
  assert (state/'failed-version').read_text().strip()=='b'*40
+
+@pytest.mark.parametrize('tamper',[False,True])
+def test_update_uses_official_asset_api_and_both_digests(tmp_path,monkeypatch,tamper):
+ import hashlib
+ d=load_deployer();config=tmp_path/'config';config.mkdir();(config/'auto-update').touch();state=tmp_path/'state';state.mkdir()
+ monkeypatch.setattr(d,'CONFIG',config);monkeypatch.setattr(d,'STATE',state);monkeypatch.setattr(d,'CURRENT',tmp_path/'current')
+ version='c'*40;tag='server-'+version;content=b'tested application';digest=hashlib.sha256(content).hexdigest();prefix='https://api.github.com/repos/'+d.REPO
+ assets=[]
+ for i,name in enumerate(['ownwords.tar.gz','ownwords.tar.gz.sha256'],start=1):
+  assets.append({'id':i,'name':name,'url':prefix+'/releases/assets/'+str(i),'browser_download_url':f'https://github.com/{d.REPO}/releases/download/{tag}/{name}','digest':'sha256:'+('0'*64 if tamper else digest)})
+ calls=[]
+ def download(url,path,limit,accept='application/vnd.github+json'):
+  calls.append((url,accept))
+  if url.endswith('/releases/latest'):path.write_text(json.dumps({'tag_name':tag,'assets':assets}))
+  elif url.endswith('/1'):path.write_bytes(content)
+  elif url.endswith('/2'):path.write_text(digest+'  ownwords.tar.gz\n')
+  else:raise AssertionError('Unexpected URL')
+ monkeypatch.setattr(d,'download',download);deployed=[];monkeypatch.setattr(d,'deploy',lambda archive,v:deployed.append(v))
+ if tamper:
+  with pytest.raises(ValueError,match='GitHub asset digest'):d.poll()
+  assert not deployed
+ else:
+  d.poll();assert deployed==[version]
+ assert calls[1:]==[(prefix+'/releases/assets/1','application/octet-stream'),(prefix+'/releases/assets/2','application/octet-stream')]

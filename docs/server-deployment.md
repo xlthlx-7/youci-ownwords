@@ -73,7 +73,7 @@ sudo rm -f /etc/ownwords/auto-update  # 暂停拉取；不停止当前应用
 sudo touch /etc/ownwords/auto-update # 恢复允许拉取
 ```
 
-自动更新要求 GitHub API/Release 资产能从服务器下载。网络故障时保留当前版本，日志中可排查，不会退回未鉴权开发入口。首次安装不自动升级 root 运维脚本、Nginx/Certbot、Python 或 Whisper；这些基础设施更新要单独评审安装。
+自动更新通过 GitHub 官方资产 API 下载（Accept: application/octet-stream），同时核对发布包内校验文件与 GitHub API 提供的摘要，避免依赖较慢的发布页面下载连接。网络故障时保留当前版本，日志中可排查，不会退回未鉴权开发入口。首次安装不自动升级 root 运维脚本、Nginx/Certbot、Python 或 Whisper；这些基础设施更新要单独评审安装。
 
 ## 备份与回退
 
