@@ -2,11 +2,11 @@
 
 ## 架构和入口
 
-目标：Ubuntu 22.04 x86_64、4 vCPU / 16 GB RAM，公网 IP `121.43.242.50`。使用 `https://121.43.242.50`；Caddy 申请并自动续期 Let's Encrypt shortlived 公网 IP 证书（约六天有效期）。无需在 iPhone 安装根证书。证书签发和续期依赖 80/443 入站与 ACME 出站可达；IP 变化需重新配置。证书成功不代表云平台免除网站接入/备案要求，以阿里云实际规则为准。
+目标：Ubuntu 22.04 x86_64、4 vCPU / 16 GB RAM，公网 IP `121.43.242.50`。使用 `https://121.43.242.50`；Nginx 提供 HTTPS，Certbot 申请并自动续期 Let's Encrypt shortlived 公网 IP 证书（约六天有效期）。无需在 iPhone 安装根证书。证书签发和续期依赖 80/443 入站与 ACME 出站可达；IP 变化需重新配置。证书成功不代表云平台免除网站接入/备案要求，以阿里云实际规则为准。
 
-- Caddy 是唯一公网 Web 入口，后端只监听 `127.0.0.1:8000`。
+- Nginx 是唯一公网 Web 入口，后端只监听 `127.0.0.1:8000`。
 - API 和 worker 以 `ownwords` 系统用户运行，systemd 启动、自动重启，不使用 root 处理学习请求。
-- Caddy 使用自己的用户和证书持久目录 `/var/lib/caddy`。
+- 证书保存在 `/etc/letsencrypt`，由 root 管理，应用用户不能读取私钥。`ownwords-cert-renew.timer` 每十二小时检查续期并重载 Nginx。
 - 浏览器写请求验证精确 Origin；仅信任回环代理的 HTTPS/客户端地址头。
 - 页面、API、服务配置和录音都需要先配对，只有登录页和固定主屏幕图标公开。
 - 本产品仍是单用户：配对后的设备共享所有资料及 API 设置，没有多用户权限隔离。
@@ -57,7 +57,7 @@ npm run server:revoke
 1. PR 和 main 执行锁定依赖的后端测试、部署安全测试、前端类型检查/测试、辅助脚本测试和构建。
 2. 仅 main 测试通过后，按白名单打包后端与构建后的前端，生成 SHA-256 校验文件。
 3. 发布不可变 `server-<完整 commit SHA>` GitHub Release。包里不含 `.env`、API 设置、数据库、录音、SSH 私钥或模型。
-4. 服务器每十分钟主动检查 GitHub 最新 server Release，校验来源 URL、版本、SHA-256 和解包路径，再以应用用户安装依赖。
+4. 服务器每十分钟主动检查 GitHub 最新 server Release，校验来源 URL、版本、SHA-256 和解包路径，再以应用用户安装依赖。Python 依赖默认使用阿里云 HTTPS 镜像；从原 uv.lock 导出精确版本和哈希，安装时强制校验哈希，不重写锁文件。可在 root 管理的 `/etc/ownwords/package-index` 中配置其他 HTTPS 软件源。
 5. 停止 API/worker，备份旧数据库和引用录音，执行迁移，切换 current，启动并检查数据库和 worker。
 6. 健康检查失败时恢复旧程序及升级前数据库，暂停自动更新，保留失败版本待排查。依赖下载失败发生在停机之前，不影响旧服务。
 
@@ -73,7 +73,7 @@ sudo rm -f /etc/ownwords/auto-update  # 暂停拉取；不停止当前应用
 sudo touch /etc/ownwords/auto-update # 恢复允许拉取
 ```
 
-自动更新要求 GitHub API/Release 资产能从服务器下载。网络故障时保留当前版本，日志中可排查，不会退回未鉴权开发入口。首次安装不自动升级 root 运维脚本、Caddy、Python 或 Whisper；这些基础设施更新要单独评审安装。
+自动更新要求 GitHub API/Release 资产能从服务器下载。网络故障时保留当前版本，日志中可排查，不会退回未鉴权开发入口。首次安装不自动升级 root 运维脚本、Nginx/Certbot、Python 或 Whisper；这些基础设施更新要单独评审安装。
 
 ## 备份与回退
 
@@ -90,3 +90,9 @@ sudo ownwords-admin rollback
 ## 验收
 
 自动测试/服务器测试不代替 iPhone 13 mini / iOS 26 真机验收：确认蜂窝网络 HTTPS、麦克风许可、10 秒和 60 秒录音、字幕保留、最终转写、网络失败重试以及主屏幕窗口布局。没有真实供应商配置时，文本 AI 联调仍待用户配置后完成。
+
+## 下载链路与离线引导
+
+国内镜像只替换包下载来源，不替换证书颁发机构。证书申请/续期仍访问 Let's Encrypt 官方 ACME 服务。GitHub 大文件慢并不表示服务器 CPU 或内存不足，也不能仅凭超时认定具体线路故障。
+
+本机下载后 SSH 上传适用于公开模型和安装包，传输前后核对官方 SHA-256；不要使用来历不明的代理站下载可执行程序。此次 Whisper 模型经 SSH 传入，Nginx 使用 Ubuntu 软件源，Certbot/Python 包使用国内 HTTPS 镜像；不再依赖 Caddy 安装包。CI 发布包约数百 KB，不包含模型或工具安装包。若 GitHub 资产拉取暂时失败，现有服务继续运行，稍后重试。

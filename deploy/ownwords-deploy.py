@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """Root-owned orchestrator. Release code/dependency installation always runs as ownwords."""
-import argparse,fcntl,hashlib,json,os,re,shlex,shutil,subprocess,tarfile,tempfile,time,urllib.request,urllib.error
+import argparse,fcntl,hashlib,json,os,re,shlex,shutil,subprocess,tarfile,tempfile,time,urllib.request,urllib.error,urllib.parse
 from pathlib import Path,PurePosixPath
 REPO='xlthlx-7/youci-ownwords'
 BASE=Path('/opt/ownwords');DATA=Path('/var/lib/ownwords');STATE=Path('/var/lib/ownwords-deploy')
@@ -93,11 +93,22 @@ def deploy(archive,version):
  old=CURRENT.resolve() if CURRENT.is_symlink() else None
  if old and (old/'VERSION').read_text().strip()==version:print('Already deployed',version);return
  release=unpack(archive,version)
- try:app_run(release,UV,'sync','--project',release/'apps/api','--locked','--no-dev','--python','3.12','--no-python-downloads')
+ try:
+  index_path=CONFIG/'package-index'
+  index=index_path.read_text().strip() if index_path.exists() else 'https://mirrors.aliyun.com/pypi/simple'
+  parsed=urllib.parse.urlsplit(index)
+  if parsed.scheme!='https' or not parsed.hostname or parsed.username or parsed.password:raise ValueError('Package index must be an unauthenticated HTTPS URL')
+  # Export exact versions and hashes from the committed lock, then change only the download source.
+  # This avoids silently rewriting uv.lock when switching from PyPI to a domestic mirror.
+  requirements=release/'apps/api/runtime-requirements.txt'
+  app_run(release,UV,'venv','--python','3.12','--no-python-downloads',release/'apps/api/.venv')
+  app_run(release,UV,'export','--project',release/'apps/api','--locked','--no-dev','--no-emit-project','--format','requirements-txt','--output-file',requirements,capture=True)
+  app_run(release,UV,'pip','sync','--python',release/'apps/api/.venv/bin/python','--index-url',index,'--require-hashes','--only-binary',':all:',requirements)
+  app_run(release,UV,'pip','install','--python',release/'apps/api/.venv/bin/python','--index-url',index,'--no-deps','--editable',release/'apps/api')
  except BaseException:shutil.rmtree(release);raise
  system('stop');snapshot=None
  try:
-  if old:snapshot=backup(old)
+  if old or (DATA/'ownwords.sqlite3').is_file():snapshot=backup(old or release)
   py(release,'-m','ownwords.manage','migrate')
   public_ip=(CONFIG/'public-ip').read_text().strip()
   py(release,'-m','ownwords.mobile','prepare','--server','--host',public_ip)
@@ -105,8 +116,8 @@ def deploy(archive,version):
   if not healthy(release):raise RuntimeError('New release failed health checks')
  except BaseException:
   system('stop')
+  if snapshot:restore(old or release,snapshot)
   if old:
-   if snapshot:restore(old,snapshot)
    set_current(old);system('start')
   else:CURRENT.unlink(missing_ok=True)
   (CONFIG/'auto-update').unlink(missing_ok=True)
