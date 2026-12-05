@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """Root-owned orchestrator. Release code/dependency installation always runs as ownwords."""
-import argparse,fcntl,hashlib,json,os,re,shlex,shutil,subprocess,tarfile,tempfile,time,urllib.request,urllib.error,urllib.parse
+import argparse,fcntl,hashlib,http.client,json,os,re,shlex,shutil,subprocess,tarfile,tempfile,time,urllib.request,urllib.error,urllib.parse
 from pathlib import Path,PurePosixPath
 REPO='xlthlx-7/youci-ownwords'
 BASE=Path('/opt/ownwords');DATA=Path('/var/lib/ownwords');STATE=Path('/var/lib/ownwords-deploy')
@@ -133,12 +133,22 @@ class HTTPSRedirect(urllib.request.HTTPRedirectHandler):
   return super().redirect_request(req,fp,code,msg,headers,newurl)
 OPENER=urllib.request.build_opener(HTTPSRedirect(),urllib.request.ProxyHandler({}))
 def download(url,path,limit,accept='application/vnd.github+json'):
- with OPENER.open(urllib.request.Request(url,headers={'User-Agent':'OwnWords-deploy','Accept':accept,'X-GitHub-Api-Version':'2022-11-28'}),timeout=30) as source,path.open('wb') as target:
-  size=0
-  while block:=source.read(128*1024):
-   size+=len(block)
-   if size>limit:raise ValueError('Download too large')
-   target.write(block)
+ for attempt in range(3):
+  try:
+   with OPENER.open(urllib.request.Request(url,headers={'User-Agent':'OwnWords-deploy','Accept':accept,'X-GitHub-Api-Version':'2022-11-28'}),timeout=30) as source,path.open('wb') as target:
+    size=0
+    while block:=source.read(16*1024):
+     size+=len(block)
+     if size>limit:raise ValueError('Download too large')
+     target.write(block)
+    expected=source.headers.get('Content-Length')
+    if expected is not None and size!=int(expected):raise http.client.IncompleteRead(b'',int(expected)-size)
+   return
+  except (urllib.error.URLError,OSError,http.client.HTTPException) as exc:
+   path.unlink(missing_ok=True)
+   if isinstance(exc,urllib.error.HTTPError) and exc.code<500 and exc.code!=429:raise
+   if attempt==2:raise
+   print(f'Transient download failure; retry {attempt+2}/3',flush=True);time.sleep(2*(attempt+1))
 
 def poll():
  if not (CONFIG/'auto-update').exists():print('Automatic deployment paused');return

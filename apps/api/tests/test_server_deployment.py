@@ -70,3 +70,16 @@ def test_update_uses_official_asset_api_and_both_digests(tmp_path,monkeypatch,ta
  else:
   d.poll();assert deployed==[version]
  assert calls[1:]==[(prefix+'/releases/assets/1','application/octet-stream'),(prefix+'/releases/assets/2','application/octet-stream')]
+
+def test_download_retries_interruption_without_accepting_partial_content(tmp_path,monkeypatch):
+ d=load_deployer();data=b'tested artifact';calls=[]
+ class Response(io.BytesIO):
+  def __init__(self,value,length):super().__init__(value);self.headers={'Content-Length':str(length)}
+ class Opener:
+  def open(self,*args,**kw):
+   calls.append(1)
+   return Response(data[:3] if len(calls)==1 else data,len(data))
+ monkeypatch.setattr(d,'OPENER',Opener());monkeypatch.setattr(d.time,'sleep',lambda n:None)
+ target=tmp_path/'asset'
+ d.download('https://api.github.com/example',target,100)
+ assert len(calls)==2 and target.read_bytes()==data
