@@ -42,7 +42,7 @@ def new_session(db,user,request):
 class Credentials(BaseModel):
  model_config=ConfigDict(extra='forbid')
  username:str=Field(min_length=3,max_length=32)
- password:str=Field(min_length=12,max_length=128)
+ password:str=Field(min_length=8,max_length=128)
  @field_validator('username')
  @classmethod
  def name(cls,v):
@@ -53,7 +53,7 @@ class Reset(Credentials):token:str=Field(min_length=20,max_length=100)
 class PasswordChange(BaseModel):
  model_config=ConfigDict(extra='forbid')
  old_password:str=Field(min_length=1,max_length=128)
- new_password:str=Field(min_length=12,max_length=128)
+ new_password:str=Field(min_length=8,max_length=128)
 class InviteInput(BaseModel):days:int=Field(default=7,ge=1,le=30)
 class UserChange(BaseModel):
  active:bool

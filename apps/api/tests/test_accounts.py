@@ -224,3 +224,20 @@ def test_admin_has_unlimited_calls_but_records_usage(secure):
  for _ in range(3):budget.settle(secure.state.settings,budget.reserve(secure.state.settings,owner,100),10)
  usage=c.get('/api/v1/auth/me').json()['usage']
  assert usage['used']==3 and usage['unlimited'] and usage['remaining'] is None
+
+
+def test_eight_character_password_lifecycle_and_shorter_rejected(secure):
+ a=client(secure);register(secure,a,'admin',True)
+ with secure.state.session_factory() as db:token=issue_invite(db)['token']
+ b=client(secure)
+ data={'username':'eightchar','password':'abcdefg','invite':token}
+ assert b.post('/api/v1/auth/register',json=data).status_code==422
+ assert b.post('/api/v1/auth/register',json={**data,'password':'abcdefgh'}).status_code==200
+ assert b.post('/api/v1/auth/login',json={'username':'eightchar','password':'abcdefgh'}).status_code==200
+ assert b.post('/api/v1/auth/password',json={'old_password':'abcdefgh','new_password':'1234567'}).status_code==422
+ assert b.post('/api/v1/auth/password',json={'old_password':'abcdefgh','new_password':'newpass8'}).status_code==200
+ user_id=b.get('/api/v1/auth/me').json()['user']['id']
+ reset=a.post('/api/v1/admin/users/'+user_id+'/reset').json()['token']
+ assert b.post('/api/v1/auth/reset',json={'username':'eightchar','password':'1234567','token':reset}).status_code==422
+ assert b.post('/api/v1/auth/reset',json={'username':'eightchar','password':'reset888','token':reset}).status_code==200
+ assert b.post('/api/v1/auth/login',json={'username':'eightchar','password':'reset888'}).status_code==200
