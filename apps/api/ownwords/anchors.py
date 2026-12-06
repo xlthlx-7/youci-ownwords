@@ -2,6 +2,8 @@ from ownwords.ownership import current_owner
 """Validated material generation with display-only incremental previews."""
 import hashlib
 import json
+import logging
+from pydantic import ValidationError
 from fastapi import APIRouter,Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
@@ -15,6 +17,9 @@ from ownwords.json_preview import anchor_preview
 from ownwords.services import problem
 from ownwords.providers.text import CloudTextProvider
 from ownwords.providers.transcription import ProviderError
+
+logger=logging.getLogger(__name__)
+RETRYABLE={'TEXT_INVALID_RESULT','TEXT_INVALID_RESPONSE','TEXT_INCOMPLETE','TEXT_TIMEOUT','TEXT_CONNECTION_ERROR'}
 
 router=APIRouter(prefix='/api/v1/anchors',tags=['anchors'])
 
@@ -47,17 +52,31 @@ def stream_anchor(payload:AiInput,request:Request):
             yield event('start',{})
             client=provider or CloudTextProvider(settings);prompt=BASE_PROMPT+PROMPTS['anchor']+MATERIAL_PROMPT
             schema=OUTPUTS['anchor'].model_json_schema()
-            if hasattr(client,'stream_material'):chunks=client.stream_material(prompt,context,schema)
-            else:chunks=[json.dumps(client.complete(prompt,context,schema),ensure_ascii=False)]
-            raw='';last=None
-            for chunk in chunks:
-                raw+=chunk
-                if len(raw)>200_000:raise ProviderError('TEXT_INVALID_RESULT','生成内容过长，未保存')
-                try:preview=anchor_preview(raw)
-                except (ValueError,TypeError):preview=None
-                if preview is not None and preview!=last:
-                    last=preview;yield event('preview',{'preview':preview})
-            result=checked_result('anchor',payload,json.loads(raw))
+            # One logical request, at most two provider calls. Replays never restart this loop.
+            for attempt in range(2):
+                chunks=None
+                try:
+                    if hasattr(client,'stream_material'):chunks=client.stream_material(prompt,context,schema)
+                    else:chunks=[json.dumps(client.complete(prompt,context,schema),ensure_ascii=False)]
+                    raw='';last=None
+                    for chunk in chunks:
+                        raw+=chunk
+                        if len(raw)>200_000:raise ProviderError('TEXT_INVALID_RESULT','生成内容过长，未保存')
+                        try:preview=anchor_preview(raw)
+                        except (ValueError,TypeError):preview=None
+                        if preview is not None and preview!=last:
+                            last=preview;yield event('preview',{'preview':preview})
+                    result=checked_result('anchor',payload,json.loads(raw))
+                    break
+                except (ProviderError,ValueError,TypeError) as exc:
+                    code=exc.code if isinstance(exc,ProviderError) else 'TEXT_INVALID_RESULT'
+                    # Log structure only: never chat text, invalid field values, or secrets.
+                    details=[{'path':list(e['loc']),'type':e['type']} for e in exc.errors(include_input=False,include_context=False)] if isinstance(exc,ValidationError) else []
+                    logger.warning('anchor_generation_failed request=%s attempt=%s code=%s fields=%s',record_id,attempt+1,code,details)
+                    if attempt or code not in RETRYABLE:raise
+                    prompt+='\n本次为同一用户回答的纠错重生成。保留用户明确表达的事实和立场，不补造。请检查完整 JSON、必填字段、场景最多两层、句子索引及引用逐字匹配；正文较长时拆为最多六句，不要遗漏目标词实际用法。'
+                finally:
+                    if hasattr(chunks,'close'):chunks.close()
             with factory() as db:
                 record=db.get(AiRequest,record_id);record.status='succeeded';record.result=result;db.commit()
             completed=True

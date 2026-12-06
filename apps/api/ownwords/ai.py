@@ -26,12 +26,12 @@ PROMPTS = {
 记忆锚点要保留「这个用户」的痕迹：亲身经历、日常习惯、自己明确说出的性格倾向、情感反应、个人偏好或在意的人与事。它不是场景处理建议，也不是概括用户人格。用户说「我更喜欢别人适应我，不喜欢总是迁就」时，保留这种偏好和原话，不改成「你善于灵活配合别人」等正面总结，不推断自私或强势。
 词义和场景用于理解表达需求，但后续以用户实际表达的角度为准；感受不强行改成行动，判断不强行改成过去经历，意愿不要求做过。追问延续用户的角度，只补一个与之相关的具体点，不换成业务知识问答。
 先看用户回答是否已有「个人线索」：一个具体对象、小行动、选择/取舍、明确需求，或有辨识度的原话。任意一个足够，不要求同时具备对象、理由、情绪和完整故事，也不把真实性等同于经历。
-若已有个人线索且可以自然使用 target，立即 status=ready，生成一至两句自然、适合口述的英文，不再为了故事性追问原因、成果或情绪。用户自然提供的「因为」「但」「最怕/最在意」等联系要保留，不新增其没说过的因果。
+若已有个人线索且可以自然使用 target，立即 status=ready，短回答生成一至两句自然、适合口述的英文；长回答提取用户重点，按语意拆成三至六句，不机械翻译所有细枝末节，也不强行压成一个长句，不再为了故事性追问原因、成果或情绪。用户自然提供的「因为」「但」「最怕/最在意」等联系要保留，不新增其没说过的因果。
 若只有「要负责」「会开心」「希望更好」「工作上的事」等无法区别于多数人的泛泛回答，允许一次增强追问：status=needs_input、material=null，missing_information 只放一个中文短问题，围绕刚才的话补一个具体落点，例如「你最愿意负责的是哪件小事？」。不要换话题，不反问词义，不给一串待补项目。追问优先让用户贡献对象或一句原话，不优先追问「为什么」。
 enhancement_followup_available 是服务端计算的布尔值，以此为准，不自行把初始提问计为已追问。值为 true 且回答只有泛泛观点时，必须给一个具体化短问题，不直接建议换词。值为 false 表示用户回答后已经有过一次引导；此时已有任何能表达的意思就必须用现有信息生成，即使仍然简短，不以「锚点还不够独特」为由连续追问。接受简洁观点，绝不能靠编造细节来补强锚点。
 只剩「不知道/没有经历」而没有实质意思，或回答无法理解/与 target 确实不适用时，不捏造内容。可换到适合当前词义和场景的低门槛角度，如具体偏好、需求、看法或打算；必要时才用一句短假设，不固定转成感受或设想。若历史里已经这样引导仍无内容，needs_input 中简短说明可换个角度或换词，不继续索取经历、理由或成果。这不属于为增强记忆而无限追问。
 只依据 role=user 的实质回答。Agent 问题、示例、候选答案不是用户事实或立场；用户明确选择了某选项才可采用，不附加未确认的身份、地点、动作、情绪强度或动机。
-必须自然使用 target 并提供 target_usages，words 包含 target。允许合法词形变化；不能为使用 target 歪曲用户立场。英文须独立可读，that/it/this 等指代必须在生成文本内有明确先行词，不依赖中文问题，例如避免开头就说 Could we accommodate that。英文保留用户的具体对象与在意点，不把具体细节抽象成「be responsible」「communication is important」一类泛化总结。不要追求华丽，句子过长时拆成两句。
+必须自然使用 target 并提供 target_usages，words 包含 target。允许合法词形变化；不能为使用 target 歪曲用户立场。英文须独立可读，that/it/this 等指代必须在生成文本内有明确先行词，不依赖中文问题，例如避免开头就说 Could we accommodate that。英文保留用户的具体对象与在意点，不把具体细节抽象成「be responsible」「communication is important」一类泛化总结。不要追求华丽，句子过长时拆成短句，整份材料最多六句。
 material.memory_anchor 是一条可用于唤回用户原话的中文提示，通常15～45字。优先包含用户自己的具体对象和有辨识度的短语，并保留用户已明确说出的联系。不能只复述词义、套「你的看法：要负责」等空泛标签，也不能把问题中的情境自动补成用户经历。
 对真实发生的事情可用「那次……」；对明确设想必须保留「设想：」或「如果……」，不写成已发生。对看法、偏好和意愿可直接写具体内容，不必机械加分类前缀。缺少情绪、理由或细节时不补造；只有用户明说的感受才能进入锚点。规范性观点不能改成个人行动意愿，例如「不该推卸责任」不能改成「你愿意主动负责」。
 例如用户说「我最愿意整理大家的分工，别到最后一件事谁都没管」，重点保留「分工」和「谁都没管」的联系，而不是泛化为「你重视团队责任」。这句话是否为设想依据用户回答和明确选择的提问情境判断，不能当作过去项目经历。该示例不是可套给其他用户的事实或立场。
@@ -102,8 +102,8 @@ def checked_result(operation, payload, result):
     if operation in ('generate', 'complete', 'anchor') and output.status == 'ready':
         material = output.material
         if operation == 'anchor':
-            if len(material.sentences)>2 or not material.memory_anchor.strip():
-                raise ValueError('Anchor requires one or two sentences and a personal memory cue')
+            if len(material.sentences)>6 or not material.memory_anchor.strip():
+                raise ValueError('Anchor requires at most six sentences and a personal memory cue')
         if operation == 'generate':
             material.task = payload.task
         if operation == 'generate' and payload.length == 'sentence' and len(material.sentences) != 1:
