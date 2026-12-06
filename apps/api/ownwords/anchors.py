@@ -74,7 +74,7 @@ def stream_anchor(payload:AiInput,request:Request):
                     details=[{'path':list(e['loc']),'type':e['type']} for e in exc.errors(include_input=False,include_context=False)] if isinstance(exc,ValidationError) else []
                     logger.warning('anchor_generation_failed request=%s attempt=%s code=%s fields=%s',record_id,attempt+1,code,details)
                     if attempt or code not in RETRYABLE:raise
-                    prompt+='\n本次为同一用户回答的纠错重生成。保留用户明确表达的事实和立场，不补造。请检查完整 JSON、必填字段、场景最多两层、句子索引及引用逐字匹配；正文较长时拆为最多六句，不要遗漏目标词实际用法。'
+                    prompt+='\n本次为同一用户回答的纠错重生成。保留用户明确表达的事实和立场，不补造。请检查完整 JSON、正文字段和中英文对应、场景最多两层；正文较长时拆为最多六句，保留目标词。不要生成练习问题、分块或引用索引。'
                 finally:
                     if hasattr(chunks,'close'):chunks.close()
             with factory() as db:

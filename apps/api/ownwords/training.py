@@ -31,37 +31,7 @@ CUE_PROMPT = '''为已保存材料生成渐进练习提示，不修改原文，�
 提纲覆盖本段实际内容，不混入其他段落，不以用户没提供的结果或数字提问。优先让问题指向本段已经提供的具体对象、选择或在意点，不将具体材料泛化成抽象原则，也不在问题里新增情节或提供完整答案。先判断本段是经历、看法、感受、偏好、意愿或设想，question_en 与之匹配，不将非经历材料一律问成 Tell me about a time；看法可问 What does ... mean to you，感受可问 How would you feel ...，但必须依实际语气判断，不套固定问法，不把意愿问成过去行动。根据 words 提取参考句中实际存在的目标用法 target_usages：word 是关联词标准形式，sentence_index 是该段从 0 开始的句子索引，quote 必须逐字复制实际合法词形片段。未在本段使用的词不要强行匹配。只返回 units。'''
 
 
-def sync_units(db, expression):
-    db.flush()
-    sentences = expression.sentences
-    existing = db.scalars(select(TrainingUnit).where(TrainingUnit.expression_id == expression.id)).all()
-    by_key = {(u.kind,u.content_hash):u for u in existing}
-    for unit in existing: unit.active = False
-    support = expression.learning_support or {}
-    paragraphs = support.get('paragraphs') or [list(range(len(sentences)))]
-    groups = [('sentence',i,[i]) for i in range(len(sentences))] + [('paragraph',i,indices) for i,indices in enumerate(paragraphs)]
-    active = []
-    for kind,position,indices in groups:
-        selected = [sentences[i] for i in indices]
-        basis = [(s.id,s.en,s.zh) for s in selected]
-        digest = hashlib.sha256(json.dumps(basis,ensure_ascii=False).encode()).hexdigest()
-        key = kind,digest
-        unit = by_key.get(key)
-        if unit is None:
-            cues = {}
-            if kind == 'paragraph' and len(paragraphs) == 1 and support:
-                cues = {k:support.get(k) for k in ('outline_zh','keywords_en','question_en')}
-            unit = TrainingUnit(owner_id=expression.owner_id,expression_id=expression.id,kind=kind,position=position,content_hash=digest,
-                sentence_ids=[s.id for s in selected],en=' '.join(s.en for s in selected),zh='\n'.join(s.zh for s in selected),cues=cues)
-            db.add(unit)
-        if support.get('target_usages'):
-            selected_ids=[s.id for s in selected]
-            usages=[{'word':x['word'],'quote':x['quote'],'sentence_index':selected_ids.index(sentences[x['sentence_index']].id)} for x in support['target_usages'] if x['sentence_index']<len(sentences) and sentences[x['sentence_index']].id in selected_ids]
-            unit.cues={**unit.cues,'target_usages':usages}
-        unit.active,unit.position = True,position
-        active.append(unit)
-    db.flush()
-    return active
+from ownwords.training_units import sync_units
 
 
 def get_unit(db, unit_id, active=True):
@@ -93,6 +63,7 @@ def attempt_view(attempt):
 
 @router.get('/expressions/{expression_id}/training')
 def training(expression_id:str,request:Request):
+    from ownwords.practice_preparation import question_ready
     with request.app.state.session_factory() as db:
         expression = find_expression(db,expression_id)
         units = sync_units(db,expression)
@@ -100,10 +71,10 @@ def training(expression_id:str,request:Request):
         attempts = db.scalars(select(TrainingAttempt).where(TrainingAttempt.unit_id.in_([u.id for u in units])).order_by(TrainingAttempt.created_at.desc()).limit(100)).all()
         db.commit()
         target_map={u.id:[x['word'] for x in u.cues.get('target_usages',[]) if x['word'] in [w.text for w in expression.words]] for u in units}
-        return {'expression_id':expression.id,'title':expression.title,'source':expression.source,'task':expression.task,'practice_summary':practice_summary(expression),'bank_word':expression.bank_word,'word_bank_id':expression.word_bank_id,'scenes':[s.name for s in expression.scenes],
+        return {'expression_id':expression.id,'revision':expression.revision,'title':expression.title,'source':expression.source,'task':expression.task,'practice_summary':practice_summary(expression),'bank_word':expression.bank_word,'word_bank_id':expression.word_bank_id,'scenes':[s.name for s in expression.scenes],
             'words':[w.text for w in expression.words],
             'units':[{'id':u.id,'kind':u.kind,'position':u.position,'zh':u.zh if u.kind=='sentence' else '','en':u.en,
-                      'cues':{k:u.cues.get(k) for k in ('outline_zh','keywords_en','question_en')},'targets':target_map[u.id],'cues_ready':bool(u.cues.get('outline_zh') and u.cues.get('keywords_en') and u.cues.get('question_en'))} for u in units],
+                      'cues':{k:u.cues.get(k) if k!='question_en' or question_ready(u,expression.revision) else None for k in ('outline_zh','keywords_en','question_en')},'targets':target_map[u.id],'cues_ready':bool(u.cues.get('outline_zh') and u.cues.get('keywords_en') and u.cues.get('question_en'))} for u in units],
             'progress':[{'unit_id':p.unit_id,'stage':p.stage,'focus':p.focus,'target':p.target,'mastery':p.mastery} for p in progress],
             'attempts':[attempt_view(a) for a in attempts]}
 
@@ -171,7 +142,8 @@ def create_attempt(payload:AttemptCreate,request:Request):
         unit=get_unit(db,payload.unit_id)
         if unit.kind!=('sentence' if payload.stage==1 else 'paragraph'): problem(422,'INVALID_UNIT','当前阶段与练习单位不一致')
         expression=find_expression(db,unit.expression_id)
-        if (payload.stage==4 and not unit.cues.get('question_en')) or (payload.stage in (2,3) and not all(unit.cues.get(k) for k in ('outline_zh','keywords_en','question_en'))): problem(422,'CUES_REQUIRED','请先准备本段的练习提示')
+        from ownwords.practice_preparation import question_ready
+        if (payload.stage==4 and not question_ready(unit,expression.revision)) or (payload.stage in (2,3) and not all(unit.cues.get(k) for k in ('outline_zh','keywords_en','question_en'))): problem(422,'CUES_REQUIRED','请先准备本段的练习提示')
         if payload.focus=='word':
             if payload.target not in [w.text for w in expression.words]: problem(422,'INVALID_TARGET','请选择材料关联的目标词组')
             # Only offer a word focus on units with an explicitly mapped reference usage.

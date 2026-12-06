@@ -6,7 +6,7 @@ export interface Unit {en?:string;id:string;kind:'sentence'|'paragraph';position
 export interface Point {point_zh:string;status:'covered'|'missing'|'changed'|'uncertain';evidence:string}
 export interface Feedback {content:'complete'|'incomplete'|'uncertain';summary_zh:string;points:Point[];target:{status:'used'|'missing'|'not_applicable'|'uncertain';quote:string;explanation_zh:string};recognition_note_zh:string;weak_spots:{sentence_index:number;quote:string;reason_zh:string}[];reference_sentences:{en:string;zh:string}[]}
 export interface Attempt {id:string;unit_id:string;stage:number;focus:'scene'|'word';target:string;status:string;hints_used:number;transcription_job_id:string|null;evaluation_job_id:string|null;raw_transcript:string;answer_text:string;feedback:Feedback|null;mastery:Mastery|null;drills:Record<string,{answer:string;recalled:boolean}>}
-export interface TrainingData {practice_summary?:import('./api').PracticeSummary;bank_word?:string;word_bank_id?:string|null;scenes?:string[];expression_id:string;title:string;source:string;task:string;words:string[];units:Unit[];progress:{unit_id:string;stage:number;focus:string;target:string;mastery:Mastery}[];attempts:Attempt[]}
+export interface TrainingData {revision?:number;practice_summary?:import('./api').PracticeSummary;bank_word?:string;word_bank_id?:string|null;scenes?:string[];expression_id:string;title:string;source:string;task:string;words:string[];units:Unit[];progress:{unit_id:string;stage:number;focus:string;target:string;mastery:Mastery}[];attempts:Attempt[]}
 export interface Selection {stage:number;unitId:string;focus:'scene'|'word';target:string;attemptId:string}
 export function chooseInitial(data:TrainingData,saved?:Partial<Selection>|null):Selection {
   const previous=data.attempts.find(a=>a.id===saved?.attemptId)||(!saved?data.attempts[0]:undefined);
@@ -19,6 +19,7 @@ export function chooseInitial(data:TrainingData,saved?:Partial<Selection>|null):
 const post=<T>(path:string,body:unknown={})=>request<T>(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 export const trainingApi={
   read:(id:string)=>request<TrainingData>(`/api/v1/expressions/${id}/training`),
+  prepareQuestions:(id:string,revision:number,clientId:string)=>post(`/api/v1/expressions/${id}/practice/prepare`,{client_request_id:clientId,expected_revision:revision}),
   prepare:(id:string,clientId:string)=>post(`/api/v1/expressions/${id}/training/prepare`,{client_request_id:clientId}),
   start:(selection:Selection,clientId:string)=>post<Attempt>('/api/v1/training/attempts',{client_request_id:clientId,unit_id:selection.unitId,stage:selection.stage,focus:selection.focus,target:selection.target}),
   attempt:(id:string)=>request<Attempt>(`/api/v1/training/attempts/${id}`),

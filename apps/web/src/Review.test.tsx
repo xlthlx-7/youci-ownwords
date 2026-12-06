@@ -39,3 +39,29 @@ it('retains the same answer panel and playback when feedback arrives',async()=>{
  await screen.findByRole('region',{name:'练习反馈'});
  expect(screen.getByRole('region',{name:'我的回答'})).toBe(panel);expect(within(panel).getByLabelText('录音回放')).toBe(player);expect(within(panel).getByText('I handled the handover.')).toBeTruthy();expect(screen.queryByText('识别文字')).toBeNull();
 });
+
+it('starts Chinese practice while questions prepare, and preparation failure does not disable recording',async()=>{
+ const fresh={...data,revision:2,units:data.units.map(u=>u.kind==='paragraph'?{...u,cues:{},cues_ready:false}:u)};
+ vi.spyOn(trainingApi,'read').mockResolvedValue(fresh);
+ let fail:((error:Error)=>void)|undefined;
+ vi.spyOn(trainingApi,'prepareQuestions').mockImplementation(async()=>new Promise((_resolve,reject)=>{fail=reject}));
+ vi.spyOn(Math,'random').mockReturnValue(.9);
+ mount();await screen.findByRole('heading',{name:'看中文说英文'});
+ await waitFor(()=>expect(trainingApi.prepareQuestions).toHaveBeenCalledWith('e',2,expect.any(String)));
+ const button=await screen.findByRole('button',{name:'模拟录音'});
+ await waitFor(()=>expect((button as HTMLButtonElement).disabled).toBe(false));
+ act(()=>fail!(new Error('offline')));
+ await screen.findByRole('button',{name:'重试问题'});
+ expect((button as HTMLButtonElement).disabled).toBe(false);
+});
+
+it('retries question preparation with a new request and enables English review after it succeeds',async()=>{
+ let prepared=false;
+ vi.spyOn(trainingApi,'read').mockImplementation(async()=>({...data,revision:1,units:data.units.map(u=>u.kind==='paragraph'&&!prepared?{...u,cues:{},cues_ready:false}:u)}));
+ vi.spyOn(trainingApi,'prepareQuestions').mockRejectedValueOnce(new Error('offline')).mockImplementationOnce(async()=>{prepared=true;return {}});
+ mount();fireEvent.click(await screen.findByRole('button',{name:'重试问题'}));
+ await waitFor(()=>expect(trainingApi.prepareQuestions).toHaveBeenCalledTimes(2));
+ expect(vi.mocked(trainingApi.prepareQuestions).mock.calls[1][2]).not.toBe(vi.mocked(trainingApi.prepareQuestions).mock.calls[0][2]);
+ const swap=screen.getByRole('button',{name:'换练法'});await waitFor(()=>expect((swap as HTMLButtonElement).disabled).toBe(false));
+ fireEvent.click(swap);await screen.findByRole('heading',{name:'看问题自由回答'});expect(screen.getByText('What did you do?')).toBeTruthy();
+});

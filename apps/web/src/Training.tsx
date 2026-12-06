@@ -15,7 +15,7 @@ export function Training({id}:{id:string}){
  const data=useQuery({queryKey:['training',id],queryFn:()=>trainingApi.read(id)});
  if(data.isPending)return <p className="muted">正在读取…</p>;
  if(data.error)return <ErrorBox error={data.error}/>;
- return <Review key={id} data={data.data!}/>;
+ return <Review key={id+':'+data.data?.revision} data={data.data!}/>;
 }
 interface RecordingFile {audio:Blob;name:string;attemptId:string;uploadKey:string}
 function Review({data}:{data:TrainingData}){
@@ -25,7 +25,8 @@ function Review({data}:{data:TrainingData}){
   let methods:number[]=[];try{methods=JSON.parse(localStorage.getItem(storageKey+':methods')||'[]')}catch{}
   const chosen=stage??(methods.length>=2&&methods.at(-1)===methods.at(-2)?methods.at(-1)===1?4:1:Math.random()<.5?1:4);
   try{localStorage.setItem(storageKey+':methods',JSON.stringify([...methods,chosen].slice(-2)))}catch{}
-  return chooseReview(data,chosen);
+  const choice=chooseReview(data,chosen);
+  return choice.stage===4&&!data.units.find(u=>u.id===choice.unitId)?.cues.question_en?chooseReview(data,1):choice;
  }
  const [selection,setSelection]=useState<Selection>(()=>{
   try{const saved=JSON.parse(localStorage.getItem(storageKey)||'null');const previous=data.attempts.find(a=>a.id===saved?.attemptId);
@@ -49,8 +50,9 @@ function Review({data}:{data:TrainingData}){
  useEffect(()=>{if(!audio){setAudioUrl('');return}const url=URL.createObjectURL(audio);setAudioUrl(url);return()=>URL.revokeObjectURL(url)},[audio]);
  const nextWord=useMutation({mutationFn:async()=>{const bank=await wordApi.bank(data.word_bank_id!,data.bank_word||'');if(!bank.next_word)throw new Error('词库暂无可练词汇');remember('ownwords:word-start',JSON.stringify({bankId:bank.id,word:bank.next_word.text,scene:data.scenes?.[0]||''}));window.location.hash='new/word'},onError:setError});
  const nextAction=data.source==='word'&&data.word_bank_id?<button className="text-link" disabled={nextWord.isPending} onClick={()=>nextWord.mutate()}>下一个<Icon name="arrow"/></button>:null;
- const prepare=useMutation({mutationFn:()=>trainingApi.prepare(data.expression_id,prepareKey.current),onSuccess:()=>cache.invalidateQueries({queryKey:['training',data.expression_id]}),onError:setError});
- useEffect(()=>{if(ready||prepare.isPending||prepare.isSuccess||prepare.isError||!system.data?.text_ai.configured)return;const timer=setTimeout(()=>prepare.mutate(),0);return()=>clearTimeout(timer)},[ready,system.data?.text_ai.configured,prepare.isPending,prepare.isSuccess,prepare.isError]);
+ const prepare=useMutation({mutationFn:()=>trainingApi.prepareQuestions(data.expression_id,data.revision||1,prepareKey.current),onSuccess:()=>cache.invalidateQueries({queryKey:['training',data.expression_id]}),onError:()=>{}});
+ const needsQuestion=data.units.some(u=>u.kind==='paragraph'&&!u.cues.question_en);
+ useEffect(()=>{if(!needsQuestion||prepare.isPending||prepare.isSuccess||prepare.isError||!system.data?.text_ai.configured)return;const timer=setTimeout(()=>prepare.mutate(),0);return()=>clearTimeout(timer)},[needsQuestion,system.data?.text_ai.configured,prepare.isPending,prepare.isSuccess,prepare.isError]);
  const start=useMutation({mutationFn:(choice:Selection)=>trainingApi.start(choice,startKey.current)});
  async function ensureAttempt(forRecording=false):Promise<string>{
   if(starting.current)return starting.current;
@@ -89,7 +91,7 @@ function Review({data}:{data:TrainingData}){
   void cache.invalidateQueries({queryKey:['training',data.expression_id]});void cache.invalidateQueries({queryKey:['expressions']});void cache.invalidateQueries({queryKey:['expression',data.expression_id]});
  }},[attempt?.status,cache,data.expression_id]);
  const processing=upload.isPending||evaluate.isPending||retrySpeech.isPending||['transcribing','queued','evaluating'].includes(attempt?.status||'');
- const locked=processing||recording||start.isPending||prepare.isPending||hint.isPending;
+ const locked=processing||recording||start.isPending||hint.isPending;
  function change(stage?:1|4,same=false){if(locked)return;const next=same?{...selection,attemptId:''}:pick(stage);idRef.current='';choiceRef.current=next;setSelection(next);setReference('');setAnswer('');setAudio(null);setUnsubmitted(false);setError(null);setEnded(false);heldRef.current=null;setHeld(null);setCaption('');setEditing(false);setPreviewUnavailable(false);fileRef.current=null;startKey.current=crypto.randomUUID();evaluateKey.current=crypto.randomUUID();hydrated.current='';evaluate.reset();prepare.reset()}
  function selectAudio(blob:Blob,name:string,attemptId:string){if(attemptId!==idRef.current)return;const file={audio:blob,name,attemptId,uploadKey:crypto.randomUUID()};fileRef.current=file;uploadKey.current=file.uploadKey;setAudio(blob);setUnsubmitted(true);setError(null);upload.mutate(file)}
  function updateAnswer(value:string){setAnswer(value);evaluateKey.current=crypto.randomUUID();try{localStorage.setItem('ownwords:answer:'+selection.attemptId,value)}catch{}}
@@ -106,7 +108,7 @@ function Review({data}:{data:TrainingData}){
  const answerStatus=recording?(started?'录音中':'正在准备…'):upload.isPending?'正在上传…':unsubmitted?'上传未完成，录音已保留':retrySpeech.isPending||attempt?.status==='transcribing'?'正在整理完整文字…':transcript.data?.status==='failed'?'转写失败，录音已保留':processing?'反馈生成中…':finalReady?'完整转写':hasTake?'录音已保留':'实时字幕';
  return <><a className="text-link" href={'#expression/'+data.expression_id}><Icon name="back"/>返回</a><div className="page-heading review-title"><h1>{data.title}</h1></div>
  {ended?<><h2>已结束</h2><PracticeStatus summary={data.practice_summary}/><div className="creation-actions"><a className="secondary" href={'#expression/'+data.expression_id}><Icon name="back"/>返回</a><button className="primary" onClick={()=>change()}><Icon name="refresh"/>重练</button></div>{nextAction}</>:<>
- <div className="review-method"><h2>{selection.stage===1?'看中文说英文':'看问题自由回答'}</h2>{!idRef.current&&!recording&&<button className="text-link" disabled={locked} onClick={()=>change(selection.stage===1?4:1)}><Icon name="swap"/>换练法</button>}</div>
+ <div className="review-method"><h2>{selection.stage===1?'看中文说英文':'看问题自由回答'}</h2>{!idRef.current&&!recording&&<button className="text-link" disabled={locked||(selection.stage===1&&needsQuestion)} onClick={()=>change(selection.stage===1?4:1)}><Icon name="swap"/>换练法</button>}</div>
  {!ready?<p className="muted small">{prepare.isPending?'准备问题中…':'问题尚未准备好'}</p>:<section className="paper review-cue">{selection.stage===1?<p className="review-chinese">{unit?.zh}</p>:<p className="english">{unit?.cues.question_en}</p>}{!hasTake&&!feedbackId&&<button className="text-button" disabled={processing||hint.isPending||!ready} onClick={()=>hint.mutate()}><Icon name="eye"/>{reference?'英文已展开':'看英文'}</button>}{reference&&<p className="reference-box english">{reference}</p>}</section>}
  <section className="paper review-answer" aria-label="我的回答">
  <div className="row review-answer-heading"><h3>我的回答</h3><span className="small muted" role="status">{answerStatus}</span></div>
@@ -121,9 +123,9 @@ function Review({data}:{data:TrainingData}){
  {hasFeedback&&<section className="paper gentle-feedback" aria-label="练习反馈"><h3>{displayedAttempt?.status==='uncertain'?'确认一下':'练习完成'}</h3><p>{feedback!.summary_zh}</p>{feedback!.weak_spots[0]&&<div className="notice"><strong>小提醒</strong><p>{feedback!.weak_spots[0].reason_zh}</p></div>}</section>}
  {!started&&<PracticeStatus summary={data.practice_summary}/>}
  {hasTake&&!processing&&!recording&&<div className="creation-actions"><button className="secondary" onClick={()=>setEnded(true)}><Icon name="stop"/>结束</button>{nextAction}</div>}
- <ErrorBox error={error||attemptQuery.error||transcript.error||evaluation.error||prepare.error}/>
+ <ErrorBox error={error||attemptQuery.error||transcript.error||evaluation.error}/>
  {failed&&<div className="notice"><p>{transcript.data?.status==='failed'?transcript.data.error_message:evaluation.data?.error_message}</p>{transcript.data?.status==='failed'&&!feedbackId?<button className="secondary" disabled={locked} onClick={()=>retrySpeech.mutate()}><Icon name="refresh"/>重试转写</button>:<button className="secondary" disabled={locked||!answer.trim()} onClick={manualCheck}><Icon name="refresh"/>重试反馈</button>}</div>}
- {!ready&&prepare.isError&&<button className="secondary" disabled={locked} onClick={()=>{prepareKey.current=crypto.randomUUID();prepare.mutate()}}>重试</button>}
+ {needsQuestion&&<p className="notice small">{prepare.isPending?'问题准备中，可先练中译英。':'问题暂未准备好，可先练中译英。'}{prepare.isError&&<button className="text-link" disabled={recording} onClick={()=>{prepareKey.current=crypto.randomUUID();prepare.mutate()}}>重试问题</button>}</p>}
  {!system.data?.transcription.configured&&<p className="notice">请先在设置中配置语音服务。</p>}
  {!system.data?.text_ai.configured&&<p className="notice">请先在设置中配置文本 AI。</p>}
  </>}

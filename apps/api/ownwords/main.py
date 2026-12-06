@@ -54,6 +54,8 @@ def create_app(settings: Settings | None = None):
     app.state.text_provider = None
     app.include_router(ai_router)
     app.include_router(training_router)
+    from ownwords.practice_preparation import router as practice_router
+    app.include_router(practice_router)
     app.include_router(preview_router)
     app.include_router(scenes_router)
     app.include_router(tags_router)

@@ -67,7 +67,7 @@ def apply_fields(db: Session, expression: Expression, payload: ExpressionFields)
             sentence.position=i
             updated.append(sentence)
         expression.sentences=updated
-        from ownwords.training import sync_units
+        from ownwords.training_units import sync_units
         sync_units(db,expression)
 
 

@@ -54,7 +54,8 @@ def test_three_paths_generate_validate_save_and_recover(app, source, operation):
         saved = client.post('/api/v1/expressions', json=proposal | {'source': source, 'original_text': original, 'client_request_id': str(uuid4())})
         assert saved.status_code == 201, saved.text
         assert saved.json()['original_text'] == original
-        assert saved.json()['learning_support']['target_usages'][0]['quote'] == 'took ownership'
+        assert saved.json()['learning_support'] is None
+        assert 'learning_support' not in proposal
         assert len(saved.json()['scenes']) == 2
         assert client.post('/api/v1/ai/' + operation, json=data | {'task': 'different'}).status_code == 409
     reopened = create_app(app.state.settings)
@@ -89,7 +90,7 @@ def test_tasks_words_and_proactive_chat(app):
         assert client.post('/api/v1/ai/chat', json=body(messages=[])).status_code == 502
 
 
-def test_clarification_and_invalid_structures_never_become_material(app):
+def test_text_validation_is_independent_of_legacy_practice_data(app):
     provider = ControlledProvider({'status': 'needs_input', 'missing_information': ['这件事中你具体做了什么？'], 'warnings': [], 'material': None})
     app.state.text_provider = provider
     with TestClient(app) as client:
@@ -102,7 +103,10 @@ def test_clarification_and_invalid_structures_never_become_material(app):
             if change == 'wrong_paragraph': support['paragraphs'] = [[1]]
             if change == 'missing_target': support['target_usages'] = []
             response = client.post('/api/v1/ai/generate', json=body('word'))
-            assert response.status_code == 502, response.text
+            assert response.status_code == 200, response.text
+            assert 'learning_support' not in response.json()['material']
+        provider.result=material();provider.result['material']['sentences'][0]['en']=''
+        assert client.post('/api/v1/ai/generate',json=body('word')).status_code==502
         assert client.get('/api/v1/library/stats').json()['expressions'] == 0
 
 

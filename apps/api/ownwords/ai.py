@@ -31,11 +31,11 @@ PROMPTS = {
 enhancement_followup_available 是服务端计算的布尔值，以此为准，不自行把初始提问计为已追问。值为 true 且回答只有泛泛观点时，必须给一个具体化短问题，不直接建议换词。值为 false 表示用户回答后已经有过一次引导；此时已有任何能表达的意思就必须用现有信息生成，即使仍然简短，不以「锚点还不够独特」为由连续追问。接受简洁观点，绝不能靠编造细节来补强锚点。
 只剩「不知道/没有经历」而没有实质意思，或回答无法理解/与 target 确实不适用时，不捏造内容。可换到适合当前词义和场景的低门槛角度，如具体偏好、需求、看法或打算；必要时才用一句短假设，不固定转成感受或设想。若历史里已经这样引导仍无内容，needs_input 中简短说明可换个角度或换词，不继续索取经历、理由或成果。这不属于为增强记忆而无限追问。
 只依据 role=user 的实质回答。Agent 问题、示例、候选答案不是用户事实或立场；用户明确选择了某选项才可采用，不附加未确认的身份、地点、动作、情绪强度或动机。
-必须自然使用 target 并提供 target_usages，words 包含 target。允许合法词形变化；不能为使用 target 歪曲用户立场。英文须独立可读，that/it/this 等指代必须在生成文本内有明确先行词，不依赖中文问题，例如避免开头就说 Could we accommodate that。英文保留用户的具体对象与在意点，不把具体细节抽象成「be responsible」「communication is important」一类泛化总结。不要追求华丽，句子过长时拆成短句，整份材料最多六句。
+必须自然使用 target，words 包含 target。允许合法词形变化；不能为使用 target 歪曲用户立场。英文须独立可读，that/it/this 等指代必须在生成文本内有明确先行词，不依赖中文问题，例如避免开头就说 Could we accommodate that。英文保留用户的具体对象与在意点，不把具体细节抽象成「be responsible」「communication is important」一类泛化总结。不要追求华丽，句子过长时拆成短句，整份材料最多六句。
 material.memory_anchor 是一条可用于唤回用户原话的中文提示，通常15～45字。优先包含用户自己的具体对象和有辨识度的短语，并保留用户已明确说出的联系。不能只复述词义、套「你的看法：要负责」等空泛标签，也不能把问题中的情境自动补成用户经历。
 对真实发生的事情可用「那次……」；对明确设想必须保留「设想：」或「如果……」，不写成已发生。对看法、偏好和意愿可直接写具体内容，不必机械加分类前缀。缺少情绪、理由或细节时不补造；只有用户明说的感受才能进入锚点。规范性观点不能改成个人行动意愿，例如「不该推卸责任」不能改成「你愿意主动负责」。
 例如用户说「我最愿意整理大家的分工，别到最后一件事谁都没管」，重点保留「分工」和「谁都没管」的联系，而不是泛化为「你重视团队责任」。这句话是否为设想依据用户回答和明确选择的提问情境判断，不能当作过去项目经历。该示例不是可套给其他用户的事实或立场。
-没有选择 scene 时，从实际内容推荐适用场景，不预设职场。learning_support.question_en 应指向本材料的具体选择、对象或在意点，并匹配时间/立场/假设语气，不泄露完整答案，不退回抽象价值观问答。参考内容是看法、偏好或意愿时不问过去经历；假设用语法自然、时态一致的条件句。
+没有选择 scene 时，从实际内容推荐适用场景，不预设职场。
 ''',
     'tasks': '基于 scene 推荐三个不同且具体的表达任务，适合用户在该场景开口。不要默认用户有某种经历。tasks 用中文。',
     'words': '根据 scene 和 task 推荐三个适合口语的词/词组。每项包含 text、中文含义 meaning_zh、与任务的相关性 reason_zh。不假设用户已有经历。',
@@ -44,25 +44,20 @@ material.memory_anchor 是一条可用于唤回用户原话的中文提示，通
 reply 用中文。ready_to_generate 表示已有可表达信息，missing_information 列出仍有帮助但不强制补齐的事实。
 用户尚未表达任何实质内容时 ready_to_generate 必须为 false；明确看法、感受或意愿足以构成内容，不要求客观事件。不要在 reply 中提前编造完整故事。''',
     'generate': '''根据用户回答生成单句或短段落。保留用户自己提供的具体对象、取舍和有辨识度的原话，不将其泛化成适用于所有人的原则；无细节时不补造。length=sentence 时仅一句；paragraph 时通常 3～6 句，不堆砌复杂词汇。
-目标 target 如有，需自然使用合法词形或变体并提供 target_usages 对应片段；确实不适用则 needs_input 并解释。
+目标 target 如有，需在正文自然使用合法词形或变体；确实不适用则 needs_input 并解释。
 只能把 role=user 的回答作为内容依据；聊天中的 Agent 追问不能当作已发生事实或用户立场。保留感受、看法、意愿或设想的表达类型，不强行改成过去经历。''',
     'complete': '''整理 original_text 为口语材料。支持中文、英文、混合、已有双语稿；已有英文只做必要口语化修改。
 补齐语言和结构，不补造事实；必要时保持专有名词。输入过短无法可靠理解、缺乏表达内容、或双语事实矛盾时返回 needs_input 和具体问题。
 保留用户原意和已知事实，纯英文也必须提供逐句中文对照。''',
 }
 MATERIAL_PROMPT = '''
-输出 status、missing_information、warnings、material。信息不足时 status=needs_input、material=null，并给出具体需要补充什么。
-可生成时 status=ready，material 有 title、task、推荐 scenes、推荐 tags、提取 words、中英一一对应 sentences 和 learning_support。
-优先复用 existing_tags 和 existing_scenes 中含义匹配的名称。表达标签 tags 推荐2至4个中文沟通意图或能力主题，如「主动担责」「解释原因」「推进协作」；不重复场景路径、不使用难度或练习状态，单个不超过30字符。标题、任务和场景标签用中文。场景标签可使用最多两层的具体路径，以「 / 」分隔，例如「工作 / 项目讨论」，路径总长不超过40字符；仅推荐与内容有关的层级。场景标签优先复用用户 scene 原文及「求职面试」「工作会议」「留学交流」，不要另建 Job interview 等英文同义标签。
-如有 target，words 必须包含 target 的原始标准形式，target_usages.word 也使用这个标准形式；仅 quote 使用句子中实际的合法词形。
-paragraphs 和 sentence_index 一律从 0 开始；quote、chunks.text 必须逐字复制指定 en 句子的连续片段，不改标点、不缩写或还原原形。
-learning_support: outline_zh 是中文内容要点，keywords_en 是英文关键词，question_en 是独立可读的英文场景问题（不泄露目标句），优先对应材料里的具体对象、选择或在意点，不退回空泛词义或价值观问答；须匹配参考内容的类型、时间和立场：观点/感受/意愿/设想不问过去经历，真实经历才使用回忆式问题；
-paragraphs 按段落列出从 0 开始的句子索引，每句依次出现一次；chunks 列出实际句子中的口语短语 text、sentence_index 和 meaning_zh；
-target_usages 提供 word（关联词组的标准形式）、sentence_index、quote（句子中实际使用的连续片段，允许合法变体），不能用原形子串推断。
-sentences 的每个元素只放一个完整英文句子及其中文对照，不能把多个英文句子拼在同一个 en 中。短段落也要拆成逐句数组，再用 paragraphs 表示段落关系。
-不要把用户的写作要求（例如不要添加数字）改写成英文正文。
-所有引用必须是英文句子中真实存在的片段。没有目标词时 target_usages 可以为空。
-不要把用户原文或 source 回传为新字段，应用会自行保留真实原始依据。warnings 提醒需要核对的歧义，不得用警告掩盖捏造事实。
+输出 status、missing_information、warnings、material。信息不足时 status=needs_input、material=null，给出一个简短追问。
+可生成时 status=ready，material 只包含 memory_anchor、title、task、scenes、tags、words、sentences。不要生成 learning_support、练习问题、提纲、短语分块、引用或索引；练习数据由保存后的独立服务准备。
+英文和中文一一对应，每个 sentences 元素只放一个完整英文句子及中文对照；段落按语意拆成逐句数组。只根据用户实质回答，不捏造事实、情绪或立场，不把写作要求改成正文。
+如有 target，words 必须包含其原始标准形式，正文自然使用该词或合法词形变化，不为使用目标词歪曲用户原意。
+优先复用 existing_tags 和 existing_scenes 中匹配的名称。tags 推荐2至4个中文表达意图，如「主动担责」「解释原因」，不重复场景路径，不标注难度或练习状态，单项不超过30字符。
+标题、任务和场景用中文。场景最多两层，以「 / 」分隔，完整路径不超过40字符。优先复用用户 scene 和已有名称，不另建英文同义标签。
+不回传 source 或用户原文为新字段，应用自行保留真实依据。warnings 仅提示需要核对的歧义，不掩盖捏造。
 '''
 
 
@@ -108,10 +103,9 @@ def checked_result(operation, payload, result):
             material.task = payload.task
         if operation == 'generate' and payload.length == 'sentence' and len(material.sentences) != 1:
             raise ValueError('Expected one sentence')
-        if payload.target and operation in ('generate','anchor') and not any(
-            x.word.casefold() == payload.target.casefold() for x in material.learning_support.target_usages
-        ):
-            raise ValueError('Missing explicit target usage')
+        if payload.target and operation in ('generate','anchor') and payload.target.casefold() not in {w.casefold() for w in material.words}:
+            raise ValueError('Missing associated target word')
+
     return output.model_dump()
 
 

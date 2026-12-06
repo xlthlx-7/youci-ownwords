@@ -1,6 +1,6 @@
 from typing import Literal
 from pydantic import Field, model_validator
-from ownwords.learning import StrictModel, LearningSupport, validate_support
+from ownwords.learning import StrictModel
 from ownwords.schemas import SentenceInput
 
 
@@ -73,14 +73,20 @@ class GeneratedMaterial(StrictModel):
     tags: list[str] = Field(default_factory=list, max_length=10)
     words: list[str] = Field(max_length=20)
     sentences: list[SentenceInput] = Field(min_length=1, max_length=30)
-    learning_support: LearningSupport
+
+    @model_validator(mode='before')
+    @classmethod
+    def discard_legacy_practice_data(cls, value):
+        # Older providers may still return this field. It is not part of generation.
+        if isinstance(value, dict):
+            return {k: v for k, v in value.items() if k != 'learning_support'}
+        return value
 
     @model_validator(mode='after')
     def valid_material(self):
         from ownwords.schemas import ExpressionFields
         ExpressionFields(title=self.title, task=self.task, scenes=self.scenes, words=self.words, tags=self.tags,
-                         sentences=self.sentences, learning_support=self.learning_support)
-        validate_support(self.learning_support, self.sentences, self.words)
+                         sentences=self.sentences)
         return self
 
 

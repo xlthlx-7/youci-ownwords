@@ -38,7 +38,7 @@ def test_streamed_preview_then_validated_result_replay_and_legacy_recovery(app):
 
 
 def test_invalid_or_interrupted_preview_never_completes(app):
-    result=proposal();result['material']['learning_support']['target_usages'][0]['quote']='not in sentence'
+    result=proposal();result['material']['sentences'][0]['zh']=''
     app.state.text_provider=StreamingMaterial(result)
     with TestClient(app) as c:
         payload=body('word')
@@ -75,7 +75,7 @@ def test_invalid_first_result_is_regenerated_once_and_replay_is_free(app):
         def stream_material(self,prompt,context,schema):
             self.calls+=1
             value=deepcopy(proposal())
-            if self.calls==1:value['material']['learning_support']['target_usages'][0]['quote']='invalid quote'
+            if self.calls==1:value['material']['sentences'][0]['zh']=''
             else:assert '纠错重生成' in prompt
             yield json.dumps(value,ensure_ascii=False)
     provider=Repairing();app.state.text_provider=provider
