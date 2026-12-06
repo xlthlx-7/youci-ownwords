@@ -133,10 +133,14 @@ def save_settings(base:Settings,payload:UpdateServices):
 
 @router.get('')
 def get_services(request:Request):
+    from ownwords.accounts import require_admin
+    require_admin(request)
     return public_settings(request.app.state.settings)
 
 @router.put('')
 def update_services(payload:UpdateServices,request:Request):
+    from ownwords.accounts import require_admin
+    require_admin(request)
     try:
         return save_settings(request.app.state.settings,payload)
     except OSError:
@@ -144,6 +148,8 @@ def update_services(payload:UpdateServices,request:Request):
 
 @router.post('/test-text')
 def test_text(request:Request):
+    from ownwords.accounts import require_admin
+    require_admin(request)
     from ownwords.providers.text import CloudTextProvider
     from ownwords.providers.transcription import ProviderError
     s=request.state.settings

@@ -1,3 +1,4 @@
+from ownwords.ownership import current_owner
 """Durable, scene-aware first questions delivered as real SSE text deltas."""
 import hashlib
 import json
@@ -7,7 +8,7 @@ from pydantic import BaseModel,ConfigDict,Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from ownwords.ai import BASE_PROMPT
-from ownwords.db import OWNER_ID
+
 from ownwords.models import WordBank,AiRequest
 from ownwords.services import problem
 from ownwords.providers.text import CloudTextProvider
@@ -48,19 +49,19 @@ def question(payload:QuestionInput,request:Request):
     context=payload.model_dump(exclude={'client_request_id'})
     digest=hashlib.sha256(json.dumps(context,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
     with factory() as db:
-        previous=db.scalar(select(AiRequest).where(AiRequest.owner_id==OWNER_ID,AiRequest.client_request_id==payload.client_request_id))
+        previous=db.scalar(select(AiRequest).where(AiRequest.owner_id==current_owner(),AiRequest.client_request_id==payload.client_request_id))
         if previous:
             if previous.operation!='question' or previous.request_hash!=digest: problem(409,'QUESTION_CONFLICT','提问请求内容已变化，请重新发起')
             if previous.status=='succeeded':
                 return StreamingResponse(iter([event('done',{'question':previous.result['question']})]),media_type='text/event-stream')
             if previous.status=='failed': problem(502,previous.error_code,previous.error_message)
             problem(409,'QUESTION_IN_PROGRESS','上次提问尚未确认，请稍后恢复，或手动重新生成')
-        bank=db.scalar(select(WordBank).where(WordBank.id==payload.bank_id,WordBank.owner_id==OWNER_ID))
+        bank=db.scalar(select(WordBank).where(WordBank.id==payload.bank_id,WordBank.owner_id==current_owner()))
         word=next((w for w in bank.words if w['text']==payload.target),None) if bank else None
         if not word: problem(422,'INVALID_BANK_WORD','未找到当前词库中的词汇')
         provider=request.app.state.text_provider
         if provider is None and not request.state.settings.text_configured: problem(503,'TEXT_NOT_CONFIGURED','请先配置文本 AI 服务')
-        record=AiRequest(owner_id=OWNER_ID,client_request_id=payload.client_request_id,request_hash=digest,operation='question')
+        record=AiRequest(owner_id=current_owner(),client_request_id=payload.client_request_id,request_hash=digest,operation='question')
         db.add(record)
         try: db.commit()
         except IntegrityError:

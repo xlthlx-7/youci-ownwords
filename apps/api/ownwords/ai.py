@@ -1,3 +1,4 @@
+from ownwords.ownership import current_owner
 import hashlib
 import json
 from datetime import datetime, timezone
@@ -6,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from pydantic import ValidationError
 from ownwords.ai_schemas import AiInput, OUTPUTS
-from ownwords.db import OWNER_ID
+
 from ownwords.models import AiRequest
 from ownwords.providers.text import CloudTextProvider
 from ownwords.providers.transcription import ProviderError
@@ -125,12 +126,12 @@ def perform(operation: str, payload: AiInput, request: Request):
     if operation in ('generate', 'complete', 'anchor'):
         from ownwords.models import Tag, Scene
         with request.app.state.session_factory() as db:
-            context['existing_tags'] = list(db.scalars(select(Tag.name).where(Tag.owner_id == OWNER_ID).order_by(Tag.name).limit(100)))
-            context['existing_scenes'] = list(db.scalars(select(Scene.name).where(Scene.owner_id == OWNER_ID).order_by(Scene.name).limit(100)))
+            context['existing_tags'] = list(db.scalars(select(Tag.name).where(Tag.owner_id == current_owner()).order_by(Tag.name).limit(100)))
+            context['existing_scenes'] = list(db.scalars(select(Scene.name).where(Scene.owner_id == current_owner()).order_by(Scene.name).limit(100)))
     digest = hashlib.sha256(json.dumps([operation, payload.model_dump(exclude={'client_request_id'})], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     factory = request.app.state.session_factory
     with factory() as db:
-        previous = db.scalar(select(AiRequest).where(AiRequest.owner_id == OWNER_ID, AiRequest.client_request_id == payload.client_request_id))
+        previous = db.scalar(select(AiRequest).where(AiRequest.owner_id == current_owner(), AiRequest.client_request_id == payload.client_request_id))
         if previous:
             if previous.request_hash != digest:
                 problem(409, 'AI_REQUEST_CONFLICT', '请求编号对应的输入已变化，请重新发起')
@@ -142,7 +143,7 @@ def perform(operation: str, payload: AiInput, request: Request):
             if (datetime.now(timezone.utc) - created).total_seconds() > settings.text_timeout_seconds + 30:
                 problem(409, 'AI_INTERRUPTED', '上次请求中断或尚未确认结果，请核对后手动重新生成；不会自动重试')
             problem(409, 'AI_IN_PROGRESS', '该请求仍在处理中，请稍后恢复结果')
-        record = AiRequest(owner_id=OWNER_ID, client_request_id=payload.client_request_id, request_hash=digest, operation=operation)
+        record = AiRequest(owner_id=current_owner(), client_request_id=payload.client_request_id, request_hash=digest, operation=operation)
         db.add(record)
         try:
             db.commit()

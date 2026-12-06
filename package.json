@@ -30,6 +30,7 @@
     "server:status": "node scripts/server-admin.mjs status",
     "server:pair": "node scripts/server-admin.mjs pair",
     "server:backup": "node scripts/server-admin.mjs backup",
-    "server:revoke": "node scripts/server-admin.mjs revoke"
+    "server:revoke": "node scripts/server-admin.mjs revoke",
+    "preview:accounts": "node scripts/accounts-preview.mjs"
   }
 }

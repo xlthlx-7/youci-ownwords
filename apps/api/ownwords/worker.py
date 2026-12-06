@@ -1,3 +1,4 @@
+from ownwords.ownership import current_owner
 import fcntl
 import json
 import signal
@@ -6,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select, update
 from pydantic import ValidationError
 from ownwords.config import get_settings, Settings
-from ownwords.db import make_engine, sessions, OWNER_ID
+from ownwords.db import make_engine, sessions
 from ownwords.models import Job, AudioAsset, TrainingAttempt, now
 from ownwords.providers.transcription import transcription_provider, ProviderError, TranscriptionProvider
 from ownwords.service_settings import load_service_settings, ServiceConfigError
@@ -24,10 +25,28 @@ def worker_alive(settings: Settings) -> bool:
 
 
 def process_next(factory, settings: Settings, provider: TranscriptionProvider, text_provider=None) -> bool:
+    from ownwords.ownership import owner_context
     with factory() as db:
-        job = db.scalar(select(Job).where(Job.owner_id == OWNER_ID, Job.status == 'queued').order_by(Job.created_at).limit(1))
+        if not settings.auth_enabled:
+            from sqlalchemy import inspect
+            from ownwords.models import Account
+            if inspect(db.bind).has_table('accounts') and db.scalar(select(Account.id).limit(1)):
+                raise RuntimeError('已有账号，请启用 AUTH_ENABLED 后重启执行器')
+        job=db.scalar(select(Job).where(Job.status=='queued').order_by(Job.created_at).limit(1))
+        if job is None:return False
+        owner,job_id=job.owner_id,job.id
+    with owner_context(owner):return _process_next(factory,settings,provider,text_provider,job_id)
+
+
+def _process_next(factory, settings, provider, text_provider, job_id):
+    with factory() as db:
+        job = db.scalar(select(Job).where(Job.id == job_id, Job.owner_id == current_owner(), Job.status == 'queued').order_by(Job.created_at).limit(1))
         if job is None:
             return False
+        if settings.auth_enabled:
+            from ownwords.models import Account
+            if not db.scalar(select(Account.id).where(Account.owner_id==job.owner_id,Account.active.is_(True))):
+                job.status='failed';job.error_code='ACCOUNT_UNAVAILABLE';job.error_message='账号暂不可用';db.commit();return True
         claimed = db.execute(update(Job).where(Job.id == job.id, Job.status == 'queued').values(status='running', started_at=now()))
         db.commit()
         if claimed.rowcount != 1:
@@ -36,6 +55,8 @@ def process_next(factory, settings: Settings, provider: TranscriptionProvider, t
         kind = job.kind
         if kind=='transcription':
             audio = db.get(AudioAsset, job.audio_id)
+            if not audio or audio.owner_id!=job.owner_id:
+                job.status='failed';job.error_code='AUDIO_NOT_FOUND';job.error_message='录音不存在';db.commit();return True
             path = settings.storage_root / audio.storage_key
             mime = audio.mime_type
         if job.attempt_id:

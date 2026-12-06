@@ -1,3 +1,4 @@
+from ownwords.ownership import current_owner
 """Validated material generation with display-only incremental previews."""
 import hashlib
 import json
@@ -7,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from ownwords.ai import BASE_PROMPT,PROMPTS,MATERIAL_PROMPT,validate_operation,checked_result,anchor_context
 from ownwords.ai_schemas import AiInput,OUTPUTS
-from ownwords.db import OWNER_ID
+
 from ownwords.models import AiRequest,Tag,Scene
 from ownwords.questions import event
 from ownwords.json_preview import anchor_preview
@@ -26,16 +27,16 @@ def stream_anchor(payload:AiInput,request:Request):
     context=anchor_context(payload)
     digest=hashlib.sha256(json.dumps(['anchor',payload.model_dump(exclude={'client_request_id'})],sort_keys=True,ensure_ascii=False).encode()).hexdigest()
     with factory() as db:
-        previous=db.scalar(select(AiRequest).where(AiRequest.owner_id==OWNER_ID,AiRequest.client_request_id==payload.client_request_id))
+        previous=db.scalar(select(AiRequest).where(AiRequest.owner_id==current_owner(),AiRequest.client_request_id==payload.client_request_id))
         if previous:
             if previous.operation!='anchor' or previous.request_hash!=digest:problem(409,'AI_REQUEST_CONFLICT','请求内容已变化，请重新生成')
             if previous.status=='succeeded':
                 return StreamingResponse(iter([event('done',{'result':previous.result})]),media_type='text/event-stream')
             if previous.status=='failed':problem(502,previous.error_code,previous.error_message)
             problem(409,'AI_IN_PROGRESS','上次生成尚未确认，请稍后恢复；不会自动重复调用')
-        context['existing_tags']=list(db.scalars(select(Tag.name).where(Tag.owner_id==OWNER_ID).order_by(Tag.name).limit(100)))
-        context['existing_scenes']=list(db.scalars(select(Scene.name).where(Scene.owner_id==OWNER_ID).order_by(Scene.name).limit(100)))
-        record=AiRequest(owner_id=OWNER_ID,client_request_id=payload.client_request_id,request_hash=digest,operation='anchor');db.add(record)
+        context['existing_tags']=list(db.scalars(select(Tag.name).where(Tag.owner_id==current_owner()).order_by(Tag.name).limit(100)))
+        context['existing_scenes']=list(db.scalars(select(Scene.name).where(Scene.owner_id==current_owner()).order_by(Scene.name).limit(100)))
+        record=AiRequest(owner_id=current_owner(),client_request_id=payload.client_request_id,request_hash=digest,operation='anchor');db.add(record)
         try:db.commit()
         except IntegrityError:
             db.rollback();problem(409,'AI_IN_PROGRESS','请求已提交，请稍后恢复')

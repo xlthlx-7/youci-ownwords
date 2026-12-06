@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {api} from './api';
-import {wordApi,preference,remember} from './word-api';
+import {wordApi,useWordPreferences} from './word-api';
 import {ErrorBox,PageTitle} from './UI';
 import {reviewForm,transcript} from './creation-state';
 import type {AiInput,Message} from './creation-state';
@@ -14,9 +14,11 @@ import type {QuestionRequest} from './question-stream';
 const KEY='ownwords:anchor-draft:v1';
 interface Draft {id:string;bankId:string;word:string;scene:string;messages:Message[];question?:string;questionRequest?:QuestionRequest;warnings?:string[];answer:string;form:Form|null;pending:AiInput|null;saveId:string}
 function fresh(bankId:string,word:string,scene:string):Draft{return {id:crypto.randomUUID(),bankId,word,scene,messages:[],answer:'',form:null,pending:null,saveId:crypto.randomUUID()}}
-function initial():Draft{let start:{bankId:string;word:string;scene:string};try{start=JSON.parse(preference('ownwords:word-start','{}'))}catch{start={bankId:'',word:'',scene:''}};try{const d=JSON.parse(preference(KEY,'null'));if(d&&typeof d.id==='string'&&Array.isArray(d.messages)&&d.messages.length<=40&&typeof d.answer==='string'&&d.bankId===start.bankId&&d.word===start.word&&d.scene===(start.scene||''))return d}catch{}return fresh(start.bankId||preference('ownwords:bank','builtin-work'),start.word||'',start.scene||'')}
+function initial(preference:(key:string,fallback?:string)=>string):Draft{let start:{bankId:string;word:string;scene:string};try{start=JSON.parse(preference('ownwords:word-start','{}'))}catch{start={bankId:'',word:'',scene:''}};try{const d=JSON.parse(preference(KEY,'null'));if(d&&typeof d.id==='string'&&Array.isArray(d.messages)&&d.messages.length<=40&&typeof d.answer==='string'&&d.bankId===start.bankId&&d.word===start.word&&d.scene===(start.scene||''))return d}catch{}return fresh(start.bankId||preference('ownwords:bank','builtin-work'),start.word||'',start.scene||'')}
+import {useAccountStorage} from './account-context';
 export function WordPractice(){
- const [draft,setDraft]=useState(initial),[busy,setBusy]=useState(false),[error,setError]=useState<unknown>(null),[hint,setHint]=useState(false),[saved,setSaved]=useState('');
+ const {preference,remember}=useWordPreferences();const localStorage=useAccountStorage();
+ const [draft,setDraft]=useState(()=>initial(preference)),[busy,setBusy]=useState(false),[error,setError]=useState<unknown>(null),[hint,setHint]=useState(false),[saved,setSaved]=useState('');
  const [preview,setPreview]=useState<AnchorPreview|null>(null);
  const anchorAbort=useRef<AbortController|null>(null);
  const active=useRef(true),lock=useRef(false),cache=useQueryClient();

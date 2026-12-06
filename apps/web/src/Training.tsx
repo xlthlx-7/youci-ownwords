@@ -1,3 +1,4 @@
+import {useAccountStorage} from './account-context';
 import {useEffect,useRef,useState} from 'react';
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,request} from './api';
@@ -8,7 +9,7 @@ import type {Attempt,Selection,TrainingData} from './training-api';
 import {ErrorBox} from './UI';
 import {Icon} from './Icon';
 import {PracticeStatus} from './PracticeStatus';
-import {wordApi,remember} from './word-api';
+import {wordApi,useWordPreferences} from './word-api';
 
 export function Training({id}:{id:string}){
  const data=useQuery({queryKey:['training',id],queryFn:()=>trainingApi.read(id)});
@@ -18,6 +19,7 @@ export function Training({id}:{id:string}){
 }
 interface RecordingFile {audio:Blob;name:string;attemptId:string;uploadKey:string}
 function Review({data}:{data:TrainingData}){
+ const localStorage=useAccountStorage();const {remember}=useWordPreferences();
  const cache=useQueryClient(),storageKey='ownwords:review:v2:'+data.expression_id;
  function pick(stage?:1|4){
   let methods:number[]=[];try{methods=JSON.parse(localStorage.getItem(storageKey+':methods')||'[]')}catch{}

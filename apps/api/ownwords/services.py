@@ -1,10 +1,11 @@
+from ownwords.ownership import current_owner
 import hashlib
 import json
 from datetime import timezone
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
-from ownwords.db import OWNER_ID
+
 from ownwords.models import Expression, Sentence, Scene, Word, Tag, WordBank, TrainingUnit, TrainingProgress
 from ownwords.schemas import ExpressionFields
 
@@ -16,7 +17,7 @@ def payload_hash(payload: ExpressionFields) -> str:
     return hashlib.sha256(json.dumps(data, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 def find_expression(db: Session, expression_id: str) -> Expression:
-    result = db.scalar(select(Expression).where(Expression.id == expression_id, Expression.owner_id == OWNER_ID))
+    result = db.scalar(select(Expression).where(Expression.id == expression_id, Expression.owner_id == current_owner()))
     if not result:
         problem(404, 'NOT_FOUND', '找不到这份表达')
     return result
@@ -25,9 +26,9 @@ def attach_named(db: Session, names: list[str], kind):
     result = []
     attribute = 'normalized_name' if kind in (Scene, Tag) else 'normalized_text'
     for name in names:
-        item = db.scalar(select(kind).where(kind.owner_id == OWNER_ID, getattr(kind, attribute) == name.casefold()))
+        item = db.scalar(select(kind).where(kind.owner_id == current_owner(), getattr(kind, attribute) == name.casefold()))
         if item is None:
-            item = kind(owner_id=OWNER_ID, **{attribute: name.casefold(), 'name' if kind in (Scene, Tag) else 'text': name})
+            item = kind(owner_id=current_owner(), **{attribute: name.casefold(), 'name' if kind in (Scene, Tag) else 'text': name})
             db.add(item)
             db.flush()
         result.append(item)
@@ -35,7 +36,7 @@ def attach_named(db: Session, names: list[str], kind):
 
 def apply_fields(db: Session, expression: Expression, payload: ExpressionFields):
     if payload.word_bank_id:
-        bank=db.scalar(select(WordBank).where(WordBank.owner_id==OWNER_ID,WordBank.id==payload.word_bank_id))
+        bank=db.scalar(select(WordBank).where(WordBank.owner_id==current_owner(),WordBank.id==payload.word_bank_id))
         if not bank or payload.bank_word not in [w['text'] for w in bank.words]:
             problem(422,'INVALID_BANK_WORD','词库或所选词汇不存在，请重新选择')
         if payload.source!='word' or payload.bank_word.casefold() not in [w.casefold() for w in payload.words]:

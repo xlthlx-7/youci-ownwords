@@ -1,3 +1,4 @@
+import {useAccountStorage} from './account-context';
 import {request} from './api';
 export interface Bank {version?:string;id:string;name:string;word_count:number;builtin:boolean;description?:string}
 export interface BankWord {text:string;meaning:string;question:string;saved_count:number}
@@ -10,3 +11,5 @@ export const wordApi={
 };
 export function preference(key:string,fallback=''){try{return localStorage.getItem(key)||fallback}catch{return fallback}}
 export function remember(key:string,value:string){try{localStorage.setItem(key,value)}catch{/* Preferences are optional. */}}
+
+export function useWordPreferences(){const storage=useAccountStorage();return {preference:(key:string,fallback='')=>{try{return storage.getItem(key)||fallback}catch{return fallback}},remember:(key:string,value:string)=>{try{storage.setItem(key,value)}catch{}}}}

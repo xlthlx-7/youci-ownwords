@@ -1,13 +1,14 @@
 import {useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {api} from './api';
-import {wordApi,preference,remember} from './word-api';
+import {wordApi,useWordPreferences} from './word-api';
 import {Icon} from './Icon';
 import {ChoiceSheet} from './ChoiceSheet';
 import {PracticeStatus} from './PracticeStatus';
 import {ErrorBox,Empty} from './UI';
 const sorts=[{value:'newest',label:'最近积累'},{value:'oldest',label:'最早积累'},{value:'az',label:'首字母 A–Z'},{value:'za',label:'首字母 Z–A'}];
 export function WordLibrary({filterId}:{filterId?:string}){
+ const {preference,remember}=useWordPreferences();
  const banks=useQuery({queryKey:['wordbanks'],queryFn:wordApi.banks});
  const [chosen,setChosen]=useState(()=>preference('ownwords:library-bank')),[sort,setSort]=useState(()=>{const v=preference('ownwords:library-word-sort','newest');return sorts.some(s=>s.value===v)?v:'newest'}),[page,setPage]=useState(0),[query,setQuery]=useState(''),[tag,setTag]=useState(''),[search,setSearch]=useState(''),[offset,setOffset]=useState(0),[sorting,setSorting]=useState(false);
  const bank=chosen==='unassigned'||banks.data?.items.some(b=>b.id===chosen)?chosen:'';

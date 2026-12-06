@@ -203,3 +203,57 @@ class TrainingProgress(Base):
     mastery: Mapped[str] = mapped_column(String(30))
     latest_attempt_id: Mapped[str] = mapped_column(ForeignKey('training_attempts.id'))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+class Account(Base):
+    __tablename__='accounts'
+    id:Mapped[str]=mapped_column(String(36),primary_key=True,default=uid)
+    owner_id:Mapped[str]=mapped_column(ForeignKey('owners.id'),unique=True)
+    username:Mapped[str]=mapped_column(String(32),unique=True)
+    password_hash:Mapped[str]=mapped_column(String(512))
+    is_admin:Mapped[bool]=mapped_column(default=False)
+    active:Mapped[bool]=mapped_column(default=True)
+    daily_limit:Mapped[int]=mapped_column(Integer,default=30)
+    created_at:Mapped[int]=mapped_column(Integer)
+
+class LoginSession(Base):
+    __tablename__='login_sessions'
+    token_hash:Mapped[str]=mapped_column(String(64),primary_key=True)
+    account_id:Mapped[str]=mapped_column(ForeignKey('accounts.id'),index=True)
+    expires_at:Mapped[int]=mapped_column(Integer)
+    created_at:Mapped[int]=mapped_column(Integer)
+
+class RegistrationInvite(Base):
+    __tablename__='registration_invites'
+    id:Mapped[str]=mapped_column(String(36),primary_key=True,default=uid)
+    token_hash:Mapped[str]=mapped_column(String(64),unique=True)
+    is_admin:Mapped[bool]=mapped_column(default=False)
+    bind_owner_id:Mapped[str|None]=mapped_column(ForeignKey('owners.id'),nullable=True)
+    expires_at:Mapped[int]=mapped_column(Integer)
+    used_at:Mapped[int|None]=mapped_column(Integer,nullable=True)
+    used_by:Mapped[str|None]=mapped_column(ForeignKey('accounts.id'),nullable=True)
+    revoked:Mapped[bool]=mapped_column(default=False)
+    created_at:Mapped[int]=mapped_column(Integer)
+
+class PasswordReset(Base):
+    __tablename__='password_resets'
+    token_hash:Mapped[str]=mapped_column(String(64),primary_key=True)
+    account_id:Mapped[str]=mapped_column(ForeignKey('accounts.id'))
+    expires_at:Mapped[int]=mapped_column(Integer)
+    used:Mapped[bool]=mapped_column(default=False)
+
+class UsageDay(Base):
+    __tablename__='usage_days'
+    scope:Mapped[str]=mapped_column(String(40),primary_key=True)
+    day:Mapped[str]=mapped_column(String(10),primary_key=True)
+    calls:Mapped[int]=mapped_column(Integer,default=0)
+    tokens:Mapped[int]=mapped_column(Integer,default=0)
+
+class TextUsage(Base):
+    __tablename__='text_usage'
+    id:Mapped[str]=mapped_column(String(36),primary_key=True,default=uid)
+    owner_id:Mapped[str]=mapped_column(ForeignKey('owners.id'),index=True)
+    day:Mapped[str]=mapped_column(String(10))
+    reserved:Mapped[int]=mapped_column(Integer)
+    charged:Mapped[int]=mapped_column(Integer)
+    status:Mapped[str]=mapped_column(String(16),default='reserved')
+    created_at:Mapped[int]=mapped_column(Integer)

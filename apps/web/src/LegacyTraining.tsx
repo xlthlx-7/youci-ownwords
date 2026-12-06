@@ -1,3 +1,4 @@
+import {useAccountStorage} from './account-context';
 import {useEffect,useRef,useState} from 'react';
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,request} from './api';
@@ -9,6 +10,7 @@ const ErrorBox=({error}:{error:unknown})=>error?<div className="error" role="ale
 export function LegacyTraining({id}:{id:string}){const data=useQuery({queryKey:['training',id],queryFn:()=>trainingApi.read(id)});if(data.isPending)return <p>正在恢复练习……</p>;if(data.error)return <ErrorBox error={data.error}/>;return <Practice key={id} data={data.data!}/>}
 interface RecordingFile {audio:Blob;name:string;attemptId:string;uploadKey:string}
 function Practice({data}:{data:TrainingData}){
+ const localStorage=useAccountStorage();
   const cache=useQueryClient(),key=`ownwords:training:${data.expression_id}`;
   const [selection,setSelection]=useState<Selection>(()=>{try{return chooseInitial(data,JSON.parse(localStorage.getItem(key)||'null'))}catch{return chooseInitial(data)}});
   const [reference,setReference]=useState(''),[audio,setAudio]=useState<Blob|null>(null),[audioUrl,setAudioUrl]=useState(''),[answer,setAnswer]=useState('');

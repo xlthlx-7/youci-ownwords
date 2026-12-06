@@ -1,9 +1,10 @@
+from ownwords.ownership import current_owner
 """Local word banks and short anchor practice queues."""
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 from sqlalchemy import select, func, update
 from ownwords.models import WordBank, Expression
-from ownwords.db import OWNER_ID
+
 from ownwords.scenes import session
 from ownwords.services import problem
 
@@ -49,22 +50,22 @@ def bank_data(bank):
 
 @router.get('')
 def banks(db=Depends(session)):
-    rows = db.scalars(select(WordBank).where(WordBank.owner_id == OWNER_ID).order_by(WordBank.builtin.desc(),WordBank.name)).all()
+    rows = db.scalars(select(WordBank).where(WordBank.owner_id == current_owner()).order_by(WordBank.builtin.desc(),WordBank.name)).all()
     return {'items':[bank_data(b) for b in rows]}
 
 
 @router.post('', status_code=201)
 def add_bank(payload: BankInput, db=Depends(session)):
     from sqlalchemy.exc import IntegrityError
-    previous=db.scalar(select(WordBank).where(WordBank.owner_id==OWNER_ID,WordBank.client_request_id==payload.client_request_id))
+    previous=db.scalar(select(WordBank).where(WordBank.owner_id==current_owner(),WordBank.client_request_id==payload.client_request_id))
     words=[w.model_dump() for w in payload.words]
     if previous:
         if previous.name!=payload.name or previous.words!=words:
             problem(409,'BANK_REQUEST_CONFLICT','请求内容已变化，请重新添加词库')
         return bank_data(previous)
-    if db.scalar(select(WordBank.id).where(WordBank.owner_id==OWNER_ID,WordBank.name==payload.name)):
+    if db.scalar(select(WordBank.id).where(WordBank.owner_id==current_owner(),WordBank.name==payload.name)):
         problem(409,'BANK_EXISTS','已有同名词库，请更换名称')
-    bank=WordBank(owner_id=OWNER_ID,name=payload.name,words=words,builtin=False,client_request_id=payload.client_request_id)
+    bank=WordBank(owner_id=current_owner(),name=payload.name,words=words,builtin=False,client_request_id=payload.client_request_id)
     db.add(bank)
     try: db.commit()
     except IntegrityError:
@@ -75,10 +76,10 @@ def add_bank(payload: BankInput, db=Depends(session)):
 
 @router.get('/{bank_id}')
 def bank_words(bank_id: str, after: str = Query('',max_length=80), db=Depends(session)):
-    bank=db.scalar(select(WordBank).where(WordBank.owner_id==OWNER_ID,WordBank.id==bank_id))
+    bank=db.scalar(select(WordBank).where(WordBank.owner_id==current_owner(),WordBank.id==bank_id))
     if not bank: problem(404,'BANK_NOT_FOUND','词库不存在，请重新选择')
     learned=dict(db.execute(select(Expression.bank_word,func.count(Expression.id)).where(
-        Expression.owner_id==OWNER_ID,Expression.word_bank_id==bank.id).group_by(Expression.bank_word)).all())
+        Expression.owner_id==current_owner(),Expression.word_bank_id==bank.id).group_by(Expression.bank_word)).all())
     words=[{**w,'saved_count':learned.get(w['text'],0)} for w in bank.words]
     start=next((i+1 for i,w in enumerate(words) if w['text']==after),0)
     rotated=words[start:]+words[:start]
@@ -93,7 +94,7 @@ class BankUpdate(BankInput):
 @router.put('/{bank_id}')
 def edit_bank(bank_id:str,payload:BankUpdate,db=Depends(session)):
     from sqlalchemy.exc import IntegrityError
-    bank=db.scalar(select(WordBank).where(WordBank.id==bank_id,WordBank.owner_id==OWNER_ID))
+    bank=db.scalar(select(WordBank).where(WordBank.id==bank_id,WordBank.owner_id==current_owner()))
     if not bank:problem(404,'BANK_NOT_FOUND','词库不存在')
     if bank.builtin:problem(403,'PRESET_READONLY','请先复制预设词库')
     words=[w.model_dump() for w in payload.words]
@@ -102,7 +103,7 @@ def edit_bank(bank_id:str,payload:BankUpdate,db=Depends(session)):
         problem(409,'BANK_CHANGED','词库已在其他页面更新，请刷新后重试')
     old_name,old_words=bank.name,bank.words
     try:
-        changed=db.execute(update(WordBank).where(WordBank.id==bank.id,WordBank.owner_id==OWNER_ID,WordBank.name==old_name,WordBank.words==old_words).values(name=payload.name,words=words))
+        changed=db.execute(update(WordBank).where(WordBank.id==bank.id,WordBank.owner_id==current_owner(),WordBank.name==old_name,WordBank.words==old_words).values(name=payload.name,words=words))
         if changed.rowcount!=1:db.rollback();problem(409,'BANK_CHANGED','词库已更新，请刷新后重试')
         db.commit();db.refresh(bank)
     except IntegrityError:

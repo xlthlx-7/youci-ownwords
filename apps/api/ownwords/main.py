@@ -1,3 +1,4 @@
+from ownwords.ownership import current_owner, account_operation
 from contextlib import asynccontextmanager
 from typing import Literal
 from uuid import uuid4
@@ -8,7 +9,7 @@ from sqlalchemy import select, func, or_
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm.exc import StaleDataError
 from ownwords.config import Settings, get_settings, ROOT
-from ownwords.db import make_engine, sessions, OWNER_ID
+from ownwords.db import make_engine, sessions
 from ownwords.models import Expression, Scene, Word, Tag, Sentence, ExpressionScene, ExpressionWord, AudioAsset, Job, now
 from ownwords.schemas import ExpressionCreate, ExpressionUpdate
 from ownwords.services import problem, serialize, find_expression, payload_hash, apply_fields, iso
@@ -60,6 +61,9 @@ def create_app(settings: Settings | None = None):
     app.include_router(questions_router)
     app.include_router(anchors_router)
     app.include_router(service_settings_router)
+    from ownwords.accounts import router as account_router, admin_router
+    app.include_router(account_router)
+    app.include_router(admin_router)
 
     def db_session():
         with factory() as db:
@@ -73,7 +77,7 @@ def create_app(settings: Settings | None = None):
         if request.method not in ('GET', 'HEAD', 'OPTIONS') and origin and origin not in allowed:
             return JSONResponse({'detail': {'code': 'ORIGIN_REJECTED', 'message': '此页面来源未获准写入本地应用'}}, status_code=403)
         try:
-            request.state.settings=load_service_settings(app.state.settings)
+            request.state.settings=load_service_settings(app.state.settings) if request.url.path.startswith('/api/') and not request.url.path.startswith(('/api/v1/auth/','/api/v1/admin/')) else app.state.settings
         except ServiceConfigError as exc:
             return JSONResponse({'detail':{'code':'SERVICE_SETTINGS_UNAVAILABLE','message':str(exc)}},status_code=503)
         try:
@@ -111,7 +115,7 @@ def create_app(settings: Settings | None = None):
     @app.get('/api/v1/expressions')
     def list_expressions(q: str = Query('', max_length=100), scene_id: str = '', word_id: str = '', tag_id: str = '', scene_path: str = Query('', max_length=40),
                          limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0), db=Depends(db_session)):
-        statement = select(Expression).where(Expression.owner_id == OWNER_ID)
+        statement = select(Expression).where(Expression.owner_id == current_owner())
         if q.strip():
             text = q.strip()
             statement = statement.where(or_(Expression.title.icontains(text, autoescape=True),
@@ -138,13 +142,13 @@ def create_app(settings: Settings | None = None):
     def create_expression(payload: ExpressionCreate, db=Depends(db_session)):
         digest = payload_hash(payload)
         def existing_request():
-            item = db.scalar(select(Expression).where(Expression.owner_id == OWNER_ID, Expression.client_request_id == payload.client_request_id))
+            item = db.scalar(select(Expression).where(Expression.owner_id == current_owner(), Expression.client_request_id == payload.client_request_id))
             if item and item.request_hash != digest:
                 problem(409, 'IDEMPOTENCY_CONFLICT', '同一保存请求的内容已变化，请重新发起保存')
             return item
         existing = existing_request()
         if existing: return serialize(existing)
-        expression = Expression(owner_id=OWNER_ID, client_request_id=payload.client_request_id, request_hash=digest)
+        expression = Expression(owner_id=current_owner(), client_request_id=payload.client_request_id, request_hash=digest)
         db.add(expression)
         with db.no_autoflush:
             apply_fields(db, expression, payload)
@@ -187,78 +191,84 @@ def create_app(settings: Settings | None = None):
 
     @app.get('/api/v1/library/stats')
     def stats(db=Depends(db_session)):
-        count = db.scalar(select(func.count()).select_from(Expression).where(Expression.owner_id == OWNER_ID))
-        scene_count = db.scalar(select(func.count(func.distinct(ExpressionScene.scene_id))).join(Expression, Expression.id == ExpressionScene.expression_id).where(Expression.owner_id == OWNER_ID))
-        word_count = db.scalar(select(func.count(func.distinct(ExpressionWord.word_id))).join(Expression, Expression.id == ExpressionWord.expression_id).where(Expression.owner_id == OWNER_ID))
+        count = db.scalar(select(func.count()).select_from(Expression).where(Expression.owner_id == current_owner()))
+        scene_count = db.scalar(select(func.count(func.distinct(ExpressionScene.scene_id))).join(Expression, Expression.id == ExpressionScene.expression_id).where(Expression.owner_id == current_owner()))
+        word_count = db.scalar(select(func.count(func.distinct(ExpressionWord.word_id))).join(Expression, Expression.id == ExpressionWord.expression_id).where(Expression.owner_id == current_owner()))
         return {'expressions': count, 'scenes': scene_count, 'words': word_count}
 
     @app.post('/api/v1/transcriptions', status_code=202)
     async def transcribe(request:Request, audio: UploadFile = File(...), attempt_id: str = Form(''), upload_key: str = Form(''), db=Depends(db_session)):
-        settings=request.state.settings
-        attempt=None
-        if upload_key:
-            if len(upload_key)>80:
-                await audio.close();problem(422,'INVALID_REQUEST','录音请求编号过长')
-            previous=db.scalar(select(Job).where(Job.owner_id==OWNER_ID,Job.client_request_id==upload_key))
-            if previous:
+        with account_operation(request.state.settings,current_owner()):
+            settings=request.state.settings
+            attempt=None
+            if upload_key:
+                if len(upload_key)>80:
+                    await audio.close();problem(422,'INVALID_REQUEST','录音请求编号过长')
+                previous=db.scalar(select(Job).where(Job.owner_id==current_owner(),Job.client_request_id==upload_key))
+                if previous:
+                    await audio.close()
+                    if previous.kind!='transcription' or previous.attempt_id!=(attempt_id or None): problem(409,'UPLOAD_CONFLICT','录音请求对应了其他练习')
+                    return {'job_id':previous.id,'audio_id':previous.audio_id,'status':previous.status}
+            if attempt_id:
+                attempt=get_attempt(db,attempt_id)
+                get_unit(db,attempt.unit_id)
+                if attempt.evaluation_job_id:
+                    await audio.close();problem(409,'ANSWER_FROZEN','本轮已提交评价，请开始新录音练习')
+            if settings.auth_enabled:
+                pending=db.scalar(select(func.count()).select_from(Job).where(Job.owner_id==current_owner(),Job.status.in_(['queued','running'])))
+                if pending>=settings.auth_max_pending_jobs:problem(429,'TASK_LIMIT','已有录音正在处理，请稍后再试')
+                used=db.scalar(select(func.coalesce(func.sum(AudioAsset.size_bytes),0)).where(AudioAsset.owner_id==current_owner()))
+                if used+settings.max_audio_mb*1024*1024>settings.auth_audio_storage_mb*1024*1024:problem(413,'STORAGE_LIMIT','录音存储空间暂时不足，请联系管理员')
+            if not settings.stt_configured:
                 await audio.close()
-                if previous.kind!='transcription' or previous.attempt_id!=(attempt_id or None): problem(409,'UPLOAD_CONFLICT','录音请求对应了其他练习')
-                return {'job_id':previous.id,'audio_id':previous.audio_id,'status':previous.status}
-        if attempt_id:
-            attempt=get_attempt(db,attempt_id)
-            get_unit(db,attempt.unit_id)
-            if attempt.evaluation_job_id:
-                await audio.close();problem(409,'ANSWER_FROZEN','本轮已提交评价，请开始新录音练习')
-        if not settings.stt_configured:
-            await audio.close()
-            problem(503, 'STT_NOT_CONFIGURED', '尚未配置转写 API；录音和回放可使用，真实转写待配置')
-        settings.storage_root.joinpath('audio').mkdir(parents=True, exist_ok=True)
-        key = f'audio/{uuid4()}.upload'
-        path = settings.storage_root / key
-        size = 0
-        try:
-            with path.open('wb') as target:
-                while chunk := await audio.read(1024 * 1024):
-                    size += len(chunk)
-                    if size > settings.max_audio_mb * 1024 * 1024:
-                        problem(413, 'AUDIO_TOO_LARGE', f'音频不能超过 {settings.max_audio_mb} MB')
-                    target.write(chunk)
-            with path.open('rb') as source:
-                mime, suffix = detect_audio(source.read(16))
-            if size < 32: problem(422, 'EMPTY_AUDIO', '录音无有效内容，请重新录制')
-            final = path.with_suffix(suffix)
-            path.rename(final)
-            path = final
-            asset = AudioAsset(owner_id=OWNER_ID, filename='recording' + suffix,
-                               storage_key=final.relative_to(settings.storage_root).as_posix(), mime_type=mime, size_bytes=size)
-            db.add(asset)
-            db.flush()
-            job = Job(owner_id=OWNER_ID, audio_id=asset.id,attempt_id=attempt_id or None,client_request_id=upload_key or None)
-            db.add(job)
-            db.flush()
-            if attempt:
-                attempt.transcription_job_id=job.id
-                attempt.raw_transcript=''
-                attempt.status='transcribing'
-            db.commit()
-            return {'job_id': job.id, 'audio_id': asset.id, 'status': job.status}
-        except BaseException:
-            db.rollback()
-            path.unlink(missing_ok=True)
-            raise
-        finally:
-            await audio.close()
+                problem(503, 'STT_NOT_CONFIGURED', '尚未配置转写 API；录音和回放可使用，真实转写待配置')
+            settings.storage_root.joinpath('audio').mkdir(parents=True, exist_ok=True)
+            key = f'audio/{uuid4()}.upload'
+            path = settings.storage_root / key
+            size = 0
+            try:
+                with path.open('wb') as target:
+                    while chunk := await audio.read(1024 * 1024):
+                        size += len(chunk)
+                        if size > settings.max_audio_mb * 1024 * 1024:
+                            problem(413, 'AUDIO_TOO_LARGE', f'音频不能超过 {settings.max_audio_mb} MB')
+                        target.write(chunk)
+                with path.open('rb') as source:
+                    mime, suffix = detect_audio(source.read(16))
+                if size < 32: problem(422, 'EMPTY_AUDIO', '录音无有效内容，请重新录制')
+                final = path.with_suffix(suffix)
+                path.rename(final)
+                path = final
+                asset = AudioAsset(owner_id=current_owner(), filename='recording' + suffix,
+                                   storage_key=final.relative_to(settings.storage_root).as_posix(), mime_type=mime, size_bytes=size)
+                db.add(asset)
+                db.flush()
+                job = Job(owner_id=current_owner(), audio_id=asset.id,attempt_id=attempt_id or None,client_request_id=upload_key or None)
+                db.add(job)
+                db.flush()
+                if attempt:
+                    attempt.transcription_job_id=job.id
+                    attempt.raw_transcript=''
+                    attempt.status='transcribing'
+                db.commit()
+                return {'job_id': job.id, 'audio_id': asset.id, 'status': job.status}
+            except BaseException:
+                db.rollback()
+                path.unlink(missing_ok=True)
+                raise
+            finally:
+                await audio.close()
 
     @app.get('/api/v1/jobs/{job_id}')
     def job_status(job_id: str, db=Depends(db_session)):
-        job = db.scalar(select(Job).where(Job.id == job_id, Job.owner_id == OWNER_ID))
+        job = db.scalar(select(Job).where(Job.id == job_id, Job.owner_id == current_owner()))
         if not job: problem(404, 'NOT_FOUND', '任务不存在')
         return {'id': job.id, 'status': job.status, 'text': job.result_text, 'elapsed_ms': job.elapsed_ms,
                 'audio_id':job.audio_id,'metadata':(job.result_json or {}).get('result'),'error_code': job.error_code, 'error_message': job.error_message, 'created_at': iso(job.created_at)}
 
     @app.get('/api/v1/audio/{audio_id}')
     def get_audio(audio_id: str, db=Depends(db_session)):
-        audio = db.scalar(select(AudioAsset).where(AudioAsset.id == audio_id, AudioAsset.owner_id == OWNER_ID))
+        audio = db.scalar(select(AudioAsset).where(AudioAsset.id == audio_id, AudioAsset.owner_id == current_owner()))
         if not audio: problem(404, 'NOT_FOUND', '音频不存在')
         path = (settings.storage_root / audio.storage_key).resolve()
         if not path.is_relative_to(settings.storage_root.resolve() / 'audio') or not path.is_file():
@@ -276,6 +286,8 @@ def create_app(settings: Settings | None = None):
         if (dist / 'index.html').exists(): return FileResponse(dist / 'index.html')
         return JSONResponse({'detail': {'code': 'FRONTEND_NOT_BUILT', 'message': '请运行 npm run dev，或先 npm run build'}}, status_code=404)
 
+    from ownwords.accounts import install_auth
+    install_auth(app,settings)
     return app
 
 app = create_app()

@@ -1,20 +1,21 @@
+from ownwords.ownership import current_owner
 """Browse collected vocabulary by the bank recorded on its linked expressions."""
 from sqlalchemy import select,func
 from ownwords.models import Word,WordBank,Expression,ExpressionWord,Tag,ExpressionTag
-from ownwords.db import OWNER_ID
+
 from ownwords.services import iso,problem
 
 
 def collected(db,sort='newest'):
-    statement=select(Word,func.count(Expression.id),func.min(Expression.created_at)).select_from(Word).join(ExpressionWord,ExpressionWord.word_id==Word.id).join(Expression,Expression.id==ExpressionWord.expression_id).where(Word.owner_id==OWNER_ID,Expression.owner_id==OWNER_ID).group_by(Word.id)
+    statement=select(Word,func.count(Expression.id),func.min(Expression.created_at)).select_from(Word).join(ExpressionWord,ExpressionWord.word_id==Word.id).join(Expression,Expression.id==ExpressionWord.expression_id).where(Word.owner_id==current_owner(),Expression.owner_id==current_owner()).group_by(Word.id)
     ordering={'newest':func.min(Expression.created_at).desc(),'oldest':func.min(Expression.created_at).asc(),'az':Word.normalized_text.asc(),'za':Word.normalized_text.desc()}[sort]
-    banks=db.scalars(select(WordBank).where(WordBank.owner_id==OWNER_ID).order_by(WordBank.name)).all()
+    banks=db.scalars(select(WordBank).where(WordBank.owner_id==current_owner()).order_by(WordBank.name)).all()
     bank_map={b.id:b for b in banks}
     meanings={}
     for b in banks:
         for word in b.words:meanings.setdefault(word['text'].casefold(),word['meaning'])
     origins={}
-    pairs=db.execute(select(ExpressionWord.word_id,Expression.word_bank_id).join(Expression,Expression.id==ExpressionWord.expression_id).where(Expression.owner_id==OWNER_ID,Expression.word_bank_id.is_not(None))).all()
+    pairs=db.execute(select(ExpressionWord.word_id,Expression.word_bank_id).join(Expression,Expression.id==ExpressionWord.expression_id).where(Expression.owner_id==current_owner(),Expression.word_bank_id.is_not(None))).all()
     for word_id,bank_id in pairs:
         if bank_id in bank_map:origins.setdefault(word_id,set()).add(bank_id)
     result=[]
@@ -37,5 +38,5 @@ def list_words(db,sort,limit,offset,bank_id,q):
 def word_detail(db,word_id):
     word=next((w for w in collected(db) if w['id']==word_id),None)
     if not word:problem(404,'WORD_NOT_FOUND','词汇不存在或尚未关联表达')
-    rows=db.execute(select(Tag.id,Tag.name).join(ExpressionTag,ExpressionTag.tag_id==Tag.id).join(Expression,Expression.id==ExpressionTag.expression_id).join(ExpressionWord,ExpressionWord.expression_id==Expression.id).where(Tag.owner_id==OWNER_ID,Expression.owner_id==OWNER_ID,ExpressionWord.word_id==word_id).distinct().order_by(Tag.name)).all()
+    rows=db.execute(select(Tag.id,Tag.name).join(ExpressionTag,ExpressionTag.tag_id==Tag.id).join(Expression,Expression.id==ExpressionTag.expression_id).join(ExpressionWord,ExpressionWord.expression_id==Expression.id).where(Tag.owner_id==current_owner(),Expression.owner_id==current_owner(),ExpressionWord.word_id==word_id).distinct().order_by(Tag.name)).all()
     return {**word,'tags':[{'id':id,'name':name} for id,name in rows]}

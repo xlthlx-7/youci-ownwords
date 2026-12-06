@@ -2,7 +2,7 @@ import {ApiError} from './api';
 export interface QuestionRequest {client_request_id:string;bank_id:string;target:string;scene:string;previous_question:string}
 export async function streamQuestion(input:QuestionRequest,onText:(text:string)=>void,signal:AbortSignal):Promise<string>{
  const response=await fetch('/api/v1/questions/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input),signal});
- if(!response.ok){const body=await response.json().catch(()=>null);throw new ApiError(response.status,body?.detail?.code||'QUESTION_ERROR',body?.detail?.message||'无法生成问题，请重试。')}
+ if(!response.ok){const body=await response.json().catch(()=>null);if(response.status===401&&body?.detail?.code==='AUTH_REQUIRED')window.dispatchEvent(new Event('ownwords:auth-required'));throw new ApiError(response.status,body?.detail?.code||'QUESTION_ERROR',body?.detail?.message||'无法生成问题，请重试。')}
  if(!response.body)throw new Error('浏览器无法读取流式问题，请换个浏览器重试。');
  const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='',text='',finished=false;
  try{while(true){const chunk=await reader.read();buffer+=decoder.decode(chunk.value,{stream:!chunk.done});let split;

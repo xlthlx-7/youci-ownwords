@@ -10,6 +10,11 @@ ROOT = Path(__file__).resolve().parents[3]
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ROOT / '.env', extra='ignore')
     app_mode: str = 'local'
+    auth_enabled: bool = False
+    auth_daily_ai_calls: int = Field(default=30,ge=1,le=10000)
+    ai_daily_token_budget: int = Field(default=1000000,ge=1000,le=100000000)
+    auth_max_pending_jobs: int = Field(default=2,ge=1,le=10)
+    auth_audio_storage_mb: int = Field(default=512,ge=24,le=10240)
     mobile_access_profile: Literal['lan','tailscale','server'] = 'lan'
     storage_root: Path = ROOT / 'data'
     database_url: str = ''

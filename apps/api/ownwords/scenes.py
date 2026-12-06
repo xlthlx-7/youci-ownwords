@@ -1,3 +1,4 @@
+from ownwords.ownership import current_owner
 """Manage path-based scene trees without changing material associations."""
 import hashlib
 import json
@@ -7,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, func, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.exc import StaleDataError
-from ownwords.db import OWNER_ID
+
 from ownwords.models import Scene, Expression, ExpressionScene, Tag, ExpressionTag
 from ownwords.services import problem
 
@@ -49,7 +50,7 @@ class SceneMove(SceneChange):
 def load_tree(db, expected_version):
     # Serialize category writes before checking the tree version (SQLite local mode).
     db.execute(text('BEGIN IMMEDIATE'))
-    rows = list(db.scalars(select(Scene).where(Scene.owner_id == OWNER_ID)))
+    rows = list(db.scalars(select(Scene).where(Scene.owner_id == current_owner())))
     if version(rows) != expected_version:
         problem(409, 'SCENE_TREE_CHANGED', '分类已发生变化，请重新载入分类后再保存')
     return rows
@@ -71,7 +72,7 @@ def ensure_paths(db, rows, path):
     existing = {s.normalized_name for s in rows}
     for name in prefixes(path):
         if name.casefold() not in existing:
-            db.add(Scene(owner_id=OWNER_ID, name=name, normalized_name=name.casefold()))
+            db.add(Scene(owner_id=current_owner(), name=name, normalized_name=name.casefold()))
             existing.add(name.casefold())
 
 
@@ -85,13 +86,13 @@ def commit(db):
 
 @router.get('')
 def list_scenes(db=Depends(session)):
-    rows = list(db.scalars(select(Scene).where(Scene.owner_id == OWNER_ID).order_by(Scene.name)))
+    rows = list(db.scalars(select(Scene).where(Scene.owner_id == current_owner()).order_by(Scene.name)))
     counts = dict(db.execute(select(ExpressionScene.scene_id, func.count(ExpressionScene.expression_id))
         .join(Expression, Expression.id == ExpressionScene.expression_id)
-        .where(Expression.owner_id == OWNER_ID).group_by(ExpressionScene.scene_id)).all())
+        .where(Expression.owner_id == current_owner()).group_by(ExpressionScene.scene_id)).all())
     pairs=db.execute(select(ExpressionScene.scene_id,Tag.id,Tag.name).join(Expression,Expression.id==ExpressionScene.expression_id)
         .join(ExpressionTag,ExpressionTag.expression_id==Expression.id).join(Tag,Tag.id==ExpressionTag.tag_id)
-        .where(Expression.owner_id==OWNER_ID,Tag.owner_id==OWNER_ID)).all()
+        .where(Expression.owner_id==current_owner(),Tag.owner_id==current_owner())).all()
     tags={}
     for sid,tid,name in pairs: tags.setdefault(sid,{})[tid]={'id':tid,'name':name}
     return {'items': [{'id': s.id, 'name': s.name, 'expression_count': counts.get(s.id, 0), 'tags':list(tags.get(s.id,{}).values())} for s in rows],
@@ -129,7 +130,7 @@ def change_scene(payload: SceneMove, db=Depends(session)):
         return {'path': target}
     # Preserve implicit ancestors when their last child moves away.
     old_parents = prefixes(source)[:-1]
-    expressions = db.scalars(select(Expression).where(Expression.owner_id == OWNER_ID,
+    expressions = db.scalars(select(Expression).where(Expression.owner_id == current_owner(),
         Expression.scenes.any(Scene.id.in_(changes)))).all()
     for expression in expressions:
         expression.revision += 1  # Prevent a stale material editor restoring the old paths.
@@ -141,11 +142,11 @@ def change_scene(payload: SceneMove, db=Depends(session)):
         scene.name = changes[scene.id]
         scene.normalized_name = scene.name.casefold()
     db.flush()
-    current = list(db.scalars(select(Scene).where(Scene.owner_id == OWNER_ID)))
+    current = list(db.scalars(select(Scene).where(Scene.owner_id == current_owner())))
     for parent in old_parents:
         ensure_paths(db, current, parent)
         db.flush()
-        current = list(db.scalars(select(Scene).where(Scene.owner_id == OWNER_ID)))
+        current = list(db.scalars(select(Scene).where(Scene.owner_id == current_owner())))
     ensure_paths(db, current, target)
     commit(db)
     return {'path': target}

@@ -1,3 +1,4 @@
+import {useAccountStorage} from './account-context';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, ApiError, request } from './api';
@@ -8,6 +9,7 @@ import type { AiInput, Message, Operation, Workflow } from './creation-state';
 
 interface Props {source:Source; renderReview:(form:Form,id:string,onBack:()=>void,onSaved:()=>void)=>React.ReactNode}
 export function Creation({source,renderReview}:Props){
+ const localStorage=useAccountStorage();
   const key=`ownwords:creation:v1:${source}`;
   const [state,setState]=useState<Workflow>(()=>{try{return restoreWorkflow(JSON.parse(localStorage.getItem(key)||'null'),source)}catch{return freshWorkflow(source)}});
   const [error,setError]=useState<unknown>(null),[busy,setBusy]=useState(false),[draftWarning,setDraftWarning]=useState('');

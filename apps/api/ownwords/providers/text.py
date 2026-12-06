@@ -5,6 +5,8 @@ from typing import Protocol
 from urllib.parse import urlsplit
 import httpx
 from ownwords.config import Settings
+from ownwords.ownership import current_owner
+from ownwords import budget
 from ownwords.providers.transcription import ProviderError
 
 
@@ -16,6 +18,7 @@ class CloudTextProvider:
     def __init__(self, settings: Settings, transport=None):
         self.settings = settings
         self.transport = transport
+        self.owner_id = current_owner()
 
     def _apply_fast_mode(self, body: dict, hostname: str):
         """Use documented provider controls; never add vendor fields to unknown gateways."""
@@ -45,6 +48,7 @@ class CloudTextProvider:
         self._apply_fast_mode(body, url.hostname)
         if s.text_json_mode:
             body['response_format'] = {'type': 'json_object'}
+        ticket=budget.reserve(s,self.owner_id,budget.estimate(body));usage=None
         try:
             with httpx.Client(timeout=httpx.Timeout(s.text_timeout_seconds, connect=10), follow_redirects=False, transport=self.transport) as client:
                 with client.stream('POST', s.text_base_url.rstrip('/') + '/chat/completions',
@@ -57,6 +61,7 @@ class CloudTextProvider:
                         if len(raw) > 2 * 1024 * 1024:
                             raise ProviderError('TEXT_INVALID_RESPONSE', 'AI 返回内容过大，请缩短材料后重试')
             data = json.loads(raw)
+            usage=data['usage'].get('total_tokens') if isinstance(data.get('usage'),dict) else None
             choice = data['choices'][0]
             if choice.get('finish_reason') not in ('stop', None):
                 raise ProviderError('TEXT_INCOMPLETE', 'AI 未完整生成结果，请缩短材料或调整模型后重试')
@@ -75,6 +80,8 @@ class CloudTextProvider:
             raise ProviderError('TEXT_CONNECTION_ERROR', '无法连接文本 AI，输入已保留，请检查服务地址与网络') from None
         except (ValueError, KeyError, IndexError, TypeError):
             raise ProviderError('TEXT_INVALID_RESPONSE', 'AI 返回格式不完整或不是有效 JSON，未替换当前草稿') from None
+        finally:
+            budget.settle(s,ticket,usage)
 
     def stream_question(self, system: str, context: dict):
         """Yield real upstream text deltas, never simulate typing from a complete response."""
@@ -94,6 +101,8 @@ class CloudTextProvider:
             raise ProviderError('TEXT_INVALID_URL','文本 AI 根地址必须是无账号和查询参数的 HTTPS 地址')
         body={'model':s.text_model,'stream':True,'messages':[{'role':'system','content':system},{'role':'user','content':json.dumps(context,ensure_ascii=False)}],'max_tokens':max_tokens}
         self._apply_fast_mode(body, url.hostname)
+        if url.hostname in ('api.openai.com','api.deepseek.com'):body['stream_options']={'include_usage':True}
+        ticket=budget.reserve(s,self.owner_id,budget.estimate(body));usage=None
         try:
             size=0;finished=False
             with httpx.Client(timeout=httpx.Timeout(s.text_timeout_seconds,connect=10),follow_redirects=False,transport=self.transport) as client:
@@ -107,6 +116,7 @@ class CloudTextProvider:
                         value=line[5:].strip()
                         if value=='[DONE]': break
                         data=json.loads(value)
+                        if isinstance(data.get('usage'),dict):usage=data['usage'].get('total_tokens')
                         if data.get('error'): raise ValueError('upstream stream error')
                         choices=data.get('choices',[])
                         if not choices: continue
@@ -126,3 +136,5 @@ class CloudTextProvider:
             raise ProviderError('TEXT_CONNECTION_ERROR','生成连接中断，请手动恢复；不会自动重复请求') from None
         except (ValueError,KeyError,IndexError,TypeError):
             raise ProviderError('TEXT_INVALID_RESPONSE','生成返回格式异常，请手动重试') from None
+        finally:
+            budget.settle(s,ticket,usage)

@@ -6,13 +6,14 @@ import {SceneManager,scenePaths} from './SceneManager';
 import {TagManager} from './TagManager';
 import {PracticeStatus} from './PracticeStatus';
 import {ErrorBox,Empty} from './UI';
-import {preference,remember} from './word-api';
+import {useWordPreferences} from './word-api';
 function LibraryDialog({title,onClose,children}:{title:string;onClose:()=>void;children:React.ReactNode}){
  const ref=useRef<HTMLDialogElement>(null);
  useEffect(()=>{const active=document.activeElement as HTMLElement|null;const old=document.body.style.overflow;document.body.style.overflow='hidden';ref.current?.showModal();return()=>{ref.current?.close();document.body.style.overflow=old;active?.focus()}},[]);
  return <dialog ref={ref} className="library-dialog" onCancel={e=>{e.preventDefault();onClose()}} aria-label={title}><div className="row"><h2>{title}</h2><button autoFocus className="library-dialog-close" aria-label="关闭" onClick={onClose}>×</button></div>{children}</dialog>;
 }
 export function SceneLibrary({filterId,direct=false}:{filterId?:string;direct?:boolean}){
+ const {preference,remember}=useWordPreferences();
  const names=useQuery({queryKey:['names','scenes'],queryFn:()=>api.names('scenes')}),tags=useQuery({queryKey:['tags'],queryFn:api.tags});
  const scenes=names.data?.items||[],paths=scenePaths(scenes.map(s=>s.name||'')),roots=paths.filter(p=>!p.includes(' / '));
  const [selectedRoot,setRoot]=useState(()=>preference('ownwords:scene-root')),[override,setOverride]=useState(''),[selectedTag,setTag]=useState(''),[query,setQuery]=useState(''),[search,setSearch]=useState(''),[offset,setOffset]=useState(0),[manager,setManager]=useState<'menu'|'scenes'|'tags'|null>(null);

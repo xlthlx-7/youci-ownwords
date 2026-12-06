@@ -2,12 +2,13 @@ import {ChoiceSheet} from './ChoiceSheet';
 import {useEffect,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {api} from './api';
-import {wordApi,preference,remember} from './word-api';
+import {wordApi,useWordPreferences} from './word-api';
 import {ErrorBox} from './UI';
 import {Icon} from './Icon';
 import {scenePaths} from './SceneManager';
 import {PracticeStatus} from './PracticeStatus';
 export function Home(){
+ const {preference,remember}=useWordPreferences();
  const banks=useQuery({queryKey:['wordbanks'],queryFn:wordApi.banks});
  const [chosen,setChosen]=useState(()=>preference('ownwords:bank')),[scene,setScene]=useState(()=>preference('ownwords:word-scene')),[picked,setPicked]=useState('');
  const bankId=banks.data?.items.some(b=>b.id===chosen)?chosen:banks.data?.items[0]?.id||'';

@@ -28,6 +28,7 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
   let response: Response;
   try {response = await fetch(path, options)} catch {throw new ApiError(0, 'NETWORK_ERROR', '无法连接本地服务，请确认应用仍在运行。')}
   const data = await response.json().catch(()=>null);
+  if(typeof window!=='undefined'&&path!=='/api/v1/auth/me'&&response.status===401&&data?.detail?.code==='AUTH_REQUIRED')window.dispatchEvent(new Event('ownwords:auth-required'));
   if(!response.ok)throw new ApiError(response.status, data?.detail?.code || 'REQUEST_FAILED', data?.detail?.message || '请求失败，请稍后重试。');
   return data as T;
 }

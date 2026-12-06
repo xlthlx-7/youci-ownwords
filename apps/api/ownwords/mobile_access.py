@@ -134,7 +134,8 @@ def create_mobile_app(profile='lan'):
     from ownwords.main import create_app
     base=get_settings().model_copy(update={'mobile_access_profile':profile});data=read_access(base)
     settings=base.model_copy(update={'app_allowed_origins':','.join(data['origins'])})
-    app=create_app(settings);app.state.mobile_access_enabled=True;install_mobile_access(app,settings)
+    app=create_app(settings);app.state.mobile_access_enabled=True
+    if not settings.auth_enabled:install_mobile_access(app,settings)
     return app
 
 def create_tailscale_app():
