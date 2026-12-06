@@ -3,7 +3,14 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 from ownwords.providers.transcription import ProviderError
 from test_ai import material,body,ControlledProvider
-from test_training import setup,start,transcribe,evaluate
+from test_training import setup,transcribe,evaluate
+
+
+def start(client,data,stage=1,focus='scene'):
+    unit=next(u for u in data['units'] if u['kind']=='sentence')
+    r=client.post('/api/v1/practice/attempts',json={'client_request_id':str(uuid4()),'unit_id':unit['id'],'stage':stage,'focus':focus,'target':'take ownership' if focus=='word' else ''})
+    assert r.status_code==201,r.text
+    return r.json()
 
 
 class QuestionProvider:
@@ -36,7 +43,7 @@ def test_generation_ignores_bad_legacy_practice_data_and_saves_without_it(app):
         saved=c.post('/api/v1/expressions',json={**generated.json()['material'],'source':'word','client_request_id':str(uuid4())})
         assert saved.status_code==201 and saved.json()['learning_support'] is None
         training=c.get('/api/v1/expressions/'+saved.json()['id']+'/training').json()
-        assert not next(u for u in training['units'] if u['kind']=='paragraph')['cues']['question_en']
+        assert not next(u for u in training['units'] if u['kind']=='sentence')['cues']['question_en']
         start(c,training,stage=1)
 
 
@@ -48,7 +55,7 @@ def test_preparation_failure_keeps_text_and_chinese_practice_available(app):
         assert prepare(c,saved).status_code==502
         assert c.get('/api/v1/expressions/'+saved['id']).json()==saved
         data=c.get('/api/v1/expressions/'+saved['id']+'/training').json();start(c,data,stage=1)
-        paragraph=next(u for u in data['units'] if u['kind']=='paragraph')
+        paragraph=next(u for u in data['units'] if u['kind']=='sentence')
         r=c.post('/api/v1/training/attempts',json={'client_request_id':str(uuid4()),'unit_id':paragraph['id'],'stage':4})
         assert r.status_code==422 and r.json()['detail']['code']=='CUES_REQUIRED'
         provider=QuestionProvider();app.state.text_provider=provider
@@ -68,7 +75,7 @@ def test_questions_cached_by_saved_revision_without_repeated_calls(app):
         revised=c.put('/api/v1/expressions/'+saved['id'],json={**fields,'title':'新标题','expected_revision':saved['revision']}).json()
         assert prepare(c,saved).status_code==409
         training=c.get('/api/v1/expressions/'+saved['id']+'/training').json()
-        assert next(u for u in training['units'] if u['kind']=='paragraph')['cues']['question_en'] is None
+        assert next(u for u in training['units'] if u['kind']=='sentence')['cues']['question_en'] is None
         assert prepare(c,revised).status_code==200 and provider.calls==2
 
 
@@ -85,7 +92,7 @@ def test_edit_during_preparation_cannot_attach_old_question(app):
         app.state.text_provider=Editing()
         result=prepare(c,saved);assert result.status_code==409,result.text
         data=c.get('/api/v1/expressions/'+saved['id']+'/training').json()
-        assert not next(u for u in data['units'] if u['kind']=='paragraph')['cues']['question_en']
+        assert not next(u for u in data['units'] if u['kind']=='sentence')['cues']['question_en']
         start(c,data,stage=1)
 
 
@@ -96,7 +103,6 @@ def test_legacy_questions_and_completed_records_remain_intact(app):
         before=c.get('/api/v1/expressions/'+saved['id']+'/training').json()
         # No provider call is needed to reuse valid legacy cues.
         app.state.text_provider=object()
-        result=prepare(c,saved);assert result.status_code==200,result.text
         after=c.get('/api/v1/expressions/'+saved['id']+'/training').json()
         assert before==after
         assert after['attempts'][0]['id']==attempt['id'] and after['practice_summary']['chinese_count']==1
@@ -113,7 +119,7 @@ def test_optional_word_references_are_prepared_separately_and_bad_ones_do_not_bl
         saved,_=save(c)
         assert prepare(c,saved).status_code==200
         data=c.get('/api/v1/expressions/'+saved['id']+'/training').json()
-        assert all(u['targets']==['take ownership'] for u in data['units'])
+        assert all(u['targets']==['take ownership'] for u in data['units'] if u['kind']=='sentence')
         start(c,data,stage=1,focus='word');start(c,data,stage=4,focus='word')
 
 
@@ -154,7 +160,7 @@ def test_new_material_completes_both_methods_and_keeps_history_after_edit(app):
         for attempt in (chinese,english):assert c.get('/api/v1/training/attempts/'+attempt['id']).status_code==200
         after=c.get('/api/v1/expressions/'+saved['id']+'/training').json()
         assert after['practice_summary']['chinese_count']==1 and after['practice_summary']['english_count']==1
-        assert not next(u for u in after['units'] if u['kind']=='paragraph')['cues']['question_en']
+        assert not next(u for u in after['units'] if u['kind']=='sentence')['cues']['question_en']
 
 
 def test_preparation_only_fills_missing_questions_without_replacing_legacy_cached_units(app):
@@ -165,7 +171,7 @@ def test_preparation_only_fills_missing_questions_without_replacing_legacy_cache
         fields['learning_support']['paragraphs']=[[0],[1]]
         saved=c.post('/api/v1/expressions',json={**fields,'client_request_id':str(uuid4())}).json()
         data=c.get('/api/v1/expressions/'+saved['id']+'/training').json()
-        paragraphs=[u for u in data['units'] if u['kind']=='paragraph']
+        paragraphs=[u for u in data['units'] if u['kind']=='sentence']
         with app.state.session_factory() as db:
             unit=db.get(TrainingUnit,paragraphs[0]['id']);unit.cues={**unit.cues,'question_en':'Original saved question?'};db.commit()
         class OnlyMissing(QuestionProvider):

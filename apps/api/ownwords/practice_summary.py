@@ -17,14 +17,16 @@ def record_is_eligible(attempt, feedback):
         and not explicit_hints(attempt.hint_events) and bool(attempt.raw_transcript.strip()) and attempt.answer_text.strip()==attempt.raw_transcript.strip())
 
 
-def practice_summary(expression):
+def practice_summary(expression,unit_id=None):
     db=object_session(expression)
     empty={'level':1,'chinese_count':0,'english_count':0}
     if db is None:return empty
     rows=db.execute(select(PracticeRecord,TrainingUnit).join(TrainingUnit,TrainingUnit.id==PracticeRecord.unit_id)
         .where(PracticeRecord.expression_id==expression.id)).all()
+    if unit_id is not None:rows=[(r,u) for r,u in rows if u.id==unit_id and u.kind=='sentence']
     counts={1:0,4:0};stable=[];free=[]
     active_units=db.scalars(select(TrainingUnit).where(TrainingUnit.expression_id==expression.id,TrainingUnit.active.is_(True))).all()
+    if unit_id is not None:active_units=[u for u in active_units if u.id==unit_id and u.kind=='sentence']
     required_sentences={sid for unit in active_units for sid in unit.sentence_ids}
     required_paragraphs={u.id for u in active_units if u.kind=='paragraph'}
     for record,unit in rows:

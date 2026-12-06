@@ -73,7 +73,7 @@ def training(expression_id:str,request:Request):
         target_map={u.id:[x['word'] for x in u.cues.get('target_usages',[]) if x['word'] in [w.text for w in expression.words]] for u in units}
         return {'expression_id':expression.id,'revision':expression.revision,'title':expression.title,'source':expression.source,'task':expression.task,'practice_summary':practice_summary(expression),'bank_word':expression.bank_word,'word_bank_id':expression.word_bank_id,'scenes':[s.name for s in expression.scenes],
             'words':[w.text for w in expression.words],
-            'units':[{'id':u.id,'kind':u.kind,'position':u.position,'zh':u.zh if u.kind=='sentence' else '','en':u.en,
+            'units':[{'id':u.id,'kind':u.kind,'position':u.position,'zh':u.zh if u.kind=='sentence' else '','en':u.en,'sentence_ids':u.sentence_ids,'practice_summary':practice_summary(expression,u.id) if u.kind=='sentence' else None,'highlights':[x['quote'] for x in u.cues.get('target_usages',[])],
                       'cues':{k:u.cues.get(k) if k!='question_en' or question_ready(u,expression.revision) else None for k in ('outline_zh','keywords_en','question_en')},'targets':target_map[u.id],'cues_ready':bool(u.cues.get('outline_zh') and u.cues.get('keywords_en') and u.cues.get('question_en'))} for u in units],
             'progress':[{'unit_id':p.unit_id,'stage':p.stage,'focus':p.focus,'target':p.target,'mastery':p.mastery} for p in progress],
             'attempts':[attempt_view(a) for a in attempts]}
@@ -132,6 +132,39 @@ def prepare(expression_id:str,payload:Prepare,request:Request):
     return result.model_dump()
 
 
+@router.get('/practice/queue')
+def sentence_queue(request:Request):
+    from ownwords.models import Expression
+    with request.app.state.session_factory() as db:
+        expressions=db.scalars(select(Expression).where(Expression.owner_id==current_owner()).order_by(Expression.created_at.desc()).limit(500)).all()
+        items=[]
+        for expression in expressions:
+            for unit in sync_units(db,expression):
+                if unit.kind=='sentence':
+                    summary=practice_summary(expression,unit.id)
+                    items.append({'expression_id':expression.id,'unit_id':unit.id,'position':unit.position,'summary':summary})
+        items.sort(key=lambda q:(q['summary']['level'],q['summary']['chinese_count']+q['summary']['english_count'],q['position']))
+        db.commit()
+        return {'items':items[:3]}
+
+
+@router.get('/expressions/{expression_id}/practice')
+def sentence_practice(expression_id:str,request:Request):
+    result=training(expression_id,request)
+    result['units']=[u for u in result['units'] if u['kind']=='sentence']
+    ids={u['id'] for u in result['units']}
+    result['attempts']=[a for a in result['attempts'] if a['unit_id'] in ids and a['stage'] in (1,4)]
+    return result
+
+
+@router.post('/practice/attempts',status_code=201)
+def create_sentence_attempt(payload:AttemptCreate,request:Request):
+    with request.app.state.session_factory() as db:
+        unit=get_unit(db,payload.unit_id)
+        if unit.kind!='sentence' or payload.stage not in (1,4):problem(422,'SENTENCE_REQUIRED','请选择一句进行练习')
+    return create_attempt(payload,request)
+
+
 @router.post('/training/attempts',status_code=201)
 def create_attempt(payload:AttemptCreate,request:Request):
     with request.app.state.session_factory() as db:
@@ -140,7 +173,7 @@ def create_attempt(payload:AttemptCreate,request:Request):
             if (previous.unit_id,previous.stage,previous.focus,previous.target)!=(payload.unit_id,payload.stage,payload.focus,payload.target): problem(409,'ATTEMPT_CONFLICT','练习请求内容变化，请重新开始')
             return attempt_view(previous)
         unit=get_unit(db,payload.unit_id)
-        if unit.kind!=('sentence' if payload.stage==1 else 'paragraph'): problem(422,'INVALID_UNIT','当前阶段与练习单位不一致')
+        if unit.kind not in (('sentence',) if payload.stage==1 else ('sentence','paragraph') if payload.stage==4 else ('paragraph',)): problem(422,'INVALID_UNIT','当前阶段与练习单位不一致')
         expression=find_expression(db,unit.expression_id)
         from ownwords.practice_preparation import question_ready
         if (payload.stage==4 and not question_ready(unit,expression.revision)) or (payload.stage in (2,3) and not all(unit.cues.get(k) for k in ('outline_zh','keywords_en','question_en'))): problem(422,'CUES_REQUIRED','请先准备本段的练习提示')

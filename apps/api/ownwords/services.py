@@ -91,6 +91,7 @@ def training_summary(expression):
 
 def serialize(expression: Expression):
     from ownwords.practice_summary import practice_summary
+    expression_units=object_session(expression).scalars(select(TrainingUnit).where(TrainingUnit.expression_id==expression.id,TrainingUnit.kind=='sentence',TrainingUnit.active.is_(True))).all()
     return {
         'practice_summary':practice_summary(expression),
         'id': expression.id, 'title': expression.title, 'source': expression.source,
@@ -100,7 +101,7 @@ def serialize(expression: Expression):
         'tags': [{'id': t.id, 'name': t.name} for t in expression.tags],
         'scenes': [{'id': s.id, 'name': s.name} for s in expression.scenes],
         'words': [{'id': w.id, 'text': w.text} for w in expression.words],
-        'sentences': [{'id': s.id, 'position': s.position, 'en': s.en, 'zh': s.zh} for s in expression.sentences],
+        'sentences': [{'id': s.id, 'position': s.position, 'en': s.en, 'zh': s.zh,'practice_summary':next((practice_summary(expression,u.id) for u in expression_units if u.sentence_ids==[s.id]),None),'highlights':[x['quote'] for u in expression_units if u.sentence_ids==[s.id] for x in u.cues.get('target_usages',[])]} for s in expression.sentences],
         'training_status': 'not_started',
         'training_summary': training_summary(expression),
         'learning_support': expression.learning_support,

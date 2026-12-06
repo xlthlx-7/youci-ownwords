@@ -8,12 +8,12 @@ import {trainingApi,chooseReview} from './training-api';
 import type {Attempt,TrainingData} from './training-api';
 vi.mock('./api',async original=>({...await original<typeof import('./api')>(),request:vi.fn()}));
 vi.mock('./Recorder',()=>({Recorder:({beforeStart,onStarted,onCaption,onAudio,onBusy,disabled}:{beforeStart:()=>Promise<string>;onStarted?:(id:string)=>void;onCaption?:(text:string,id:string)=>void;onAudio:(b:Blob,n:string,id:string)=>void;onBusy:(b:boolean,active?:boolean)=>void;disabled:boolean})=><button disabled={disabled} onClick={async()=>{onBusy(true);const id=await beforeStart();onStarted?.(id);onBusy(true,true);onCaption?.('Last preview words.',id);onBusy(false);onAudio(new Blob(['recording']),'a.webm',id)}}>模拟录音</button>}));
-const data:TrainingData={expression_id:'e',title:'交接',source:'custom',task:'',words:[],units:[{id:'s',kind:'sentence',position:0,zh:'我负责交接',targets:[],cues_ready:false,cues:{}},{id:'p',kind:'paragraph',position:0,zh:'',targets:[],cues_ready:true,cues:{question_en:'What did you do?'}}],progress:[],attempts:[],practice_summary:{level:2,chinese_count:3,english_count:1}};
+const data:TrainingData={expression_id:'e',title:'交接',source:'custom',task:'',words:[],units:[{id:'s',kind:'sentence',position:0,zh:'我负责交接',targets:[],practice_summary:{level:2,chinese_count:3,english_count:1},cues_ready:true,cues:{question_en:'What did you do?'}}],progress:[],attempts:[],practice_summary:{level:2,chinese_count:3,english_count:1}};
 let attempt:Attempt;
 beforeEach(()=>{vi.spyOn(URL,'createObjectURL').mockReturnValue('blob:local-recording');vi.spyOn(URL,'revokeObjectURL').mockImplementation(()=>{});localStorage.clear();attempt={id:'a',unit_id:'s',stage:1,focus:'scene',target:'',status:'draft',hints_used:0,transcription_job_id:null,evaluation_job_id:null,raw_transcript:'',answer_text:'',feedback:null,mastery:null,drills:{}};
  vi.spyOn(api,'system').mockResolvedValue({text_ai:{configured:true},transcription:{configured:true,worker_running:true,preview_available:false}} as Awaited<ReturnType<typeof api.system>>);
- vi.spyOn(trainingApi,'read').mockImplementation(async()=>({...data,attempts:attempt.transcription_job_id?[attempt]:[]}));
- vi.spyOn(trainingApi,'start').mockImplementation(async choice=>{attempt={...attempt,unit_id:choice.unitId,stage:choice.stage};return attempt});
+ vi.spyOn(trainingApi,'readPractice').mockImplementation(async()=>({...data,attempts:attempt.transcription_job_id?[attempt]:[]}));
+ vi.spyOn(trainingApi,'startPractice').mockImplementation(async choice=>{attempt={...attempt,unit_id:choice.unitId,stage:choice.stage};return attempt});
  vi.spyOn(trainingApi,'attempt').mockImplementation(async()=>attempt);
  vi.spyOn(trainingApi,'evaluate').mockImplementation(async()=>{attempt={...attempt,status:'queued',evaluation_job_id:'eval'};return {job_id:'eval'}});
  vi.mocked(request).mockImplementation(async(path)=>{if(path==='/api/v1/transcriptions'){attempt={...attempt,status:'awaiting_review',transcription_job_id:'stt',raw_transcript:'I handled the handover.'};return {job_id:'stt'} as never}if(path==='/api/v1/jobs/stt')return {status:'succeeded',text:'I handled the handover.'} as never;if(path==='/api/v1/jobs/eval')return {status:'running'} as never;throw new Error(path)});
@@ -41,8 +41,8 @@ it('retains the same answer panel and playback when feedback arrives',async()=>{
 });
 
 it('starts Chinese practice while questions prepare, and preparation failure does not disable recording',async()=>{
- const fresh={...data,revision:2,units:data.units.map(u=>u.kind==='paragraph'?{...u,cues:{},cues_ready:false}:u)};
- vi.spyOn(trainingApi,'read').mockResolvedValue(fresh);
+ const fresh={...data,revision:2,units:data.units.map(u=>u.kind==='sentence'?{...u,cues:{},cues_ready:false}:u)};
+ vi.spyOn(trainingApi,'readPractice').mockResolvedValue(fresh);
  let fail:((error:Error)=>void)|undefined;
  vi.spyOn(trainingApi,'prepareQuestions').mockImplementation(async()=>new Promise((_resolve,reject)=>{fail=reject}));
  vi.spyOn(Math,'random').mockReturnValue(.9);
@@ -57,11 +57,23 @@ it('starts Chinese practice while questions prepare, and preparation failure doe
 
 it('retries question preparation with a new request and enables English review after it succeeds',async()=>{
  let prepared=false;
- vi.spyOn(trainingApi,'read').mockImplementation(async()=>({...data,revision:1,units:data.units.map(u=>u.kind==='paragraph'&&!prepared?{...u,cues:{},cues_ready:false}:u)}));
+ vi.spyOn(trainingApi,'readPractice').mockImplementation(async()=>({...data,revision:1,units:data.units.map(u=>u.kind==='sentence'&&!prepared?{...u,cues:{},cues_ready:false}:u)}));
  vi.spyOn(trainingApi,'prepareQuestions').mockRejectedValueOnce(new Error('offline')).mockImplementationOnce(async()=>{prepared=true;return {}});
  mount();fireEvent.click(await screen.findByRole('button',{name:'重试问题'}));
  await waitFor(()=>expect(trainingApi.prepareQuestions).toHaveBeenCalledTimes(2));
  expect(vi.mocked(trainingApi.prepareQuestions).mock.calls[1][2]).not.toBe(vi.mocked(trainingApi.prepareQuestions).mock.calls[0][2]);
  const swap=screen.getByRole('button',{name:'换练法'});await waitFor(()=>expect((swap as HTMLButtonElement).disabled).toBe(false));
  fireEvent.click(swap);await screen.findByRole('heading',{name:'看问题自由回答'});expect(screen.getByText('What did you do?')).toBeTruthy();
+});
+
+it('switches modes on the same sentence and highlights the validated English phrase',async()=>{
+ const sentence={...data.units[0],en:'I took ownership.',highlights:['took ownership']};
+ vi.mocked(trainingApi.readPractice).mockResolvedValue({...data,units:[sentence]});
+ vi.spyOn(Math,'random').mockReturnValue(.1);
+ vi.spyOn(trainingApi,'hint').mockResolvedValue({reference:'I took ownership.',hints_used:1});
+ mount();await screen.findByRole('heading',{name:'看中文说英文'});
+ fireEvent.click(screen.getByRole('button',{name:'换练法'}));await screen.findByRole('heading',{name:'看问题自由回答'});
+ fireEvent.click(screen.getByRole('button',{name:'看英文'}));await screen.findByText('took ownership');
+ expect(screen.getByText('took ownership').tagName).toBe('MARK');
+ expect(vi.mocked(trainingApi.startPractice).mock.calls[0][0].unitId).toBe(sentence.id);
 });

@@ -4,7 +4,7 @@ export interface LearningSupport {
   target_usages:{word:string;sentence_index:number;quote:string}[];
 }
 export type Source = 'word' | 'scene' | 'custom';
-export interface Sentence { id: string; position: number; en: string; zh: string }
+export interface Sentence {practice_summary?:PracticeSummary;highlights?:string[]; id: string; position: number; en: string; zh: string }
 export interface PracticeSummary {level:1|2|3;chinese_count:number;english_count:number}
 export interface Expression {
   practice_summary?:PracticeSummary;
