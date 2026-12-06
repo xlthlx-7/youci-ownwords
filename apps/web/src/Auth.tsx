@@ -34,7 +34,7 @@ export function AuthGate({children}:{children:React.ReactNode}){
  </form><button className="text-link auth-reset" onClick={()=>{setMode(mode==='reset'?'login':'reset');setPassword('');setCode('');setError(null)}}>{mode==='reset'?'返回登录':'忘记密码'}</button>
  </section><p className="auth-footnote">文字 AI 由公共额度提供，你的表达和录音只属于自己。</p></div></main>;
 }
-interface ManagedUser extends Account {usage:{used:number;remaining:number;limit:number}}
+interface ManagedUser extends Account {usage:{used:number;remaining:number|null;limit:number}}
 export function AccountManagement(){
  const account=useAccount(),cache=useQueryClient();const users=useQuery({queryKey:['managed-users'],queryFn:()=>request<{items:ManagedUser[];site:{tokens:number;limit:number}}>('/api/v1/admin/users'),enabled:!!account.user?.is_admin});
  const invites=useQuery({queryKey:['invites'],queryFn:()=>request<{items:{id:string;expires_at:number;used:boolean;revoked:boolean}[]}>('/api/v1/admin/invites'),enabled:!!account.user?.is_admin});
@@ -47,7 +47,7 @@ export function AccountManagement(){
 }
 function UserRow({user,busy,current,update,reset}:{user:ManagedUser;busy:boolean;current:boolean;update:(active:boolean,limit:number)=>Promise<void>;reset:()=>Promise<void>}){
  const [limit,setLimit]=useState(user.daily_limit);
- return <div className="account-user"><div className="row"><strong>{user.username}{user.is_admin?' · 管理员':''}</strong><span className="small muted">{user.active?'正常':'已停用'}</span></div><p className="small muted">今日 AI 请求 {user.usage.used} 次</p><div className="account-user-actions"><label>每日次数<input aria-label={user.username+'每日次数'} type="number" min={1} max={10000} value={limit} onChange={e=>setLimit(Number(e.target.value))}/></label><button className="secondary" disabled={busy||!Number.isInteger(limit)||limit<1||limit>10000} onClick={()=>void update(user.active,limit)}>保存</button><button className="text-link" disabled={busy} onClick={()=>void reset()}>重置密码</button>{!current&&<button className="text-link" disabled={busy} onClick={()=>void update(!user.active,limit)}>{user.active?'停用':'启用'}</button>}</div></div>;
+ return <div className="account-user"><div className="row"><strong>{user.username}{user.is_admin?' · 管理员':''}</strong><span className="small muted">{user.active?'正常':'已停用'}</span></div><p className="small muted">今日 AI 请求 {user.usage.used} 次</p><div className="account-user-actions"><label>{user.is_admin?'次数不限':'每日次数'}<input disabled={user.is_admin} aria-label={user.username+'每日次数'} type="number" min={1} max={10000} value={limit} onChange={e=>setLimit(Number(e.target.value))}/></label><button className="secondary" disabled={busy||!Number.isInteger(limit)||limit<1||limit>10000} onClick={()=>void update(user.active,limit)}>保存</button><button className="text-link" disabled={busy} onClick={()=>void reset()}>重置密码</button>{!current&&<button className="text-link" disabled={busy} onClick={()=>void update(!user.active,limit)}>{user.active?'停用':'启用'}</button>}</div></div>;
 }
 
 export function PasswordSettings(){

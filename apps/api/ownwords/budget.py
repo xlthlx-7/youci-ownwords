@@ -20,7 +20,7 @@ def reserve(settings,owner,tokens):
    user=db.scalar(select(Account).where(Account.owner_id==owner,Account.active.is_(True)))
    if not user:raise ProviderError('ACCOUNT_UNAVAILABLE','账号暂不可用，请重新登录')
    personal=db.get(UsageDay,(owner,day));site=db.get(UsageDay,('site',day))
-   if personal.calls>=user.daily_limit:raise ProviderError('AI_QUOTA_EXCEEDED','今天的 AI 额度已用完，已保存的材料仍可查看，明天再继续。')
+   if not user.is_admin and personal.calls>=user.daily_limit:raise ProviderError('AI_QUOTA_EXCEEDED','今天的 AI 额度已用完，已保存的材料仍可查看，明天再继续。')
    if site.tokens+tokens>settings.ai_daily_token_budget:raise ProviderError('AI_SITE_BUDGET','公共 AI 今日额度暂时用完，请稍后或明天再试。')
    for counter in (personal,site):counter.calls+=1;counter.tokens+=tokens
    record=TextUsage(owner_id=owner,day=day,reserved=tokens,charged=tokens,status='reserved',created_at=int(time.time()))
@@ -49,4 +49,4 @@ def estimate(body):
 
 def status(db,user,settings):
  row=db.get(UsageDay,(user.owner_id,today()))
- return {'day':today(),'used':row.calls if row else 0,'limit':user.daily_limit,'remaining':max(0,user.daily_limit-(row.calls if row else 0))}
+ return {'day':today(),'used':row.calls if row else 0,'limit':user.daily_limit,'remaining':None if user.is_admin else max(0,user.daily_limit-(row.calls if row else 0)),'unlimited':user.is_admin}

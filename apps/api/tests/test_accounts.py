@@ -115,7 +115,7 @@ def test_cross_account_materials_wordbanks_scenes_recordings_and_jobs(secure):
 
 
 def test_atomic_shared_budget_and_nonstream_usage_settlement(secure):
- c=client(secure);user=register(secure,c,'admin',True);s=secure.state.settings
+ c=client(secure);register(secure,client(secure),'admin',True);user=register(secure,c,'learner');s=secure.state.settings
  with secure.state.session_factory() as db:account=db.get(Account,user['id']);owner=account.owner_id;account.daily_limit=1;db.commit()
  def attempt(_):
   try:return budget.reserve(s,owner,100)
@@ -215,3 +215,12 @@ def test_chunked_auth_input_has_same_bounded_limit(secure):
   for _ in range(5):yield b'x'*1000
  assert c.post('/api/v1/auth/register',content=chunks()).status_code==413
  assert c.post('/api/v1/auth/password',json={'old_password':PASSWORD,'new_password':'new long password'}).status_code==401
+
+
+def test_admin_has_unlimited_calls_but_records_usage(secure):
+ c=client(secure);user=register(secure,c,'admin',True)
+ with secure.state.session_factory() as db:
+  account=db.get(Account,user['id']);account.daily_limit=1;owner=account.owner_id;db.commit()
+ for _ in range(3):budget.settle(secure.state.settings,budget.reserve(secure.state.settings,owner,100),10)
+ usage=c.get('/api/v1/auth/me').json()['usage']
+ assert usage['used']==3 and usage['unlimited'] and usage['remaining'] is None

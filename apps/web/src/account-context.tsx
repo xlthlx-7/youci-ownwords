@@ -1,6 +1,6 @@
 import {createContext,useContext,useMemo} from 'react';
 export interface Account {id:string;username:string;is_admin:boolean;active:boolean;daily_limit:number;legacy_data?:boolean}
-export interface AuthState {enabled:boolean;user:Account|null;usage?:{remaining:number;used:number;limit:number};logout:()=>Promise<void>;refresh:()=>void}
+export interface AuthState {enabled:boolean;user:Account|null;usage?:{remaining:number|null;used:number;limit:number;unlimited?:boolean};logout:()=>Promise<void>;refresh:()=>void}
 export const AccountContext=createContext<AuthState>({enabled:false,user:null,logout:async()=>{},refresh:()=>{}});
 export function useAccount(){return useContext(AccountContext)}
 export function scopedStorage(owner:string,kind:'local'|'session'='local'){
