@@ -33,7 +33,7 @@ function Review({data}:{data:TrainingData}){
  }
  const [selection,setSelection]=useState<Selection>(()=>{
   try{const saved=JSON.parse(localStorage.getItem(storageKey)||'null');const previous=data.attempts.find(a=>a.id===saved?.attemptId);
-   if(previous&&[1,4].includes(previous.stage)&&['draft','transcribing','awaiting_review','queued','evaluating','uncertain','failed'].includes(previous.status)&&data.units.some(u=>u.id===previous.unit_id))return {...saved,stage:previous.stage,unitId:previous.unit_id,focus:previous.focus,target:previous.target};
+   if(previous&&(!window.location.hash.split('/')[2]||previous.unit_id===window.location.hash.split('/')[2]||data.units.find(u=>u.id===previous.unit_id)?.sentence_ids?.includes(window.location.hash.split('/')[2]))&&[1,4].includes(previous.stage)&&['draft','transcribing','awaiting_review','queued','evaluating','uncertain','failed'].includes(previous.status)&&data.units.some(u=>u.id===previous.unit_id))return {...saved,stage:previous.stage,unitId:previous.unit_id,focus:previous.focus,target:previous.target};
   }catch{}return pick();
  });
  const [recording,setRecording]=useState(false),[started,setStarted]=useState(false),[error,setError]=useState<unknown>(null),[answer,setAnswer]=useState(''),[reference,setReference]=useState(''),[audio,setAudio]=useState<Blob|null>(null),[audioUrl,setAudioUrl]=useState(''),[unsubmitted,setUnsubmitted]=useState(false),[ended,setEnded]=useState(false);

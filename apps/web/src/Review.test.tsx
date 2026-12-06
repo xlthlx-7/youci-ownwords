@@ -77,3 +77,12 @@ it('switches modes on the same sentence and highlights the validated English phr
  expect(screen.getByText('took ownership').tagName).toBe('MARK');
  expect(vi.mocked(trainingApi.startPractice).mock.calls[0][0].unitId).toBe(sentence.id);
 });
+
+it('an explicitly selected sentence takes precedence over an unfinished different sentence',async()=>{
+ const second={...data.units[0],id:'s2',position:1,zh:'第二句',sentence_ids:['sentence-two']};
+ vi.mocked(trainingApi.readPractice).mockResolvedValue({...data,units:[data.units[0],second],attempts:[attempt]});
+ localStorage.setItem('ownwords:review:v2:e',JSON.stringify({attemptId:'a',unitId:'s',stage:1,focus:'scene',target:''}));
+ window.location.hash='train/e/sentence-two';
+ mount();await screen.findByText('第 2 / 2 句');
+ window.location.hash='';
+});
