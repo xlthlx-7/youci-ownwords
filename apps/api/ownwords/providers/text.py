@@ -1,5 +1,6 @@
 """One explicit cloud request per operation; no hidden fallback or billing retries."""
 import json
+import re
 from typing import Protocol
 from urllib.parse import urlsplit
 import httpx
@@ -16,6 +17,21 @@ class CloudTextProvider:
         self.settings = settings
         self.transport = transport
 
+    def _apply_fast_mode(self, body: dict, hostname: str):
+        """Use documented provider controls; never add vendor fields to unknown gateways."""
+        if hostname == 'api.deepseek.com':
+            body['thinking'] = {'type': 'disabled'}
+        elif hostname == 'api.openai.com':
+            body['max_completion_tokens'] = body.pop('max_tokens')
+            model = self.settings.text_model
+            # Only date suffixes are snapshots; a "-pro" variant may have different constraints.
+            no_thinking = ('gpt-6-luna', 'gpt-6-sol', 'gpt-6.1-terra', 'gpt-5.5')
+            if any(model == family or re.fullmatch(re.escape(family) + r'-\d{4}-\d{2}-\d{2}', model) for family in no_thinking):
+                body['reasoning_effort'] = 'none'
+            elif model.startswith('gpt-6'):
+                # Astra / 6.1 Sol / 6.2 do not accept "none". Preserve a supported low setting.
+                body['reasoning_effort'] = 'low'
+
     def complete(self, system: str, context: dict, schema: dict) -> dict:
         s = self.settings
         if not s.text_configured:
@@ -26,10 +42,7 @@ class CloudTextProvider:
         body = {'model': s.text_model, 'messages': [
             {'role': 'system', 'content': system + '\n只输出符合以下 JSON Schema 的 JSON 对象，不输出 Markdown：\n' + json.dumps(schema, ensure_ascii=False)},
             {'role': 'user', 'content': json.dumps(context, ensure_ascii=False)}], 'max_tokens': 6000}
-        if url.hostname == 'api.openai.com':
-            body['max_completion_tokens'] = body.pop('max_tokens')
-            if s.text_model.startswith('gpt-6'):
-                body['reasoning_effort'] = 'low'
+        self._apply_fast_mode(body, url.hostname)
         if s.text_json_mode:
             body['response_format'] = {'type': 'json_object'}
         try:
@@ -80,9 +93,7 @@ class CloudTextProvider:
         if url.scheme!='https' or not url.hostname or url.username or url.password or url.query or url.fragment:
             raise ProviderError('TEXT_INVALID_URL','文本 AI 根地址必须是无账号和查询参数的 HTTPS 地址')
         body={'model':s.text_model,'stream':True,'messages':[{'role':'system','content':system},{'role':'user','content':json.dumps(context,ensure_ascii=False)}],'max_tokens':max_tokens}
-        if url.hostname=='api.openai.com':
-            body['max_completion_tokens']=body.pop('max_tokens')
-            if s.text_model.startswith('gpt-6'): body['reasoning_effort']='low'
+        self._apply_fast_mode(body, url.hostname)
         try:
             size=0;finished=False
             with httpx.Client(timeout=httpx.Timeout(s.text_timeout_seconds,connect=10),follow_redirects=False,transport=self.transport) as client:

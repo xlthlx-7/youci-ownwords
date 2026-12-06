@@ -264,3 +264,13 @@ anchor_context 根据消息角色顺序提供 enhancement_followup_available：�
 ### 个人服务器与自动发布
 
 服务器版保留 API 地址和模型自定义，通过配对登录保护页面与数据。GitHub Actions 测试通过后发布版本包，服务器定时主动拉取、备份、迁移和健康检查。完整结构、IP HTTPS、运维与回退说明见 [服务器部署文档](docs/server-deployment.md)。
+
+### 文本 AI 快速输出策略
+
+所有文本调用（含连接测试、非流式 JSON、提问流式输出、材料流式输出与练习反馈）共用请求参数策略：DeepSeek 官方接口显式发送 `thinking.type=disabled`；OpenAI GPT-6 Luna/Sol、GPT-6.1 Terra、GPT-5.5 及日期快照发送 `reasoning_effort=none`；GPT-6 Astra、GPT-6.1 Sol、GPT-6.2 等不支持关闭思考的模型使用 low。未知兼容服务不添加服务商私有字段，不擅自更换用户选择的模型，不启用付费优先服务，也不通过自动重试探测参数。
+
+参数依据：[DeepSeek Thinking Mode](https://api-docs.deepseek.com/guides/thinking_mode/)、[OpenAI Reasoning](https://developers.openai.com/api/docs/guides/reasoning)。参数兼容测试使用模拟传输，不代表已使用真实密钥完成供应商联调。
+
+### 账号改造：已确认方向（开发分支，尚未实现）
+
+采用邀请码注册，文本 AI 由站点管理员提供公共额度。后续需将个人资料、录音、词库和练习记录按账号隔离；公共文本服务配置仅管理员可管理，普通用户不能读取或修改公共密钥。每用户额度、全站预算及超额交互需要在账号开发阶段确定；配额校验必须覆盖普通请求、流式请求和后台任务，不能只在页面上计数。当前 `codex/user-auth` 中的快速模式修改不代表登录注册与额度系统已完成。

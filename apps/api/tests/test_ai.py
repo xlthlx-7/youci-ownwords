@@ -194,7 +194,7 @@ def test_near_chat_limit_can_still_generate_without_losing_facts(app):
         assert client.post('/api/v1/ai/generate', json=body(messages=messages)).status_code == 200
 
 
-def test_openai_uses_completion_budget_and_low_reasoning_for_gpt6(app):
+def test_openai_uses_completion_budget_without_thinking_for_gpt6_luna(app):
     settings = configured(app)
     settings.text_base_url = 'https://api.openai.com/v1'
     settings.text_model = 'gpt-6-luna'
@@ -202,7 +202,7 @@ def test_openai_uses_completion_budget_and_low_reasoning_for_gpt6(app):
         data = json.loads(request.content)
         assert data['max_completion_tokens'] == 6000
         assert 'max_tokens' not in data
-        assert data['reasoning_effort'] == 'low'
+        assert data['reasoning_effort'] == 'none'
         return httpx.Response(200, json={'choices': [{'finish_reason': 'stop', 'message': {'content': '{"tasks":["a","b","c"]}'}}]})
     assert CloudTextProvider(settings, httpx.MockTransport(handler)).complete('system', {}, {})['tasks'] == ['a','b','c']
 
