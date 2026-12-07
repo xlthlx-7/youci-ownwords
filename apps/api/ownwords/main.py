@@ -111,7 +111,8 @@ def create_app(settings: Settings | None = None):
         settings=request.state.settings
         return {'app': '有词 · OwnWords', 'stage': 'M3', 'mode': 'local', 'mobile_access':getattr(app.state,'mobile_access_enabled',False),
                 'mobile_network':settings.mobile_access_profile if getattr(app.state,'mobile_access_enabled',False) else None,
-                'transcription': {'configured': settings.stt_configured, 'provider':settings.stt_provider, 'preview_available':settings.preview_available, 'worker_running': worker_alive(settings)},
+                'transcription': {'configured': settings.stt_configured, 'provider':settings.stt_provider, 'preview_available':settings.preview_available, 'worker_running': worker_alive(settings),
+                                  'device_transcript_available':bool(request.state.ios_app and request.state.user)},
                 'text_ai': {'implemented': True, 'configured': settings.text_configured}, 'data_persistent': True}
 
     @app.get('/api/v1/expressions')
@@ -199,7 +200,18 @@ def create_app(settings: Settings | None = None):
         return {'expressions': count, 'scenes': scene_count, 'words': word_count}
 
     @app.post('/api/v1/transcriptions', status_code=202)
-    async def transcribe(request:Request, audio: UploadFile = File(...), attempt_id: str = Form(''), upload_key: str = Form(''), db=Depends(db_session)):
+    async def transcribe(request:Request, audio: UploadFile = File(...), attempt_id: str = Form(''), upload_key: str = Form(''),
+                         device_transcript: str = Form('', max_length=10000), device_transcript_source: str = Form('', max_length=32),
+                         db=Depends(db_session)):
+        uses_device_transcript = bool(device_transcript or device_transcript_source)
+        if uses_device_transcript:
+            if not request.state.ios_app or not request.state.user:
+                await audio.close()
+                problem(403, 'DEVICE_TRANSCRIPT_FORBIDDEN', '此接口仅接受已登录的 iOS App 设备转写')
+            device_transcript = device_transcript.strip()
+            if not attempt_id or device_transcript_source != 'ios_on_device' or not device_transcript:
+                await audio.close()
+                problem(422, 'INVALID_DEVICE_TRANSCRIPT', '设备转写必须包含练习编号、来源和有效文字')
         with account_operation(request.state.settings,current_owner()):
             settings=request.state.settings
             attempt=None
@@ -210,10 +222,17 @@ def create_app(settings: Settings | None = None):
                 if previous:
                     await audio.close()
                     if previous.kind!='transcription' or previous.attempt_id!=(attempt_id or None): problem(409,'UPLOAD_CONFLICT','录音请求对应了其他练习')
+                    previous_result = (previous.result_json or {}).get('result') or {}
+                    previously_used_device = previous_result.get('provider') == 'ios_on_device'
+                    if previously_used_device != uses_device_transcript or (uses_device_transcript and previous.result_text != device_transcript):
+                        problem(409, 'UPLOAD_CONFLICT', '这次录音请求的转写方式或文字已变化')
                     return {'job_id':previous.id,'audio_id':previous.audio_id,'status':previous.status}
             if attempt_id:
                 attempt=get_attempt(db,attempt_id)
-                get_unit(db,attempt.unit_id)
+                unit=get_unit(db,attempt.unit_id)
+                if uses_device_transcript and (unit.kind != 'sentence' or attempt.stage not in (1, 4)):
+                    await audio.close()
+                    problem(422, 'SENTENCE_REQUIRED', '设备转写仅用于单句练习')
                 if attempt.evaluation_job_id:
                     await audio.close();problem(409,'ANSWER_FROZEN','本轮已提交评价，请开始新录音练习')
             if settings.auth_enabled:
@@ -221,7 +240,7 @@ def create_app(settings: Settings | None = None):
                 if pending>=settings.auth_max_pending_jobs:problem(429,'TASK_LIMIT','已有录音正在处理，请稍后再试')
                 used=db.scalar(select(func.coalesce(func.sum(AudioAsset.size_bytes),0)).where(AudioAsset.owner_id==current_owner()))
                 if used+settings.max_audio_mb*1024*1024>settings.auth_audio_storage_mb*1024*1024:problem(413,'STORAGE_LIMIT','录音存储空间暂时不足，请联系管理员')
-            if not settings.stt_configured:
+            if not uses_device_transcript and not settings.stt_configured:
                 await audio.close()
                 problem(503, 'STT_NOT_CONFIGURED', '尚未配置转写 API；录音和回放可使用，真实转写待配置')
             settings.storage_root.joinpath('audio').mkdir(parents=True, exist_ok=True)
@@ -246,12 +265,17 @@ def create_app(settings: Settings | None = None):
                 db.add(asset)
                 db.flush()
                 job = Job(owner_id=current_owner(), audio_id=asset.id,attempt_id=attempt_id or None,client_request_id=upload_key or None)
+                if uses_device_transcript:
+                    job.status = 'succeeded'
+                    job.result_text = device_transcript
+                    job.result_json = {'result': {'provider': 'ios_on_device', 'confirmation_required': True}}
+                    job.completed_at = now()
                 db.add(job)
                 db.flush()
                 if attempt:
                     attempt.transcription_job_id=job.id
-                    attempt.raw_transcript=''
-                    attempt.status='transcribing'
+                    attempt.raw_transcript=device_transcript if uses_device_transcript else ''
+                    attempt.status='awaiting_review' if uses_device_transcript else 'transcribing'
                 db.commit()
                 return {'job_id': job.id, 'audio_id': asset.id, 'status': job.status}
             except BaseException:

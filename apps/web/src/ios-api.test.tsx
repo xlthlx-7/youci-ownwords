@@ -20,7 +20,7 @@ const token='app-session-test';
 
 beforeEach(()=>{
   vi.stubEnv('VITE_OWNWORDS_API_URL',origin);
-  keychain.read.mockResolvedValue({});
+  keychain.read.mockResolvedValue(undefined);
   keychain.write.mockResolvedValue(undefined);
   keychain.clear.mockResolvedValue(undefined);
 });
@@ -31,6 +31,17 @@ afterEach(async()=>{
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.clearAllMocks();
+});
+
+it('opens the login screen when the native Keychain returns no saved session',async()=>{
+  const fetchMock=vi.fn((_url:string,_init?:RequestInit)=>Promise.resolve(Response.json({enabled:true,user:null})));
+  vi.stubGlobal('fetch',fetchMock);
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><AuthGate><p>已登录</p></AuthGate></QueryClientProvider>);
+  await screen.findByLabelText('用户名');
+  expect(keychain.read).toHaveBeenCalledWith({origin});
+  expect(new Headers(fetchMock.mock.calls[0][1]?.headers).has('Authorization')).toBe(false);
+  client.clear();
 });
 
 it('uses the scoped Keychain session for API, stream and recording upload',async()=>{

@@ -26,6 +26,8 @@
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>有词需要使用麦克风录下你的口语练习，以供转写、反馈和回听。</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>有词使用 iPhone 上的语音识别，将你的英语口语转成字幕和文字。</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

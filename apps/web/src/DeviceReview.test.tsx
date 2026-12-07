@@ -1,0 +1,155 @@
+// @vitest-environment jsdom
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
+import {api,request} from './api';
+import {Training} from './Training';
+import {trainingApi} from './training-api';
+import type {Attempt} from './training-api';
+
+const speech=vi.hoisted(()=>({start:vi.fn(),stop:vi.fn(),cancel:vi.fn(),addListener:vi.fn()}));
+vi.mock('@capacitor/core',()=>({
+  Capacitor:{getPlatform:()=> 'ios',isPluginAvailable:()=>true},
+  registerPlugin:(name:string)=>name==='OwnWordsSpeech'?speech:{},
+}));
+vi.mock('./api',async original=>({...await original<typeof import('./api')>(),request:vi.fn()}));
+
+const audio='sample bytes'.repeat(10);
+const text='I handled the handover.';
+const clip={audioBase64:btoa(audio),mimeType:'audio/wav',filename:'practice.wav',transcript:text,needsServer:false};
+let attempt:Attempt;
+let uploaded:FormData[];
+let events:Record<string,(event:{sessionId:string;text?:string})=>void>;
+
+beforeEach(()=>{
+  localStorage.clear();
+  uploaded=[];
+  events={};
+  speech.start.mockResolvedValue({localRecognition:true});
+  speech.stop.mockResolvedValue(clip);
+  speech.cancel.mockResolvedValue(undefined);
+  speech.addListener.mockImplementation(async(event,listener)=>{
+    events[event]=listener;
+    return {remove:async()=>{delete events[event]}};
+  });
+  vi.spyOn(URL,'createObjectURL').mockReturnValue('blob:device-recording');
+  vi.spyOn(URL,'revokeObjectURL').mockImplementation(()=>{});
+  vi.spyOn(api,'system').mockImplementation(async()=>({
+    text_ai:{configured:true},
+    transcription:{configured:true,worker_running:true,device_transcript_available:true},
+  } as Awaited<ReturnType<typeof api.system>>));
+  attempt={id:'a',unit_id:'s',stage:1,focus:'scene',target:'',status:'draft',hints_used:0,transcription_job_id:null,evaluation_job_id:null,raw_transcript:'',answer_text:'',feedback:null,mastery:null,drills:{}};
+  vi.spyOn(trainingApi,'readPractice').mockResolvedValue({
+    expression_id:'e',source:'custom',title:'交接',task:'',words:[],progress:[],attempts:[],
+    units:[{id:'s',kind:'sentence',position:0,zh:'我负责交接',targets:[],cues_ready:true,cues:{question_en:'What did you do?'}}],
+  });
+  vi.spyOn(trainingApi,'startPractice').mockResolvedValue(attempt);
+  vi.spyOn(trainingApi,'attempt').mockImplementation(async()=>attempt);
+  vi.spyOn(trainingApi,'evaluate').mockResolvedValue({job_id:'evaluation'});
+  vi.mocked(request).mockImplementation(async(path,options)=>{
+    if(path==='/api/v1/transcriptions'){
+      const form=options?.body as FormData;
+      uploaded.push(form);
+      attempt={...attempt,status:'awaiting_review',transcription_job_id:'record',raw_transcript:text};
+      return {job_id:'record'} as never;
+    }
+    if(path==='/api/v1/jobs/record'){
+      return {status:'succeeded',text,metadata:uploaded[0]?.has('device_transcript')?{confirmation_required:true}:null} as never;
+    }
+    throw new Error(path);
+  });
+});
+
+afterEach(()=>{
+  cleanup();
+  vi.restoreAllMocks();
+  vi.resetAllMocks();
+});
+
+function mount(){
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  return render(<QueryClientProvider client={client}><Training id="e"/></QueryClientProvider>);
+}
+
+async function start(){
+  await waitFor(()=>expect(screen.getByRole<HTMLButtonElement>('button',{name:'开始录音'}).disabled).toBe(false));
+  fireEvent.click(screen.getByRole('button',{name:'开始录音'}));
+  return screen.findByRole('button',{name:'结束录音'});
+}
+
+it('shows device text and audio while uploading, and sends corrected text only after confirmation',async()=>{
+  const implementation=vi.mocked(request).getMockImplementation()!;
+  let resume:()=>void=()=>{};
+  const hold=new Promise<void>(resolve=>{resume=resolve});
+  vi.mocked(request).mockImplementation(async(path,options)=>{
+    if(path==='/api/v1/transcriptions')await hold;
+    return implementation(path,options);
+  });
+  mount();
+  const stop=await start();
+  const {sessionId}=speech.start.mock.calls[0][0];
+  act(()=>events.partialTranscript({sessionId,text:'I handled'}));
+  expect(screen.getByText('I handled')).toBeTruthy();
+  fireEvent.click(stop);
+
+  const textarea=await screen.findByLabelText<HTMLTextAreaElement>('识别文字');
+  expect(textarea.value).toBe(text);
+  expect((await screen.findByLabelText('录音回放')).getAttribute('src')).toBe('blob:device-recording');
+  expect(uploaded).toHaveLength(0);
+  expect(trainingApi.evaluate).not.toHaveBeenCalled();
+  fireEvent.change(textarea,{target:{value:'I managed the handover.'}});
+  const confirm=screen.getByRole<HTMLButtonElement>('button',{name:'确认并获取反馈'});
+  expect(confirm.disabled).toBe(true);
+  act(()=>resume());
+  await waitFor(()=>expect(confirm.disabled).toBe(false));
+  expect(textarea.value).toBe('I managed the handover.');
+  expect(uploaded[0].get('device_transcript')).toBe(text);
+  expect(uploaded[0].get('device_transcript_source')).toBe('ios_on_device');
+  expect(trainingApi.evaluate).not.toHaveBeenCalled();
+  fireEvent.click(confirm);
+  await waitFor(()=>expect(trainingApi.evaluate).toHaveBeenCalledWith('a','I managed the handover.','record',expect.any(String),false,''));
+});
+
+it('keeps the recording and partial caption, and only queues fallback when requested',async()=>{
+  const implementation=vi.mocked(request).getMockImplementation()!;
+  const uploads:FormData[]=[];
+  vi.mocked(request).mockImplementation(async(path,options)=>{
+    if(path==='/api/v1/transcriptions'){
+      uploads.push(options?.body as FormData);
+      if(uploads.length===1)throw new Error('连接中断');
+    }
+    return implementation(path,options);
+  });
+  speech.stop.mockResolvedValueOnce({...clip,transcript:'I handled',needsServer:true});
+  mount();fireEvent.click(await start());
+  const fallback=await screen.findByRole('button',{name:'用服务器转写'});
+  expect(screen.getByText('I handled')).toBeTruthy();
+  expect((await screen.findByLabelText('录音回放')).getAttribute('src')).toBe('blob:device-recording');
+  expect(uploads).toHaveLength(0);
+  fireEvent.click(fallback);
+  const retry=await screen.findByRole('button',{name:'重试服务器转写'});
+  expect(screen.getByText('I handled')).toBeTruthy();
+  expect(screen.getByLabelText('录音回放')).toBeTruthy();
+  fireEvent.click(retry);
+  await waitFor(()=>expect(uploaded).toHaveLength(1));
+  expect(uploads[0].get('upload_key')).toBe(uploads[1].get('upload_key'));
+  expect(uploaded[0].has('device_transcript')).toBe(false);
+  const file=uploaded[0].get('audio') as File;
+  expect(file.name).toBe('practice.wav');
+  expect(file.size).toBe(audio.length);
+});
+
+it('cancels the native session when leaving and disregards a delayed result',async()=>{
+  let resolveStart:(value:{localRecognition:boolean})=>void=()=>{};
+  speech.start.mockReturnValueOnce(new Promise(resolve=>{resolveStart=resolve}));
+  const view=mount();
+  await waitFor(()=>expect(screen.getByRole<HTMLButtonElement>('button',{name:'开始录音'}).disabled).toBe(false));
+  fireEvent.click(screen.getByRole('button',{name:'开始录音'}));
+  await waitFor(()=>expect(speech.start).toHaveBeenCalledTimes(1));
+  const session=speech.start.mock.calls[0][0];
+  view.unmount();
+  expect(speech.cancel).toHaveBeenCalledWith(session);
+  await act(async()=>resolveStart({localRecognition:true}));
+  expect(speech.stop).not.toHaveBeenCalled();
+  expect(uploaded).toHaveLength(0);
+});

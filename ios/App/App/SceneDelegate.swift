@@ -26,5 +26,6 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 final class OwnWordsViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(OwnWordsCredentialsPlugin())
+        bridge?.registerPluginInstance(OwnWordsSpeechPlugin())
     }
 }

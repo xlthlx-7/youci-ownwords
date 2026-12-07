@@ -19,7 +19,7 @@ export interface ExpressionInput {
   sentences: { en: string; zh: string }[]; learning_support?:LearningSupport|null;
 }
 export interface Stats { expressions: number; scenes: number; words: number }
-export interface SystemStatus { mobile_access?:boolean; mobile_network?:'lan'|'tailscale'|'server'|null; app: string; stage: string; mode: string; data_persistent: boolean; transcription: {configured: boolean; provider:'local'|'cloud'; preview_available:boolean; worker_running: boolean}; text_ai: {implemented: boolean; configured:boolean} }
+export interface SystemStatus { mobile_access?:boolean; mobile_network?:'lan'|'tailscale'|'server'|null; app: string; stage: string; mode: string; data_persistent: boolean; transcription: {configured: boolean; provider:'local'|'cloud'; preview_available:boolean; worker_running: boolean;device_transcript_available?:boolean}; text_ai: {implemented: boolean; configured:boolean} }
 export interface CollectedWord {id:string;text:string;meaning:string;expression_count:number;collected_at:string;banks:{id:string;name:string}[];tags?:{id:string;name:string}[]}
 export interface NamedItem {id: string; name?: string; text?: string; expression_count: number;tags?:{id:string;name:string}[]}
 export interface Job {id: string; status: 'queued'|'running'|'succeeded'|'failed'; text: string; elapsed_ms: number|null; error_code: string; error_message: string;audio_id?:string;metadata?:unknown}

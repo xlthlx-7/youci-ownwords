@@ -238,14 +238,17 @@ def evaluate(attempt_id:str,payload:AnswerCheck,request:Request):
                 problem(409,'ANSWER_FROZEN','回答已提交，请恢复结果或开始新的练习')
             job=db.get(Job,payload.transcription_job_id)
             if not job or job.owner_id!=current_owner() or job.attempt_id!=attempt.id or job.id!=attempt.transcription_job_id or job.kind!='transcription' or job.status!='succeeded': problem(422,'TRANSCRIPT_REQUIRED','请先完成本次录音转写并核对文字')
+            transcript_metadata = (job.result_json or {}).get('result') or {}
+            if payload.automatic and transcript_metadata.get('confirmation_required'):
+                problem(422, 'TRANSCRIPT_CONFIRMATION_REQUIRED', '请确认设备识别文字后再查看反馈')
+            if payload.automatic and payload.answer.strip()!=job.result_text.strip():
+                problem(422,'TRANSCRIPT_CHANGED','自动反馈必须使用原始转写；修改后请手动确认')
             if request.app.state.text_provider is None and not request.state.settings.text_configured: problem(503,'TEXT_NOT_CONFIGURED','评价需要配置文本 AI')
             if request.state.settings.auth_enabled:
                 pending=len(db.scalars(select(Job.id).where(Job.owner_id==current_owner(),Job.status.in_(['queued','running']))).all())
                 if pending>=request.state.settings.auth_max_pending_jobs:problem(429,'TASK_LIMIT','已有练习正在处理，请稍后再试')
             claimed=db.execute(update(TrainingAttempt).where(TrainingAttempt.id==attempt.id,TrainingAttempt.evaluation_job_id==old_job_id).values(status='queued',answer_text=payload.answer))
             if claimed.rowcount!=1: db.rollback();problem(409,'ALREADY_SUBMITTED','回答已提交，请恢复这次结果')
-            if payload.automatic and payload.answer.strip()!=job.result_text.strip():
-                problem(422,'TRANSCRIPT_CHANGED','自动反馈必须使用原始转写；修改后请手动确认')
             feedback_job=Job(owner_id=current_owner(),kind='evaluation',attempt_id=attempt.id,client_request_id=payload.client_request_id,result_json={'submitted_answer':payload.answer,'automatic':payload.automatic})
             db.add(feedback_job);db.flush()
             attempt.evaluation_job_id=feedback_job.id

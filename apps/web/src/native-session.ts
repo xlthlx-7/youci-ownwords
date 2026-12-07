@@ -4,7 +4,7 @@ import {Capacitor,registerPlugin} from '@capacitor/core';
 interface CredentialScope {origin:string}
 
 const credentials=registerPlugin<{
-  read(options:CredentialScope):Promise<{token?:string}>;
+  read(options:CredentialScope):Promise<{token?:string}|undefined>;
   write(options:CredentialScope & {token:string}):Promise<void>;
   clear(options:CredentialScope):Promise<void>;
 }>('OwnWordsCredentials');
@@ -25,7 +25,7 @@ let session:Promise<string|undefined>|undefined;
 
 export function readAppSession(){
   if(!session){
-    const restore=credentials.read({origin:appServerOrigin()}).then(value=>value.token).catch(()=>{
+    const restore=credentials.read({origin:appServerOrigin()}).then(value=>value?.token).catch(()=>{
       if(session===restore)session=undefined;
       throw new Error('暂时无法读取登录凭据，请解锁手机后重试。');
     });
