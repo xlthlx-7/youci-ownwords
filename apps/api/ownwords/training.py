@@ -3,7 +3,7 @@ from ownwords.ownership import current_owner, account_operation
 import hashlib
 import json
 import re
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Query
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from ownwords.practice_summary import practice_summary,explicit_hints,record_is_eligible
@@ -133,10 +133,20 @@ def prepare(expression_id:str,payload:Prepare,request:Request):
 
 
 @router.get('/practice/queue')
-def sentence_queue(request:Request):
-    from ownwords.models import Expression
+def sentence_queue(request:Request,scene_path:str=Query(default='',max_length=40)):
+    from ownwords.models import Expression,Scene
+    from ownwords.scenes import path_parts,prefixes
+    from sqlalchemy import and_,or_
     with request.app.state.session_factory() as db:
-        expressions=db.scalars(select(Expression).where(Expression.owner_id==current_owner()).order_by(Expression.created_at.desc()).limit(500)).all()
+        statement=select(Expression).where(Expression.owner_id==current_owner())
+        scope=''
+        if scene_path:
+            key=' / '.join(path_parts(scene_path)).casefold()
+            known={p.casefold():p for name in db.scalars(select(Scene.name).where(Scene.owner_id==current_owner())) for p in prefixes(name)}
+            if key not in known:problem(404,'SCENE_NOT_FOUND','场景已变更，请重新选择')
+            scope=known[key]
+            statement=statement.where(Expression.scenes.any(and_(Scene.owner_id==current_owner(),or_(Scene.normalized_name==key,Scene.normalized_name.startswith(key+' / ',autoescape=True)))))
+        expressions=db.scalars(statement.order_by(Expression.created_at.desc()).limit(500)).all()
         items=[]
         for expression in expressions:
             for unit in sync_units(db,expression):
@@ -145,7 +155,7 @@ def sentence_queue(request:Request):
                     items.append({'expression_id':expression.id,'unit_id':unit.id,'position':unit.position,'summary':summary})
         items.sort(key=lambda q:(q['summary']['level'],q['summary']['chinese_count']+q['summary']['english_count'],q['position']))
         db.commit()
-        return {'items':items[:3]}
+        return {'items':items[:3],'scene_path':scope}
 
 
 @router.get('/expressions/{expression_id}/practice')

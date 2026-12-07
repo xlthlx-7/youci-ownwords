@@ -43,6 +43,8 @@ function Review({data}:{data:TrainingData}){
  const startKey=useRef(crypto.randomUUID()),uploadKey=useRef(crypto.randomUUID()),evaluateKey=useRef(crypto.randomUUID()),prepareKey=useRef(crypto.randomUUID()),autoSent=useRef(new Set<string>()),hydrated=useRef('');
  choiceRef.current=selection;
  const system=useQuery({queryKey:['system'],queryFn:api.system});
+ let queueLabel='';
+ try{if(window.location.hash.split('/')[3]==='queue'){const queue=JSON.parse(localStorage.getItem('ownwords:sentence-queue')||'[]') as {expression_id:string;unit_id:string;scene_path?:string}[];const index=queue.findIndex(q=>q.expression_id===data.expression_id&&q.unit_id===selection.unitId);if(index>=0)queueLabel=(queue[index].scene_path||'全部场景')+' · 本轮 '+(index+1)+' / '+queue.length}}catch{}
  const unit=data.units.find(u=>u.id===selection.unitId),ready=selection.stage===1||!!unit?.cues.question_en;
  const attemptQuery=useQuery({queryKey:['attempt',selection.attemptId],queryFn:()=>trainingApi.attempt(selection.attemptId),enabled:!!selection.attemptId,refetchInterval:q=>['draft','transcribing','awaiting_review','queued','evaluating'].includes(q.state.data?.status||'')?1000:false});
  const attempt=attemptQuery.data;
@@ -112,7 +114,7 @@ const units=[...data.units].sort((a,b)=>a.position-b.position),index=units.findI
  const playback=audioUrl||(displayedTranscript?.audio_id?'/api/v1/audio/'+displayedTranscript.audio_id:'');
  const hasTake=!!audio||!!displayedAttempt?.transcription_job_id;
  const answerStatus=recording?(started?'录音中':'正在准备…'):upload.isPending?'正在上传…':unsubmitted?'上传未完成，录音已保留':retrySpeech.isPending||attempt?.status==='transcribing'?'正在整理完整文字…':transcript.data?.status==='failed'?'转写失败，录音已保留':processing?'反馈生成中…':finalReady?'完整转写':hasTake?'录音已保留':'实时字幕';
- return <><a className="text-link" href={'#expression/'+data.expression_id}><Icon name="back"/>返回</a><div className="page-heading review-title"><h1>{data.title}</h1><p className="small muted">第 {(unit?.position||0)+1} / {data.units.length} 句</p></div>
+ return <><a className="text-link" href={'#expression/'+data.expression_id}><Icon name="back"/>返回</a><div className="page-heading review-title"><h1>{data.title}</h1><p className="small muted">{queueLabel||`第 ${(unit?.position||0)+1} / ${data.units.length} 句`}</p></div>
  {ended?<><h2>已结束</h2><PracticeStatus summary={unit?.practice_summary}/><div className="creation-actions"><a className="secondary" href={'#expression/'+data.expression_id}><Icon name="back"/>返回</a><button className="primary" onClick={()=>change()}><Icon name="refresh"/>重练</button></div>{nextAction}</>:<>
 
  <div className="review-method"><h2>{selection.stage===1?'看中文说英文':'看问题自由回答'}</h2>{!idRef.current&&!recording&&<button className="text-link" disabled={locked||(selection.stage===1&&!unit?.cues.question_en)} onClick={()=>change(selection.stage===1?4:1)}><Icon name="swap"/>换练法</button>}</div>

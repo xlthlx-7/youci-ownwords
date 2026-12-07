@@ -14,3 +14,10 @@ it('shows first-level categories and second-level scene cards without parent tag
 it('shows leaf tags and combines the scene path and tag filter',async()=>{setup();mount('leaf');fireEvent.click(await screen.findByRole('button',{name:'主动担责'}));await waitFor(()=>expect(api.list).toHaveBeenCalledWith('','',undefined,0,'工作 / 项目讨论','t'));expect(screen.queryByRole('link',{name:'全部表达'})).toBeNull();expect(screen.getByRole('link',{name:'工作场景'})).toBeTruthy()});
 it('keeps legacy parent expressions accessible without showing parent tags',async()=>{setup();mount('root',true);await waitFor(()=>expect(api.list).toHaveBeenCalledWith('','root',undefined,0,'',''));expect(screen.queryByRole('button',{name:'主动担责'})).toBeNull()});
 it('searches leaf scenes by tag without expanding a tree',async()=>{setup();mount();await screen.findByRole('button',{name:'工作'});fireEvent.change(screen.getByRole('searchbox',{name:'搜索场景或标签'}),{target:{value:'主动担责'}});expect(screen.getByRole('link',{name:/项目讨论/})).toBeTruthy();expect(screen.queryByRole('navigation',{name:'一级场景'})).toBeNull()});
+
+it('offers a direct review action for the selected scene',async()=>{
+ setup();const transport=await import('./api');const call=vi.spyOn(transport,'request').mockResolvedValue({scene_path:'工作 / 项目讨论',items:[{expression_id:'e',unit_id:'u'}]});
+ mount('leaf');fireEvent.click(await screen.findByRole('button',{name:'复习这个场景'}));
+ await waitFor(()=>expect(call).toHaveBeenCalledWith('/api/v1/practice/queue?scene_path='+encodeURIComponent('工作 / 项目讨论')));
+ expect(JSON.parse(localStorage.getItem('ownwords:sentence-queue')!)[0].scene_path).toBe('工作 / 项目讨论');window.location.hash='';
+});
