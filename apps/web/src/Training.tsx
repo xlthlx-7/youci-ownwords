@@ -1,3 +1,4 @@
+import {useStartReview} from './review-queue';
 import {useAccountStorage} from './account-context';
 import {useEffect,useRef,useState} from 'react';
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
@@ -20,6 +21,7 @@ export function Training({id}:{id:string}){
 }
 interface RecordingFile {audio:Blob;name:string;attemptId:string;uploadKey:string}
 function Review({data}:{data:TrainingData}){
+ const continuing=useStartReview();
  const localStorage=useAccountStorage();const {remember}=useWordPreferences();
  const cache=useQueryClient(),storageKey='ownwords:review:v2:'+data.expression_id;
  function pick(stage?:1|4){
@@ -44,7 +46,7 @@ function Review({data}:{data:TrainingData}){
  choiceRef.current=selection;
  const system=useQuery({queryKey:['system'],queryFn:api.system});
  let queueLabel='';
- try{if(window.location.hash.split('/')[3]==='queue'){const queue=JSON.parse(localStorage.getItem('ownwords:sentence-queue')||'[]') as {expression_id:string;unit_id:string;scene_path?:string}[];const index=queue.findIndex(q=>q.expression_id===data.expression_id&&q.unit_id===selection.unitId);if(index>=0)queueLabel=(queue[index].scene_path||'全部场景')+' · 本轮 '+(index+1)+' / '+queue.length}}catch{}
+ try{if(window.location.hash.split('/')[3]==='queue'){const queue=JSON.parse(localStorage.getItem('ownwords:sentence-queue')||'[]') as {expression_id:string;unit_id:string;scene_path?:string}[];const index=queue.findIndex(q=>q.expression_id===data.expression_id&&q.unit_id===selection.unitId);if(index>=0)queueLabel=(queue[index].scene_path||'全部场景')}}catch{}
  const unit=data.units.find(u=>u.id===selection.unitId),ready=selection.stage===1||!!unit?.cues.question_en;
  const attemptQuery=useQuery({queryKey:['attempt',selection.attemptId],queryFn:()=>trainingApi.attempt(selection.attemptId),enabled:!!selection.attemptId,refetchInterval:q=>['draft','transcribing','awaiting_review','queued','evaluating'].includes(q.state.data?.status||'')?1000:false});
  const attempt=attemptQuery.data;
@@ -98,8 +100,8 @@ function Review({data}:{data:TrainingData}){
  const processing=upload.isPending||evaluate.isPending||retrySpeech.isPending||['transcribing','queued','evaluating'].includes(attempt?.status||'');
  const locked=processing||recording||start.isPending||hint.isPending;
  function change(stage?:1|4,same=false){if(locked)return;const next=same?{...selection,attemptId:''}:stage?{...selection,stage,attemptId:''}:pick();idRef.current='';choiceRef.current=next;setSelection(next);setReference('');setAnswer('');setAudio(null);setUnsubmitted(false);setError(null);setEnded(false);heldRef.current=null;setHeld(null);setCaption('');setEditing(false);setPreviewUnavailable(false);fileRef.current=null;startKey.current=crypto.randomUUID();evaluateKey.current=crypto.randomUUID();hydrated.current='';evaluate.reset()}
- function nextSentence(){
-  if(window.location.hash.split('/')[3]==='queue'){try{const queue=JSON.parse(localStorage.getItem('ownwords:sentence-queue')||'[]') as {expression_id:string;unit_id:string}[];const index=queue.findIndex(q=>q.expression_id===data.expression_id&&q.unit_id===selection.unitId);if(index>=0&&queue[index+1]){const q=queue[index+1];window.location.hash='train/'+q.expression_id+'/'+q.unit_id+'/queue';return}localStorage.removeItem('ownwords:sentence-queue');setEnded(true);return}catch{setEnded(true);return}}
+ async function nextSentence(){
+  if(window.location.hash.split('/')[3]==='queue'){try{const queue=JSON.parse(localStorage.getItem('ownwords:sentence-queue')||'[]') as {expression_id:string;unit_id:string;scene_path?:string}[];const index=queue.findIndex(q=>q.expression_id===data.expression_id&&q.unit_id===selection.unitId);if(index>=0&&queue[index+1]){const q=queue[index+1];window.location.hash='train/'+q.expression_id+'/'+q.unit_id+'/queue';return}const next=await continuing.start(queue[index]?.scene_path||'');if(next&&next.expression_id===data.expression_id&&next.unit_id===selection.unitId)change(undefined,true);return}catch(e){setError(e);return}}
 const units=[...data.units].sort((a,b)=>a.position-b.position),index=units.findIndex(u=>u.id===selection.unitId);if(index===units.length-1){setEnded(true);return}const u=units[index+1];const next=chooseReview({...data,units:[u]});if(next.stage===4&&!u.cues.question_en)next.stage=1;change(undefined,true);idRef.current='';choiceRef.current=next;setSelection(next)}
  function selectAudio(blob:Blob,name:string,attemptId:string){if(attemptId!==idRef.current)return;const file={audio:blob,name,attemptId,uploadKey:crypto.randomUUID()};fileRef.current=file;uploadKey.current=file.uploadKey;setAudio(blob);setUnsubmitted(true);setError(null);upload.mutate(file)}
  function updateAnswer(value:string){setAnswer(value);evaluateKey.current=crypto.randomUUID();try{localStorage.setItem('ownwords:answer:'+selection.attemptId,value)}catch{}}
@@ -117,6 +119,7 @@ const units=[...data.units].sort((a,b)=>a.position-b.position),index=units.findI
  return <><a className="text-link" href={'#expression/'+data.expression_id}><Icon name="back"/>返回</a><div className="page-heading review-title"><h1>{data.title}</h1><p className="small muted">{queueLabel||`第 ${(unit?.position||0)+1} / ${data.units.length} 句`}</p></div>
  {ended?<><h2>已结束</h2><PracticeStatus summary={unit?.practice_summary}/><div className="creation-actions"><a className="secondary" href={'#expression/'+data.expression_id}><Icon name="back"/>返回</a><button className="primary" onClick={()=>change()}><Icon name="refresh"/>重练</button></div>{nextAction}</>:<>
 
+ <button className="text-link" disabled={recording||start.isPending} onClick={()=>setEnded(true)}>结束练习</button>
  <div className="review-method"><h2>{selection.stage===1?'看中文说英文':'看问题自由回答'}</h2>{!idRef.current&&!recording&&<button className="text-link" disabled={locked||(selection.stage===1&&!unit?.cues.question_en)} onClick={()=>change(selection.stage===1?4:1)}><Icon name="swap"/>换练法</button>}</div>
  {!ready?<p className="muted small">{prepare.isPending?'准备问题中…':'问题尚未准备好'}</p>:<section className="paper review-cue">{selection.stage===1?<p className="review-chinese">{unit?.zh}</p>:<p className="english"><HighlightedText text={unit?.cues.question_en||''} terms={[...(unit?.highlights||[]),...data.words]}/></p>}{!hasTake&&!feedbackId&&<button className="text-button" disabled={processing||hint.isPending||!ready} onClick={()=>hint.mutate()}><Icon name="eye"/>{reference?'英文已展开':'看英文'}</button>}{reference&&<p className="reference-box english"><HighlightedText text={reference} terms={[...(unit?.highlights||[]),...data.words]}/></p>}</section>}
  <section className="paper review-answer" aria-label="我的回答">
@@ -131,8 +134,8 @@ const units=[...data.units].sort((a,b)=>a.position-b.position),index=units.findI
  {unsubmitted&&!processing&&!recording&&fileRef.current&&<button className="secondary" onClick={()=>upload.mutate(fileRef.current!)}><Icon name="refresh"/>重试上传</button>}
  {hasFeedback&&<section className="paper gentle-feedback" aria-label="练习反馈"><h3>{displayedAttempt?.status==='uncertain'?'确认一下':'练习完成'}</h3><p>{feedback!.summary_zh}</p>{feedback!.weak_spots[0]&&<div className="notice"><strong>小提醒</strong><p>{feedback!.weak_spots[0].reason_zh}</p></div>}</section>}
  {!started&&<PracticeStatus summary={unit?.practice_summary}/>}
- {hasTake&&!processing&&!recording&&<div className="creation-actions"><button className="primary" onClick={nextSentence}>下一句<Icon name="arrow"/></button><button className="secondary" onClick={()=>change(undefined,true)}>再说一次</button><button className="text-link" onClick={()=>setEnded(true)}>结束</button></div>}
- <ErrorBox error={error||attemptQuery.error||transcript.error||evaluation.error}/>
+ {hasTake&&!processing&&!recording&&<div className="creation-actions"><button className="primary" disabled={continuing.busy} onClick={()=>void nextSentence()}>下一句<Icon name="arrow"/></button><button className="secondary" onClick={()=>change(undefined,true)}>再说一次</button></div>}
+ <ErrorBox error={error||continuing.error||attemptQuery.error||transcript.error||evaluation.error}/>
  {failed&&<div className="notice"><p>{transcript.data?.status==='failed'?transcript.data.error_message:evaluation.data?.error_message}</p>{transcript.data?.status==='failed'&&!feedbackId?<button className="secondary" disabled={locked} onClick={()=>retrySpeech.mutate()}><Icon name="refresh"/>重试转写</button>:<button className="secondary" disabled={locked||!answer.trim()} onClick={manualCheck}><Icon name="refresh"/>重试反馈</button>}</div>}
  {needsQuestion&&<p className="notice small">{prepare.isPending?'问题准备中，可先练中译英。':'问题暂未准备好，可先练中译英。'}{prepare.isError&&<button className="text-link" disabled={recording} onClick={()=>{prepareKey.current=crypto.randomUUID();prepare.mutate()}}>重试问题</button>}</p>}
  {!system.data?.transcription.configured&&<p className="notice">请先在设置中配置语音服务。</p>}

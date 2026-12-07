@@ -15,6 +15,7 @@ export function useStartReview(){
    const items=result.items.map(item=>({...item,scene_path:result.scene_path}));
    remember('ownwords:sentence-queue',JSON.stringify(items));
    const first=items[0];window.location.hash='train/'+first.expression_id+'/'+first.unit_id+'/queue';
+   return first;
   }catch(e){setError(e)}finally{lock.current=false;setBusy(false)}
  }
  return {start,busy,error};

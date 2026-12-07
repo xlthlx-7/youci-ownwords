@@ -86,3 +86,21 @@ it('an explicitly selected sentence takes precedence over an unfinished differen
  mount();await screen.findByText('第 2 / 2 句');
  window.location.hash='';
 });
+
+it('allows ending review before recording or completing any fixed number',async()=>{
+ mount();fireEvent.click(await screen.findByRole('button',{name:'结束练习'}));
+ await screen.findByRole('heading',{name:'已结束'});expect(trainingApi.startPractice).not.toHaveBeenCalled();
+});
+
+it('continues in the same scene after the stored list is exhausted without showing rounds',async()=>{
+ vi.spyOn(api,'system').mockResolvedValue({text_ai:{configured:false},transcription:{configured:true,worker_running:true,preview_available:false}} as Awaited<ReturnType<typeof api.system>>);
+ vi.spyOn(Math,'random').mockReturnValue(.1);
+ window.location.hash='train/e/s/queue';localStorage.setItem('ownwords:sentence-queue',JSON.stringify([{expression_id:'e',unit_id:'s',scene_path:'工作 / 项目讨论'}]));
+ const original=vi.mocked(request).getMockImplementation()!;
+ vi.mocked(request).mockImplementation(async(path,options)=>path.startsWith('/api/v1/practice/queue')?{scene_path:'工作 / 项目讨论',items:[{expression_id:'e',unit_id:'s'}]} as never:original(path,options));
+ mount();const button=await screen.findByRole('button',{name:'模拟录音'});await waitFor(()=>expect((button as HTMLButtonElement).disabled).toBe(false));fireEvent.click(button);
+ fireEvent.click(await screen.findByRole('button',{name:'下一句'}));
+ await waitFor(()=>expect(request).toHaveBeenCalledWith('/api/v1/practice/queue?scene_path='+encodeURIComponent('工作 / 项目讨论')));
+ expect(screen.queryByRole('heading',{name:'已结束'})).toBeNull();expect(screen.queryByText(/本轮/)).toBeNull();
+ expect(screen.getByText('工作 / 项目讨论')).toBeTruthy();window.location.hash='';
+});

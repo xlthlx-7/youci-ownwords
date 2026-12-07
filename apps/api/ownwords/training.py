@@ -146,7 +146,7 @@ def sentence_queue(request:Request,scene_path:str=Query(default='',max_length=40
             if key not in known:problem(404,'SCENE_NOT_FOUND','场景已变更，请重新选择')
             scope=known[key]
             statement=statement.where(Expression.scenes.any(and_(Scene.owner_id==current_owner(),or_(Scene.normalized_name==key,Scene.normalized_name.startswith(key+' / ',autoescape=True)))))
-        expressions=db.scalars(statement.order_by(Expression.created_at.desc()).limit(500)).all()
+        expressions=db.scalars(statement.order_by(Expression.created_at.desc())).all()
         items=[]
         for expression in expressions:
             for unit in sync_units(db,expression):
@@ -155,7 +155,7 @@ def sentence_queue(request:Request,scene_path:str=Query(default='',max_length=40
                     items.append({'expression_id':expression.id,'unit_id':unit.id,'position':unit.position,'summary':summary})
         items.sort(key=lambda q:(q['summary']['level'],q['summary']['chinese_count']+q['summary']['english_count'],q['position']))
         db.commit()
-        return {'items':items[:3],'scene_path':scope}
+        return {'items':items,'scene_path':scope}
 
 
 @router.get('/expressions/{expression_id}/practice')
@@ -211,11 +211,11 @@ def reveal(attempt_id:str,request:Request):
     with request.app.state.session_factory() as db:
         attempt=get_attempt(db,attempt_id)
         unit=get_unit(db,attempt.unit_id)
-        if attempt.status not in ('draft','transcribing','awaiting_review','failed','uncertain'): problem(409,'ATTEMPT_FROZEN','本次回答已提交，请开始新一轮练习')
+        if attempt.status not in ('draft','transcribing','awaiting_review','failed','uncertain'): problem(409,'ATTEMPT_FROZEN','本次回答已提交，请开始新的练习')
         events=[*attempt.hint_events,{'kind':'english_reference','at':now().isoformat()}]
         claimed=db.execute(update(TrainingAttempt).where(TrainingAttempt.id==attempt.id,TrainingAttempt.status.in_(['draft','transcribing','awaiting_review','failed','uncertain'])).values(hint_events=events))
         if claimed.rowcount!=1:
-            db.rollback();problem(409,'ATTEMPT_FROZEN','本次回答已提交，请开始新一轮练习')
+            db.rollback();problem(409,'ATTEMPT_FROZEN','本次回答已提交，请开始新的练习')
         db.commit()
         return {'reference':unit.en,'hints_used':len(events)}
 
@@ -235,7 +235,7 @@ def evaluate(attempt_id:str,payload:AnswerCheck,request:Request):
             replacing=bool(payload.replace_job_id and payload.replace_job_id==old_job_id and attempt.status=='succeeded')
             if payload.replace_job_id and not replacing: problem(409,'ANSWER_FROZEN','反馈已变化，请重新载入')
             if old_job_id and attempt.status not in ('failed','uncertain') and not replacing:
-                problem(409,'ANSWER_FROZEN','回答已提交，请恢复结果或开始新一轮')
+                problem(409,'ANSWER_FROZEN','回答已提交，请恢复结果或开始新的练习')
             job=db.get(Job,payload.transcription_job_id)
             if not job or job.owner_id!=current_owner() or job.attempt_id!=attempt.id or job.id!=attempt.transcription_job_id or job.kind!='transcription' or job.status!='succeeded': problem(422,'TRANSCRIPT_REQUIRED','请先完成本次录音转写并核对文字')
             if request.app.state.text_provider is None and not request.state.settings.text_configured: problem(503,'TEXT_NOT_CONFIGURED','评价需要配置文本 AI')
@@ -243,7 +243,7 @@ def evaluate(attempt_id:str,payload:AnswerCheck,request:Request):
                 pending=len(db.scalars(select(Job.id).where(Job.owner_id==current_owner(),Job.status.in_(['queued','running']))).all())
                 if pending>=request.state.settings.auth_max_pending_jobs:problem(429,'TASK_LIMIT','已有练习正在处理，请稍后再试')
             claimed=db.execute(update(TrainingAttempt).where(TrainingAttempt.id==attempt.id,TrainingAttempt.evaluation_job_id==old_job_id).values(status='queued',answer_text=payload.answer))
-            if claimed.rowcount!=1: db.rollback();problem(409,'ALREADY_SUBMITTED','回答已提交，请恢复本轮结果')
+            if claimed.rowcount!=1: db.rollback();problem(409,'ALREADY_SUBMITTED','回答已提交，请恢复这次结果')
             if payload.automatic and payload.answer.strip()!=job.result_text.strip():
                 problem(422,'TRANSCRIPT_CHANGED','自动反馈必须使用原始转写；修改后请手动确认')
             feedback_job=Job(owner_id=current_owner(),kind='evaluation',attempt_id=attempt.id,client_request_id=payload.client_request_id,result_json={'submitted_answer':payload.answer,'automatic':payload.automatic})
@@ -288,7 +288,7 @@ def process_evaluation(factory,job_id,provider):
         hints=explicit_hints(attempt.hint_events)
     raw=provider.complete(EVALUATION_PROMPT,context,Evaluation.model_json_schema())
     if context['target'] and raw.get('target',{}).get('status')=='missing' and not raw.get('weak_spots'):
-        raw['weak_spots']=[{**x,'reason_zh':'意思可以正确，但本轮还需练习指定目标表达'} for x in context['target_references'][:12]]
+        raw['weak_spots']=[{**x,'reason_zh':'意思可以正确，但这次还需练习指定目标表达'} for x in context['target_references'][:12]]
     feedback=validate_evaluation(raw,context)
     mastery=mastery_for(feedback,context['focus'],hints)
     with factory() as db:
@@ -341,7 +341,7 @@ def retry_transcription(attempt_id:str,payload:Prepare,request:Request):
             if prior.attempt_id!=attempt.id or prior.kind!='transcription': problem(409,'REQUEST_CONFLICT','请求编号属于其他任务')
             return {'job_id':prior.id}
         old=db.get(Job,attempt.transcription_job_id) if attempt.transcription_job_id else None
-        if not old or old.status!='failed' or attempt.evaluation_job_id: problem(409,'RETRY_NOT_AVAILABLE','只有本轮失败的转写可以重试，其他情况请开始新一轮')
+        if not old or old.status!='failed' or attempt.evaluation_job_id: problem(409,'RETRY_NOT_AVAILABLE','只有这次失败的转写可以重试，其他情况请开始新的练习')
         job=Job(owner_id=current_owner(),kind='transcription',audio_id=old.audio_id,attempt_id=attempt.id,client_request_id=payload.client_request_id)
         db.add(job);db.flush()
         attempt.transcription_job_id=job.id;attempt.status='transcribing'

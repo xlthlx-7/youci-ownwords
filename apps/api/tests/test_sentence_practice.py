@@ -38,13 +38,13 @@ def test_legacy_paragraph_attempt_never_counts_as_sentence_evidence(app):
         assert state['units'][0]['practice_summary']['english_count']==1
 
 
-def test_queue_returns_three_sentences_and_never_other_owners(app):
+def test_queue_returns_all_available_sentences_without_round_limit(app):
     with TestClient(app) as c:
         saved,fields=save(c)
         fields['sentences']*=4
         r=c.put('/api/v1/expressions/'+saved['id'],json={**fields,'expected_revision':saved['revision']});assert r.status_code==200
-        q=c.get('/api/v1/practice/queue').json()['items'];assert len(q)==3
-        assert len({i['unit_id'] for i in q})==3 and {i['expression_id'] for i in q}=={saved['id']}
+        q=c.get('/api/v1/practice/queue').json()['items'];assert len(q)==4
+        assert len({i['unit_id'] for i in q})==4 and {i['expression_id'] for i in q}=={saved['id']}
 
 
 def test_scene_queue_includes_children_deduplicates_and_shares_sentence_ids(app):
