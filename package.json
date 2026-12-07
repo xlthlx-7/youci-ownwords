@@ -31,6 +31,18 @@
     "server:pair": "node scripts/server-admin.mjs pair",
     "server:backup": "node scripts/server-admin.mjs backup",
     "server:revoke": "node scripts/server-admin.mjs revoke",
-    "preview:accounts": "node scripts/accounts-preview.mjs"
+    "preview:accounts": "node scripts/accounts-preview.mjs",
+    "ios:sync": "node scripts/ios.mjs sync",
+    "ios:open": "node scripts/ios.mjs open",
+    "ios:build": "node scripts/ios.mjs build"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3",
+    "@capacitor/ios": "8.6.3"
+  },
+  "overrides": {
+    "@capacitor/cli": {
+      "tar": "8.0.2"
+    }
   }
 }

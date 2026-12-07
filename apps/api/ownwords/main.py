@@ -76,7 +76,7 @@ def create_app(settings: Settings | None = None):
         request_id = str(uuid4())
         origin = request.headers.get('origin')
         allowed = [x.strip() for x in settings.app_allowed_origins.split(',')]
-        if request.method not in ('GET', 'HEAD', 'OPTIONS') and origin and origin not in allowed:
+        if request.method not in ('GET', 'HEAD', 'OPTIONS') and origin and origin not in allowed and not getattr(request.state,'ios_app',False):
             return JSONResponse({'detail': {'code': 'ORIGIN_REJECTED', 'message': '此页面来源未获准写入本地应用'}}, status_code=403)
         try:
             request.state.settings=load_service_settings(app.state.settings) if request.url.path.startswith('/api/') and not request.url.path.startswith(('/api/v1/auth/','/api/v1/admin/')) else app.state.settings

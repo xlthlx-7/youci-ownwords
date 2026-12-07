@@ -265,6 +265,10 @@ anchor_context 根据消息角色顺序提供 enhancement_followup_available：�
 
 服务器版保留 API 地址和模型自定义，通过配对登录保护页面与数据。GitHub Actions 测试通过后发布版本包，服务器定时主动拉取、备份、迁移和健康检查。完整结构、IP HTTPS、运维与回退说明见 [服务器部署文档](docs/server-deployment.md)。
 
+### iPhone App 真机测试
+
+Capacitor 工程复用现有界面，并用同一账号连接 HTTPS 服务器。构建命令、Apple 签名及手机安装流程见 [iOS 真机测试说明](docs/ios.md)。
+
 ### 文本 AI 快速输出策略
 
 所有文本调用（含连接测试、非流式 JSON、提问流式输出、材料流式输出与练习反馈）共用请求参数策略：DeepSeek 官方接口显式发送 `thinking.type=disabled`；OpenAI GPT-6 Luna/Sol、GPT-6.1 Terra、GPT-5.5 及日期快照发送 `reasoning_effort=none`；GPT-6 Astra、GPT-6.1 Sol、GPT-6.2 等不支持关闭思考的模型使用 low。未知兼容服务不添加服务商私有字段，不擅自更换用户选择的模型，不启用付费优先服务，也不通过自动重试探测参数。

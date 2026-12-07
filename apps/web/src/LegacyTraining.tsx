@@ -4,6 +4,7 @@ import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,request} from './api';
 import type {Job} from './api';
 import {Recorder} from './Recorder';
+import {RecordingPlayback} from './RecordingPlayback';
 import {chooseInitial,masteryNames,stageNames,trainingApi} from './training-api';
 import type {Attempt,Feedback,Selection,TrainingData} from './training-api';
 const ErrorBox=({error}:{error:unknown})=>error?<div className="error" role="alert">{error instanceof Error?error.message:'请求失败，输入已保留。'}</div>:null;
@@ -103,7 +104,7 @@ function Practice({data}:{data:TrainingData}){
       beforeStart={beforeRecording} onAudio={selectAudio} onBusy={(busy,active=false)=>{setRecording(busy);setRecordingStarted(busy&&active)}} again={!!transcriptId||!!feedbackId}
       previewAvailable={!!system.data?.transcription.preview_available}
       onCaptionViewed={id=>{void cache.invalidateQueries({queryKey:['attempt',id]})}}/>
-    {(audioUrl||transcript.data?.audio_id)&&!recording&&<audio controls src={audioUrl||`/api/v1/audio/${transcript.data?.audio_id}`} aria-label="本次录音回放"/>}
+    {!recording&&<RecordingPlayback label="本次录音回放" localUrl={audioUrl} audioId={transcript.data?.audio_id}/>}
     {unsubmitted&&!recording&&!processing&&fileRef.current&&<button className="secondary" onClick={()=>{setError(null);upload.mutate(fileRef.current!)}}>重试上传并转写</button>}
     {!system.data?.transcription.configured&&<p className="notice">语音转写尚未配置，配置后即可开始录音。</p>}
     <p className="footnote">{system.data?.transcription.provider==='local'?'停止录音后自动在本机转写，音频不发往云端。':'停止录音后会自动上传到已配置的云端转写服务。'}确认文字并检查回答时，文本会发送给 AI 生成反馈。</p>

@@ -2,7 +2,8 @@ import type React from 'react';
 import {ApiError,sourceNames} from './api';
 import type {Expression} from './api';
 import {Icon} from './Icon';
-export function ErrorBox({error}:{error:unknown}){return error?<div className="error" role="alert">{error instanceof Error?error.message:'出了点问题，请重试。'}{error instanceof ApiError&&error.code==='AUTH_REQUIRED'&&<a href="/mobile/login">重新连接</a>}</div>:null}
+import {isIOSApp} from './native-session';
+export function ErrorBox({error}:{error:unknown}){return error?<div className="error" role="alert">{error instanceof Error?error.message:'出了点问题，请重试。'}{!isIOSApp&&error instanceof ApiError&&error.code==='AUTH_REQUIRED'&&<a href="/mobile/login">重新连接</a>}</div>:null}
 export function StateTag({expression}:{expression:Expression}){return <span className="small muted">{expression.sentences.length} 句</span>}
 export function PageTitle({title,description,action}:{title:string;description:string;action?:React.ReactNode}){return <div className="page-heading"><div><h1>{title}</h1><p>{description}</p></div>{action}</div>}
 export function Empty({title,children}:{title:string;children?:React.ReactNode}){return <div className="empty"><span className="empty-mark" aria-hidden>◌</span><h3>{title}</h3>{children}</div>}

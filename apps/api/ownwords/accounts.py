@@ -6,6 +6,7 @@ from threading import Lock
 from argon2 import PasswordHasher,Type
 from argon2.exceptions import VerificationError,InvalidHashError
 from fastapi import APIRouter,Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse,RedirectResponse
 from pydantic import BaseModel,Field,ConfigDict,field_validator
 from sqlalchemy import select,update,delete,func,inspect
@@ -22,9 +23,25 @@ admin_router=APIRouter(prefix='/api/v1/admin',tags=['admin'])
 PH=PasswordHasher(time_cost=2,memory_cost=19456,parallelism=1,type=Type.ID)
 DUMMY=PH.hash('invalid-user-placeholder')
 SESSION_SECONDS=30*86400
+IOS_ORIGIN='capacitor://localhost'
 
 def digest(token):return hashlib.sha256(token.encode()).hexdigest()
 def cookie(request):return '__Host-ownwords_account' if request.url.scheme=='https' else 'ownwords_account'
+def ios_session_hash(token):
+    # Share expiry/revocation with browser sessions, but never accept either token in the other channel.
+    return digest('ios-session\0' + token)
+
+
+def request_session_hash(request):
+    if request.state.ios_app:
+        scheme, _, token = request.headers.get('authorization', '').partition(' ')
+        if scheme.lower() == 'bearer' and re.fullmatch(r'[A-Za-z0-9_-]{43}', token):
+            return ios_session_hash(token)
+        return None
+    token = request.cookies.get(cookie(request))
+    return digest(token) if token else None
+
+
 def public(user):return {'id':user.id,'username':user.username,'is_admin':user.is_admin,'active':user.active,'daily_limit':user.daily_limit,'legacy_data':user.owner_id==OWNER_ID}
 def require_admin(request):
  if request.app.state.settings.auth_enabled and not getattr(request.state,'user',None):problem(401,'AUTH_REQUIRED','请先登录')
@@ -33,8 +50,11 @@ def require_accounts(request):
  if not request.app.state.settings.auth_enabled:problem(404,'ACCOUNTS_DISABLED','账号功能尚未启用')
 def new_session(db,user,request):
  token=secrets.token_urlsafe(32);now=int(time.time())
+ token_hash=ios_session_hash(token) if request.state.ios_app else digest(token)
  db.execute(delete(LoginSession).where(LoginSession.expires_at<=now))
- db.add(LoginSession(token_hash=digest(token),account_id=user.id,expires_at=now+SESSION_SECONDS,created_at=now));db.commit()
+ db.add(LoginSession(token_hash=token_hash,account_id=user.id,expires_at=now+SESSION_SECONDS,created_at=now));db.commit()
+ if request.state.ios_app:
+  return JSONResponse({'user':public(user),'session_token':token})
  response=JSONResponse({'user':public(user)})
  response.set_cookie(cookie(request),token,max_age=SESSION_SECONDS,secure=request.url.scheme=='https',httponly=True,samesite='strict',path='/')
  return response
@@ -75,19 +95,22 @@ def install_auth(app,settings):
  @app.middleware('http')
  async def authenticate(request,call_next):
   request.state.user=None
+  path=request.url.path
+  origin=request.headers.get('origin')
+  request.state.ios_app=(settings.auth_enabled and settings.ios_app_enabled and origin==IOS_ORIGIN and path.startswith('/api/v1/'))
   if not settings.auth_enabled:
    # A configuration mistake must never reopen the legacy account after accounts exist.
    with app.state.session_factory() as db:
     if inspect(db.bind).has_table('accounts') and db.scalar(select(Account.id).limit(1)):
      return JSONResponse({'detail':{'code':'AUTH_CONFIGURATION','message':'已有账号，请启用 AUTH_ENABLED 后重启服务'}},503)
    with owner_context(OWNER_ID):return await call_next(request)
-  path=request.url.path;now=int(time.time())
+  now=int(time.time())
   if path=='/mobile/login' and request.method in ('GET','HEAD'):return RedirectResponse('/#home',status_code=303)
   def denied(status,code,message):return JSONResponse({'detail':{'code':code,'message':message}},status,headers={'Cache-Control':'no-store'})
-  if request.url.scheme!='https' and request.url.hostname not in ('localhost','127.0.0.1','::1'):
+  if request.url.scheme!='https' and (request.state.ios_app or request.url.hostname not in ('localhost','127.0.0.1','::1')):
    return denied(400,'HTTPS_REQUIRED','请通过 HTTPS 访问')
-  if request.method not in ('GET','HEAD','OPTIONS'):
-   if request.headers.get('origin') not in [v.strip() for v in settings.app_allowed_origins.split(',')]:return denied(403,'ORIGIN_REJECTED','页面来源无效，请刷新后重试')
+  if request.method not in ('GET','HEAD','OPTIONS') and not request.state.ios_app:
+   if origin not in [v.strip() for v in settings.app_allowed_origins.split(',')]:return denied(403,'ORIGIN_REJECTED','页面来源无效，请刷新后重试')
   if path in ('/api/v1/auth/login','/api/v1/auth/register','/api/v1/auth/reset','/api/v1/auth/password') and request.method=='POST':
    if not limiter.allow(request.client.host if request.client else 'unknown'):return denied(429,'AUTH_RATE_LIMIT','尝试较多，请一分钟后再试')
    raw=bytearray()
@@ -102,11 +125,13 @@ def install_auth(app,settings):
    from ownwords.mobile_access import read_access,session_valid,COOKIE
    try:internal=session_valid(read_access(settings.model_copy(update={'mobile_access_profile':'server'}))['secret'],request.cookies.get(COOKIE,''),now)
    except (OSError,ValueError,KeyError):pass
-  with app.state.session_factory() as db:
-   session=db.get(LoginSession,digest(request.cookies.get(cookie(request),'')))
-   if session and session.expires_at>now:
-    user=db.get(Account,session.account_id)
-    if user and user.active:request.state.user=user
+  session_hash=request_session_hash(request)
+  if session_hash:
+   with app.state.session_factory() as db:
+    session=db.get(LoginSession,session_hash)
+    if session and session.expires_at>now:
+     user=db.get(Account,session.account_id)
+     if user and user.active:request.state.user=user
   public_path=path.startswith('/api/v1/auth/') and path in ('/api/v1/auth/me','/api/v1/auth/login','/api/v1/auth/register','/api/v1/auth/reset')
   if not request.state.user and not public_path and not internal and (path.startswith(('/api/','/health/','/mobile/'))):
    # Legacy pairing cookies deliberately never grant access to an account.
@@ -117,6 +142,15 @@ def install_auth(app,settings):
   response.headers['Content-Security-Policy']="frame-ancestors 'none'"
   response.headers['Permissions-Policy']='microphone=(self), camera=(), geolocation=()'
   return response
+
+ # Preflight must be handled before auth. Cookie credentials are reserved for the same-origin web app.
+ if settings.auth_enabled and settings.ios_app_enabled:
+  app.add_middleware(
+   CORSMiddleware,
+   allow_origins=[IOS_ORIGIN],
+   allow_methods=['GET','HEAD','POST','PUT','PATCH','DELETE'],
+   allow_headers=['Authorization','Content-Type','Range'],
+  )
 
 @router.get('/me')
 def me(request:Request):
@@ -164,7 +198,8 @@ def login(payload:Credentials,request:Request):
 def logout(request:Request):
  require_accounts(request)
  with request.app.state.session_factory() as db:
-  db.execute(delete(LoginSession).where(LoginSession.token_hash==digest(request.cookies.get(cookie(request),''))));db.commit()
+  db.execute(delete(LoginSession).where(LoginSession.token_hash==request_session_hash(request)));db.commit()
+ if request.state.ios_app:return {'ok':True}
  response=JSONResponse({'ok':True});response.delete_cookie(cookie(request),path='/',secure=request.url.scheme=='https',httponly=True,samesite='strict');return response
 
 @router.post('/password')

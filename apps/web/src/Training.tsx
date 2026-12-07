@@ -5,6 +5,7 @@ import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,request} from './api';
 import type {Job} from './api';
 import {Recorder} from './Recorder';
+import {RecordingPlayback} from './RecordingPlayback';
 import {trainingApi,chooseReview} from './training-api';
 import type {Attempt,Selection,TrainingData} from './training-api';
 import {ErrorBox} from './UI';
@@ -113,7 +114,6 @@ const units=[...data.units].sort((a,b)=>a.position-b.position),index=units.findI
  const meta=transcript.data?.metadata as {confidence?:number;uncertain?:boolean}|null;
  const needsCheck=transcript.data?.status==='succeeded'&&!processing&&(!hasFeedback||attempt?.status==='uncertain')&&(!!meta?.uncertain||(typeof meta?.confidence==='number'&&meta.confidence<.5)||!transcript.data.text.trim()||answer.trim()!==transcript.data.text.trim()||evaluate.isError||attempt?.status==='uncertain'||attempt?.status==='failed');
  const finalReady=displayedTranscript?.status==='succeeded';
- const playback=audioUrl||(displayedTranscript?.audio_id?'/api/v1/audio/'+displayedTranscript.audio_id:'');
  const hasTake=!!audio||!!displayedAttempt?.transcription_job_id;
  const answerStatus=recording?(started?'录音中':'正在准备…'):upload.isPending?'正在上传…':unsubmitted?'上传未完成，录音已保留':retrySpeech.isPending||attempt?.status==='transcribing'?'正在整理完整文字…':transcript.data?.status==='failed'?'转写失败，录音已保留':processing?'反馈生成中…':finalReady?'完整转写':hasTake?'录音已保留':'实时字幕';
  return <><a className="text-link" href={'#expression/'+data.expression_id}><Icon name="back"/>返回</a><div className="page-heading review-title"><h1>{data.title}</h1><p className="small muted">{queueLabel||`第 ${(unit?.position||0)+1} / ${data.units.length} 句`}</p></div>
@@ -125,7 +125,7 @@ const units=[...data.units].sort((a,b)=>a.position-b.position),index=units.findI
  <section className="paper review-answer" aria-label="我的回答">
  <div className="row review-answer-heading"><h3>我的回答</h3><span className="small muted" role="status">{answerStatus}</span></div>
  <Recorder disabled={locked||!ready||!!selection.attemptId&&attemptQuery.isPending||!system.data?.transcription.configured||!system.data.transcription.worker_running} beforeStart={beforeRecording} onStarted={recordingStarted} onStartError={recordingStartFailed} onAudio={selectAudio} onBusy={(busy,active=false)=>{setRecording(busy);setStarted(busy&&active)}} previewAvailable={!!system.data?.transcription.preview_available} onCaptionViewed={()=>{}} onCaption={(text,id)=>{if(id===idRef.current)setCaption(text)}} onPreviewUnavailable={()=>setPreviewUnavailable(true)} again={hasTake||hasFeedback} compact hideCaption/>
- {playback&&<audio aria-label="录音回放" controls src={playback}/>}
+ <RecordingPlayback label="录音回放" localUrl={audioUrl} audioId={displayedTranscript?.audio_id}/>
  <div className="review-answer-text" aria-live="polite">
  {finalReady?(editing||needsCheck?<textarea aria-label="识别文字" rows={4} disabled={processing||recording} value={answer} onChange={e=>updateAnswer(e.target.value)}/>:<p className="english">{answer||displayedAttempt?.answer_text||displayedTranscript?.text}</p>):<><span className="small muted">{hasTake?'字幕预览':'实时字幕'}</span><p className={caption?'english':'small muted'}>{caption||(started?(previewUnavailable||!system.data?.transcription.preview_available?'实时字幕暂不可用，结束后仍会生成完整文字。':'正在听…'):hasTake?(transcript.data?.status==='failed'?'可回听录音，或重试转写。':'等待完整转写…'):'开始录音后，字幕会自动显示。')}</p></>}
  </div>
