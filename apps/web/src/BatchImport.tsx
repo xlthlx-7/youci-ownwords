@@ -225,7 +225,7 @@ export function BatchImport(){
     const requested:ReviewItem={...item,enrichment:{status:'pending',requestId}};
     updateItem(key,()=>requested);
     try{
-     const result=await api.enrichBatchItem(item,requestId,controller.signal);
+     const result=await api.enrichBatchItem({...item,original_text:item.plain_original_text??item.original_text},requestId,controller.signal);
      if(controller.signal.aborted)break;
      updateItem(key,current=>current.enrichment?.requestId===requestId&&sameEnrichmentInput(requested,current)
       ?{...mergeBatchEnrichment(current,result),key,enrichment:{status:'done'}}:current);
@@ -279,7 +279,7 @@ export function BatchImport(){
    <h2 ref={heading} tabIndex={-1}>粘贴材料</h2>
    <label className="sr-only" htmlFor="batch-paste-text">粘贴中英对照材料</label>
    <textarea id="batch-paste-text" rows={9} placeholder="1. 自我介绍｜Tell me about yourself&#10;&#10;I work in product development.&#10;我从事产品开发。" value={draft.text} onChange={event=>{setError('');updateDraft({...draftRef.current,text:event.target.value})}}/>
-   <p className="muted small">每份材料用独立标题分开，在标题下粘贴对应的英文和中文。支持 Markdown 标题和编号标题。</p>
+   <p className="muted small">用 Markdown 标题或编号分隔材料。加粗的英文词组会自动高亮。</p>
    {error&&<p className="error" role="alert">{error}</p>}
    <button className="primary" disabled={!draft.text.trim()} onClick={preview}>预览拆分</button>
   </section>}

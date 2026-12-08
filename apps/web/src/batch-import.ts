@@ -1,9 +1,11 @@
 import type {BatchEnrichmentResult,ExpressionInput,LearningSupport} from './api';
+import {readBatchMarkdownLine,stripBatchMarkdown} from './batch-markdown';
 
 export interface BatchDraft {
   title: string;
   task: string;
   original_text: string;
+  plain_original_text?: string;
   sentences: {en: string; zh: string}[];
   issues?: string[];
   scenes?: string[];
@@ -25,43 +27,57 @@ const LANGUAGE_LABEL = /^(English(?: answer)?|EN|中文(?:对照|翻译|回答)?
 const FINAL_NOTE = /^(?:[#*_\s]*)(?:先练熟第|(?:练习建议|温馨提示|练习提示)(?:\s*[:：]|[*_]*\s*$))/u;
 const ENGLISH_SENTENCES = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('en', {granularity: 'sentence'}) : undefined;
 
-interface Heading {index: number; title: string; numbered: boolean; depth?: number}
-interface LanguageBlock {language: 'en'|'zh'; text: string}
+interface Heading {index: number; title: string; numbered: boolean; depth?: number; standaloneStrong: boolean}
+interface LanguageBlock {language: 'en'|'zh'; text: string; words: string[]}
 
 function headingAt(line: string, index: number): Heading | undefined {
   const plain = line.trim();
-  if (!plain || plain.startsWith('>') || FINAL_NOTE.test(plain)) return;
-  const depth = plain.match(/^(#{1,6})\s+/u)?.[1].length;
-  const bold = /^(?:\*\*.+\*\*|__.+__)$/u.test(plain);
-  const cleaned = plain.replace(/^#{1,6}\s+/u, '').replace(/^(?:\*\*|__)(.*)(?:\*\*|__)$/u, '$1').trim();
+  if (!plain || FINAL_NOTE.test(plain)) return;
+  const {text:cleaned,depth,strong,wrappedInList}=readBatchMarkdownLine(plain,true);
+  if (wrappedInList) return;
+  const bold=strong.some(span=>span.start===0&&span.end===cleaned.length);
   const numbered = NUMBERED.test(cleaned);
   const bilingualTitle = /^.{1,60}[｜|]\s*[A-Za-z].{1,130}$/u.test(cleaned);
   const title = cleaned.replace(NUMBERED, '').trim();
   if (!title || LANGUAGE_LABEL.test(title) || (!numbered && !depth && !bold && !bilingualTitle)) return;
-  return {index, title, numbered, depth};
+  return {index,title,numbered,depth,standaloneStrong:!numbered&&!depth&&!bilingualTitle};
 }
 
 function blocksFrom(lines: string[]): LanguageBlock[] {
   const blocks: LanguageBlock[] = [];
   let labeled: LanguageBlock['language']|undefined;
   for (const line of lines) {
-    let text = line.trim().replace(/^>\s?/u, '');
-    const plain = text.replace(/\*\*/gu, '');
-    const label = plain.match(LANGUAGE_LABEL);
+    const formatted=readBatchMarkdownLine(line);
+    const label=formatted.text.match(LANGUAGE_LABEL);
+    const start=label?.[0].length??0;
     if (label) {
       labeled = /^(?:English|EN\b|英)/iu.test(label[1]) ? 'en' : 'zh';
-      text = plain.slice(label[0].length).trim();
     }
+    const text=formatted.text.slice(start).trim();
     if (!text) continue;
     const han = text.match(/\p{Script=Han}/gu)?.length ?? 0;
     const latin = text.match(/[A-Za-z]/gu)?.length ?? 0;
     const language: LanguageBlock['language'] = labeled ?? (han > 0 && han * 4 >= latin ? 'zh' : 'en');
     labeled = undefined;
+    const words=language==='en'?formatted.strong.filter(span=>span.end>start)
+      .map(span=>formatted.text.slice(Math.max(start,span.start),span.end).trim())
+      .filter(word=>/[\p{L}\p{N}]/u.test(word)):[];
     const current = blocks.at(-1);
-    if (current?.language === language) current.text += '\n' + text;
-    else blocks.push({language, text});
+    if (current?.language === language) {
+      current.text += '\n' + text;
+      current.words.push(...words);
+    } else blocks.push({language,text,words});
   }
   return blocks;
+}
+
+function looksLikeBoldAnswer(title:string) {
+  return /[。.!！;；][”’"')）]*$/u.test(title);
+}
+
+function findHeadings(lines:string[]) {
+  const headings=lines.map(headingAt).filter((value):value is Heading=>!!value);
+  return headings.filter((heading,index)=>index===0||!heading.standaloneStrong||!looksLikeBoldAnswer(heading.title));
 }
 
 function englishSentences(text: string): string[] {
@@ -157,13 +173,16 @@ function draftFrom(heading: Heading, lines: string[]): BatchDraft {
     sentences.push({en: '', zh: ''});
   }
   const task = heading.title.split(/[｜|]/u).at(-1)?.trim() || heading.title;
-  return {title: heading.title, task, original_text: original, sentences, issues: [...issues]};
+  const words=distinctNames(blocks.flatMap(block=>block.words));
+  const plain=stripBatchMarkdown(original);
+  return {title:heading.title,task,original_text:original,sentences,issues:[...issues],
+    ...(plain===original?{}:{plain_original_text:plain}),...(words.length?{words}:{})};
 }
 
 export function parseBatchImport(text: string): {items: BatchDraft[]; warning?: string} {
   if (Array.from(text).length > BATCH_IMPORT_CHARACTERS) throw new Error('原稿超过 50,000 字符，请分两次导入。');
   const lines = text.replace(/\r\n?/gu, '\n').split('\n');
-  const headings = lines.map(headingAt).filter((value): value is Heading => !!value);
+  const headings = findHeadings(lines);
   if (!headings.length) throw new Error('请用编号或 Markdown 标题分开每道题，例如「1. 自我介绍」。');
 
   const items: BatchDraft[] = [];
@@ -178,7 +197,7 @@ export function parseBatchImport(text: string): {items: BatchDraft[]; warning?: 
       section = section.slice(0, note);
     }
     const outerTitle = index === 0 && heading.depth && !heading.numbered
-      && (next?.numbered || (next?.depth ?? 0) > heading.depth);
+      && (next?.numbered || next?.standaloneStrong && heading.depth===1 || (next?.depth ?? 0) > heading.depth);
     if (outerTitle && !blocksFrom(section.slice(1)).some(block => block.language === 'en')) {
       skipped = true;
       continue;
@@ -312,7 +331,7 @@ export function batchExpressionInput(item: BatchDraft): ExpressionInput {
     ...item.learning_support,target_usages:visibleUsages(item),
   }:null;
   return {
-    source:'custom',title:item.title.trim(),task:item.task.trim(),original_text:item.original_text.trim(),
+    source:'custom',title:item.title.trim(),task:item.task.trim(),original_text:(item.plain_original_text??item.original_text).trim(),
     scenes:distinctNames(item.scenes,name=>sceneParts(name).join(' / ')),tags:distinctNames(item.tags),words:distinctNames(item.words),
     sentences:item.sentences.map(({en,zh})=>({en:en.trim(),zh:zh.trim()})),
     ...(learning_support?{learning_support}:{}),

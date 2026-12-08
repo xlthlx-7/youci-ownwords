@@ -26,6 +26,32 @@ describe('batch material import',()=>{
     expect(items[1].sentences).toEqual([{en:'I start on Monday.',zh:'我周一开始。'}]);
   });
 
+  it('extracts only strong English terms and removes formatting before pairing sentences',()=>{
+    const source=[
+      '## **团队协作**',
+      '* **English:** We **follow up** in C#. We __collect feedback__ and **Follow Up** *quickly*.',
+      '* **中文：** 我们用 C# **跟进**。我们收集反馈并迅速跟进。',
+    ].join('\n');
+    const {items:[draft]}=parseBatchImport(source);
+    expect(draft.title).toBe('团队协作');
+    expect(draft.words).toEqual(['follow up','collect feedback']);
+    expect(draft.sentences).toEqual([
+      {en:'We follow up in C#.',zh:'我们用 C# 跟进。'},
+      {en:'We collect feedback and Follow Up quickly.',zh:'我们收集反馈并迅速跟进。'},
+    ]);
+    expect(batchExpressionInput(draft).original_text).toBe([
+      '团队协作',
+      'English: We follow up in C#. We collect feedback and Follow Up quickly.',
+      '中文： 我们用 C# 跟进。我们收集反馈并迅速跟进。',
+    ].join('\n'));
+  });
+
+  it('keeps a fully bold answer distinct from legacy bold section headings',()=>{
+    const {items}=parseBatchImport('1. 复盘\n**We followed up.**\n我们跟进了。\n\n**行动计划**\nWe called the client.\n我们给客户打了电话。');
+    expect(items.map(item=>item.title)).toEqual(['复盘','行动计划']);
+    expect(items[0].sentences).toEqual([{en:'We followed up.',zh:'我们跟进了。'}]);
+  });
+
   it('keeps an unpaired section or source paragraph visible for correction',()=>{
     const {items}=parseBatchImport('## 身份\n> I work here. I like it.\n我在这里工作。\n## 背景\n我学设计。\n## 计划\n> I start now.\n我现在开始。');
     expect(items[0].sentences).toEqual([{en:'I work here.',zh:'我在这里工作。'}, {en:'I like it.',zh:''}]);
