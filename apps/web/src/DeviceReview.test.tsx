@@ -91,6 +91,7 @@ it('shows device text and audio while uploading, and sends corrected text only a
   const {sessionId}=speech.start.mock.calls[0][0];
   act(()=>events.partialTranscript({sessionId,text:'I handled'}));
   expect(screen.getByText('I handled')).toBeTruthy();
+  expect(screen.queryByText('原文对照')).toBeNull();
   fireEvent.click(stop);
 
   expect(await screen.findByText('handover',{selector:'mark'})).toBeTruthy();
@@ -102,7 +103,6 @@ it('shows device text and audio while uploading, and sends corrected text only a
   expect(screen.queryByText('handover',{selector:'mark'})).toBeNull();
   expect((await screen.findByLabelText('录音回放')).getAttribute('src')).toBe('blob:device-recording');
   const comparison=screen.getByText('原文对照').closest('details')!;
-  fireEvent.click(screen.getByText('原文对照'));
   expect(comparison.open).toBe(true);
   expect(comparison.querySelector('p')?.textContent).toBe('I handled the project handover.');
   expect(uploaded).toHaveLength(0);

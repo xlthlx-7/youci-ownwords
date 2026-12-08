@@ -33,8 +33,6 @@ it('keeps preview and immediate playback through a failed transcription',async()
  const panel=screen.getByRole('region',{name:'我的回答'});
  expect(within(panel).getByText('Last preview words.')).toBeTruthy();expect(within(panel).getByLabelText('录音回放').getAttribute('src')).toBe('blob:local-recording');expect(screen.getByRole('button',{name:'重试转写'})).toBeTruthy();expect(trainingApi.evaluatePractice).not.toHaveBeenCalled();
  const comparison=within(panel).getByText('原文对照').closest('details')!;
- expect(comparison.open).toBe(false);
- fireEvent.click(within(comparison).getByText('原文对照'));
  expect(comparison.open).toBe(true);
  expect(within(comparison).getByText(originalSentence)).toBeTruthy();
  expect(hint).not.toHaveBeenCalled();
@@ -44,7 +42,8 @@ it('retains the same answer panel and playback when feedback arrives',async()=>{
  await waitFor(()=>expect(trainingApi.evaluatePractice).toHaveBeenCalled());
  const panel=screen.getByRole('region',{name:'我的回答'}),player=within(panel).getByLabelText('录音回放');
  const comparison=within(panel).getByText('原文对照').closest('details')!;
- fireEvent.click(within(comparison).getByText('原文对照'));
+ expect(comparison.open).toBe(true);
+ expect(within(comparison).getByText(originalSentence)).toBeTruthy();
  act(()=>{attempt={...attempt,status:'succeeded',feedback:{content:'complete',summary_zh:'The meaning is clear.',points:[],target:{status:'not_applicable',quote:'',explanation_zh:''},recognition_note_zh:'',weak_spots:[],reference_sentences:[{en:'I handled the handover on Monday.',zh:'我周一完成了交接。'}]}};client.setQueryData(['attempt','a'],attempt);client.setQueryData(['job','eval'],{status:'succeeded',text:''})});
  await screen.findByRole('region',{name:'练习反馈'});
  expect(screen.getByRole('region',{name:'我的回答'})).toBe(panel);expect(within(panel).getByLabelText('录音回放')).toBe(player);expect(within(panel).getByText('I handled the handover.')).toBeTruthy();expect(screen.queryByText('识别文字')).toBeNull();
@@ -72,8 +71,7 @@ it('shows the matched and missing keywords and prepares another take of the same
  expect(within(feedback).getByText('待补练')).toBeTruthy();
  expect(within(feedback).getByText('project handover').tagName).toBe('LI');
  const comparison=screen.getByText('原文对照').closest('details')!;
- expect(comparison.open).toBe(false);
- fireEvent.click(within(comparison).getByText('原文对照'));
+ expect(comparison.open).toBe(true);
  expect(comparison.querySelector('.comparison-missing')?.textContent).toBe('未说到 project');
  expect(comparison.querySelector('p')?.textContent?.endsWith('handover.')).toBe(true);
  fireEvent.click(screen.getByRole('button',{name:'再说一次'}));

@@ -65,7 +65,7 @@ function ReferenceComparison({text,words=[],terms}:{text:string;words?:WordMatch
   cursor=offset+match[0].length;
  }
  parts.push(original.slice(cursor));
- return <details className="review-comparison"><summary>原文对照</summary><p className="english">
+ return <details className="review-comparison" open><summary>原文对照</summary><p className="english">
   {cursor>0?parts:<HighlightedText text={original} terms={terms}/>}
  </p></details>;
 }
