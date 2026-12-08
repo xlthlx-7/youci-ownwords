@@ -9,6 +9,8 @@ interface SpeechResult {
   filename:string;
   transcript:string;
   needsServer:boolean;
+  confidence?:number;
+  uncertain?:boolean;
 }
 
 const speech=registerPlugin<{
@@ -32,7 +34,7 @@ export interface DeviceRecording {
   attemptId:string;
   audio:Blob;
   name:string;
-  transcript?:string;
+  transcript?:{text:string;confidence?:number;uncertain?:boolean};
 }
 
 interface Props {
@@ -90,7 +92,7 @@ export function DeviceRecorder({disabled,again,beforeStart,onStarted,onStartErro
         attemptId:recording.attemptId,
         audio:new Blob([bytes],{type:result.mimeType}),
         name:result.filename,
-        transcript:usable?transcript:undefined,
+        transcript:usable?{text:transcript,confidence:result.confidence,uncertain:result.uncertain}:undefined,
       });
     }catch(exc){
       void speech.cancel(session).catch(()=>{});

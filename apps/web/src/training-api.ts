@@ -4,7 +4,8 @@ export const masteryNames:Record<Mastery,string>={needs_practice:'需要补练',
 export const stageNames=['看中文说单句','中文提纲说整段','英文关键词说整段','英文问题自由回答'];
 export interface Unit {sentence_ids?:string[];highlights?:string[];practice_summary?:import('./api').PracticeSummary;en?:string;id:string;kind:'sentence'|'paragraph';position:number;zh:string;targets:string[];cues_ready:boolean;cues:{outline_zh?:string[];keywords_en?:string[];question_en?:string}}
 export interface Point {point_zh:string;status:'covered'|'missing'|'changed'|'uncertain';evidence:string}
-export interface Feedback {content:'complete'|'incomplete'|'uncertain';summary_zh:string;points:Point[];target:{status:'used'|'missing'|'not_applicable'|'uncertain';quote:string;explanation_zh:string};recognition_note_zh:string;weak_spots:{sentence_index:number;quote:string;reason_zh:string}[];reference_sentences:{en:string;zh:string}[]}
+export interface WordMatch {text:string;spoken:boolean}
+export interface Feedback {content:'complete'|'incomplete'|'uncertain';summary_zh:string;points:Point[];target:{status:'used'|'missing'|'not_applicable'|'uncertain';quote:string;explanation_zh:string};recognition_note_zh:string;weak_spots:{sentence_index:number;quote:string;reason_zh:string}[];reference_sentences:{en:string;zh:string}[];keywords?:WordMatch[];reference_words?:WordMatch[]}
 export interface Attempt {id:string;unit_id:string;stage:number;focus:'scene'|'word';target:string;status:string;hints_used:number;transcription_job_id:string|null;evaluation_job_id:string|null;raw_transcript:string;answer_text:string;feedback:Feedback|null;mastery:Mastery|null;drills:Record<string,{answer:string;recalled:boolean}>}
 export interface TrainingData {revision?:number;practice_summary?:import('./api').PracticeSummary;bank_word?:string;word_bank_id?:string|null;scenes?:string[];expression_id:string;title:string;source:string;task:string;words:string[];units:Unit[];progress:{unit_id:string;stage:number;focus:string;target:string;mastery:Mastery}[];attempts:Attempt[]}
 export interface Selection {stage:number;unitId:string;focus:'scene'|'word';target:string;attemptId:string}
@@ -30,6 +31,7 @@ export const trainingApi={
   hint:(id:string)=>post<{reference:string;hints_used:number}>(`/api/v1/training/attempts/${id}/hint`),
   retrySpeech:(id:string,clientId:string)=>post<{job_id:string}>(`/api/v1/training/attempts/${id}/retry-transcription`,{client_request_id:clientId}),
   evaluate:(id:string,answer:string,jobId:string,clientId:string,automatic=false,replaceJobId='')=>post<{job_id:string}>(`/api/v1/training/attempts/${id}/evaluate`,{answer,transcription_job_id:jobId,client_request_id:clientId,automatic,replace_job_id:replaceJobId}),
+  evaluatePractice:(id:string,answer:string,jobId:string,clientId:string,automatic=false,replaceJobId='')=>post<{job_id:string}>(`/api/v1/practice/attempts/${id}/evaluate`,{answer,transcription_job_id:jobId,client_request_id:clientId,automatic,replace_job_id:replaceJobId}),
   drillHint:(id:string,index:number)=>post<{quote:string;hints:number}>(`/api/v1/training/attempts/${id}/drills/${index}/hint`),
   drill:(id:string,index:number,answer:string)=>post<{recalled:boolean;message:string}>(`/api/v1/training/attempts/${id}/drills/${index}`,{answer}),
 };

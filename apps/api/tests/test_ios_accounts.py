@@ -213,3 +213,57 @@ def test_ios_audio_only_fallback_uses_existing_server_worker(ios_server):
     job = app.get('/api/v1/jobs/' + result['job_id']).json()
     assert job['status'] == 'succeeded' and job['text']
     assert job['metadata'] is None
+
+
+@pytest.mark.parametrize(('quality', 'automatic_allowed'), [
+    ({'device_transcript_confidence': '0.75', 'device_transcript_uncertain': 'false'}, True),
+    ({'device_transcript_confidence': '0.749', 'device_transcript_uncertain': 'false'}, False),
+    ({'device_transcript_confidence': '0.99', 'device_transcript_uncertain': 'true'}, False),
+    ({'device_transcript_confidence': '0.99'}, False),
+    ({'device_transcript_uncertain': 'false'}, False),
+])
+def test_device_confidence_only_automates_reliable_raw_transcript(ios_server, quality, automatic_allowed):
+    web = client(ios_server)
+    register(ios_server, web, 'admin', True)
+    app = ios_client(ios_server)
+    token = app.post('/api/v1/auth/login', json={'username': 'admin', 'password': PASSWORD}).json()['session_token']
+    app.headers['Authorization'] = 'Bearer ' + token
+    ios_server.state.text_provider = Judge()
+    saved = web.post('/api/v1/expressions', json=payload()).json()
+    training = app.get('/api/v1/expressions/' + saved['id'] + '/training').json()
+    attempt = start(app, training)
+    audio = {'audio': ('take.wav', b'RIFF' + b'\x00' * 4 + b'WAVE' + b'\x00' * 40, 'audio/wav')}
+    transcript = 'I took ownership of the handover.'
+    form = {'attempt_id': attempt['id'], 'upload_key': str(uuid4()), 'device_transcript': transcript,
+            'device_transcript_source': 'ios_on_device', **quality}
+    upload = app.post('/api/v1/transcriptions', data=form, files=audio)
+    assert upload.status_code == 202, upload.text
+    job_id = upload.json()['job_id']
+    job = app.get('/api/v1/jobs/' + job_id).json()
+    assert job['metadata']['confirmation_required'] is (not automatic_allowed)
+    assert app.post('/api/v1/transcriptions', data=form, files=audio).json() == upload.json()
+    changed = app.post('/api/v1/transcriptions', data={**form, 'device_transcript_confidence': '0.1'}, files=audio)
+    assert changed.status_code == 409 and changed.json()['detail']['code'] == 'UPLOAD_CONFLICT'
+    response = app.post('/api/v1/transcriptions', data={**form, 'device_transcript_confidence': 'NaN'}, files=audio)
+    assert response.status_code == 422
+
+    path = '/api/v1/training/attempts/' + attempt['id'] + '/evaluate'
+    answer = {'client_request_id': str(uuid4()), 'answer': transcript, 'transcription_job_id': job_id, 'automatic': True}
+    if automatic_allowed:
+        edited = app.post(path, json={**answer, 'answer': 'Edited answer.'})
+        assert edited.status_code == 422 and edited.json()['detail']['code'] == 'TRANSCRIPT_CHANGED'
+    result = app.post(path, json=answer)
+    if automatic_allowed:
+        assert result.status_code == 202, result.text
+
+        class AutomaticJudge(Judge):
+            def complete(self, system, context, schema):
+                assert context['user_confirmed_transcript'] is False
+                assert context['answer'] == transcript
+                return super().complete(system, context, schema)
+
+        assert process_next(ios_server.state.session_factory, ios_server.state.settings, Speech(), AutomaticJudge())
+        assert app.get(path.rsplit('/', 1)[0]).json()['status'] == 'succeeded'
+    else:
+        assert result.status_code == 422 and result.json()['detail']['code'] == 'TRANSCRIPT_CONFIRMATION_REQUIRED'
+        assert app.get(path.rsplit('/', 1)[0]).json()['status'] == 'awaiting_review'

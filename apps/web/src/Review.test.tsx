@@ -15,29 +15,62 @@ beforeEach(()=>{vi.spyOn(URL,'createObjectURL').mockReturnValue('blob:local-reco
  vi.spyOn(trainingApi,'readPractice').mockImplementation(async()=>({...data,attempts:attempt.transcription_job_id?[attempt]:[]}));
  vi.spyOn(trainingApi,'startPractice').mockImplementation(async choice=>{attempt={...attempt,unit_id:choice.unitId,stage:choice.stage};return attempt});
  vi.spyOn(trainingApi,'attempt').mockImplementation(async()=>attempt);
- vi.spyOn(trainingApi,'evaluate').mockImplementation(async()=>{attempt={...attempt,status:'queued',evaluation_job_id:'eval'};return {job_id:'eval'}});
+ vi.spyOn(trainingApi,'evaluatePractice').mockImplementation(async()=>{attempt={...attempt,status:'queued',evaluation_job_id:'eval'};return {job_id:'eval'}});
  vi.mocked(request).mockImplementation(async(path)=>{if(path==='/api/v1/transcriptions'){attempt={...attempt,status:'awaiting_review',transcription_job_id:'stt',raw_transcript:'I handled the handover.'};return {job_id:'stt'} as never}if(path==='/api/v1/jobs/stt')return {status:'succeeded',text:'I handled the handover.'} as never;if(path==='/api/v1/jobs/eval')return {status:'running'} as never;throw new Error(path)});
 });
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.mocked(request).mockReset()});
 function mount(){const client=new QueryClient({defaultOptions:{queries:{retry:false}}});render(<QueryClientProvider client={client}><Training id="e"/></QueryClientProvider>);return client}
 it('randomly selects only the two supported methods',()=>{expect(chooseReview(data,undefined,()=>.1).stage).toBe(1);expect(chooseReview(data,undefined,()=>.9).stage).toBe(4)});
 it('shows compact status without old stages, history or self-rating',async()=>{mount();await screen.findByText('交接');expect(screen.queryByRole('navigation',{name:'练习阶段'})).toBeNull();expect(screen.queryByText('查看练习历史')).toBeNull();expect(screen.getByText('中-英 3 次 · 英-英 1 次')).toBeTruthy();expect(screen.getByRole('img',{name:'熟练度 2 档，共 3 档'})).toBeTruthy()});
-it('automatically requests feedback after a completed transcription',async()=>{mount();const button=await screen.findByRole('button',{name:'模拟录音'});await waitFor(()=>expect((button as HTMLButtonElement).disabled).toBe(false));fireEvent.click(button);await waitFor(()=>expect(trainingApi.evaluate).toHaveBeenCalledWith('a','I handled the handover.','stt',expect.any(String),true,''));expect(screen.queryByRole('button',{name:'确认文字并检查回答'})).toBeNull()});
+it('automatically requests feedback after a completed transcription',async()=>{mount();const button=await screen.findByRole('button',{name:'模拟录音'});await waitFor(()=>expect((button as HTMLButtonElement).disabled).toBe(false));fireEvent.click(button);await waitFor(()=>expect(trainingApi.evaluatePractice).toHaveBeenCalledWith('a','I handled the handover.','stt',expect.any(String),true,''));expect(screen.queryByRole('button',{name:'确认文字并检查回答'})).toBeNull()});
 it('keeps preview and immediate playback through a failed transcription',async()=>{
  const original=vi.mocked(request).getMockImplementation()!;
  vi.mocked(request).mockImplementation(async(path,options)=>path==='/api/v1/jobs/stt'?{status:'failed',text:'',error_message:'Speech service failed'} as never:original(path,options));
  mount();const button=await screen.findByRole('button',{name:'模拟录音'});await waitFor(()=>expect((button as HTMLButtonElement).disabled).toBe(false));fireEvent.click(button);
  await screen.findByText('Speech service failed');
  const panel=screen.getByRole('region',{name:'我的回答'});
- expect(within(panel).getByText('Last preview words.')).toBeTruthy();expect(within(panel).getByLabelText('录音回放').getAttribute('src')).toBe('blob:local-recording');expect(screen.getByRole('button',{name:'重试转写'})).toBeTruthy();expect(trainingApi.evaluate).not.toHaveBeenCalled();
+ expect(within(panel).getByText('Last preview words.')).toBeTruthy();expect(within(panel).getByLabelText('录音回放').getAttribute('src')).toBe('blob:local-recording');expect(screen.getByRole('button',{name:'重试转写'})).toBeTruthy();expect(trainingApi.evaluatePractice).not.toHaveBeenCalled();
 });
 it('retains the same answer panel and playback when feedback arrives',async()=>{
  const client=mount();const button=await screen.findByRole('button',{name:'模拟录音'});await waitFor(()=>expect((button as HTMLButtonElement).disabled).toBe(false));fireEvent.click(button);
- await waitFor(()=>expect(trainingApi.evaluate).toHaveBeenCalled());
+ await waitFor(()=>expect(trainingApi.evaluatePractice).toHaveBeenCalled());
  const panel=screen.getByRole('region',{name:'我的回答'}),player=within(panel).getByLabelText('录音回放');
  act(()=>{attempt={...attempt,status:'succeeded',feedback:{content:'complete',summary_zh:'The meaning is clear.',points:[],target:{status:'not_applicable',quote:'',explanation_zh:''},recognition_note_zh:'',weak_spots:[],reference_sentences:[]}};client.setQueryData(['attempt','a'],attempt);client.setQueryData(['job','eval'],{status:'succeeded',text:''})});
  await screen.findByRole('region',{name:'练习反馈'});
  expect(screen.getByRole('region',{name:'我的回答'})).toBe(panel);expect(within(panel).getByLabelText('录音回放')).toBe(player);expect(within(panel).getByText('I handled the handover.')).toBeTruthy();expect(screen.queryByText('识别文字')).toBeNull();
+});
+
+it('shows the matched and missing keywords and prepares another take of the same sentence',async()=>{
+ vi.spyOn(Math,'random').mockReturnValue(.1);
+ vi.mocked(trainingApi.evaluatePractice).mockImplementation(async(_id,answer)=>{
+  attempt={...attempt,status:'succeeded',evaluation_job_id:'eval',answer_text:answer,feedback:{
+   content:'incomplete',summary_zh:'还可以再试一次',points:[],target:{status:'not_applicable',quote:'',explanation_zh:''},recognition_note_zh:'',weak_spots:[],reference_sentences:[],
+   keywords:[{text:'handled',spoken:true},{text:'project handover',spoken:false}],
+   reference_words:[{text:'I',spoken:true},{text:'handled',spoken:true},{text:'the',spoken:true},{text:'project',spoken:false},{text:'handover',spoken:true}],
+  }};
+  return {job_id:'eval'};
+ });
+ const hint=vi.spyOn(trainingApi,'hint').mockResolvedValue({reference:'I handled the project handover.',hints_used:1});
+ mount();
+ const button=await screen.findByRole<HTMLButtonElement>('button',{name:'模拟录音'});
+ await waitFor(()=>expect(button.disabled).toBe(false));fireEvent.click(button);
+ const feedback=await screen.findByRole('region',{name:'练习反馈'});
+ expect(within(feedback).getByText('已说到')).toBeTruthy();
+ expect(within(feedback).getByText('待补练')).toBeTruthy();
+ expect(within(feedback).getByText('project handover').tagName).toBe('LI');
+ expect(within(feedback).getByText('逐词对照').parentElement?.hasAttribute('open')).toBe(false);
+ fireEvent.click(screen.getByRole('button',{name:'再说一次'}));
+ expect(screen.getByRole('button',{name:'模拟录音'})).toBeTruthy();
+ expect(screen.getByRole('button',{name:'下一句'})).toBeTruthy();
+ expect(screen.getByRole('region',{name:'练习反馈'})).toBe(feedback);
+ expect(screen.queryByText('I handled the project handover.')).toBeNull();
+ expect(hint).not.toHaveBeenCalled();
+ expect(trainingApi.startPractice).toHaveBeenCalledTimes(1);
+ vi.mocked(trainingApi.startPractice).mockImplementationOnce(async choice=>({...attempt,id:'next-take',unit_id:choice.unitId,status:'draft',transcription_job_id:null,evaluation_job_id:null,feedback:null}));
+ fireEvent.click(screen.getByRole('button',{name:'看英文'}));
+ expect(await screen.findByText('I handled the project handover.')).toBeTruthy();
+ expect(hint).toHaveBeenCalledWith('next-take');
+ expect(vi.mocked(trainingApi.startPractice).mock.calls[1][0]).toMatchObject({unitId:'s',stage:1});
 });
 
 it('starts Chinese practice while questions prepare, and preparation failure does not disable recording',async()=>{

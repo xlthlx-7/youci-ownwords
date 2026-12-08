@@ -25,6 +25,9 @@ from ownwords.anchors import router as anchors_router
 from ownwords.service_settings import router as service_settings_router, load_service_settings, ServiceConfigError
 
 
+DEVICE_TRANSCRIPT_CONFIDENCE_THRESHOLD = 0.75
+
+
 def detect_audio(header: bytes):
     if header.startswith(b'\x1aE\xdf\xa3'): return 'audio/webm', '.webm'
     if header.startswith(b'RIFF') and header[8:12] == b'WAVE': return 'audio/wav', '.wav'
@@ -202,8 +205,15 @@ def create_app(settings: Settings | None = None):
     @app.post('/api/v1/transcriptions', status_code=202)
     async def transcribe(request:Request, audio: UploadFile = File(...), attempt_id: str = Form(''), upload_key: str = Form(''),
                          device_transcript: str = Form('', max_length=10000), device_transcript_source: str = Form('', max_length=32),
+                         device_transcript_confidence: float | None = Form(None, ge=0, le=1, allow_inf_nan=False),
+                         device_transcript_uncertain: bool | None = Form(None),
                          db=Depends(db_session)):
         uses_device_transcript = bool(device_transcript or device_transcript_source)
+        has_device_quality = device_transcript_confidence is not None or device_transcript_uncertain is not None
+        device_metadata = None
+        if has_device_quality and not uses_device_transcript:
+            await audio.close()
+            problem(422, 'INVALID_DEVICE_TRANSCRIPT', '设备转写质量信息必须随设备转写文字提交')
         if uses_device_transcript:
             if not request.state.ios_app or not request.state.user:
                 await audio.close()
@@ -212,6 +222,16 @@ def create_app(settings: Settings | None = None):
             if not attempt_id or device_transcript_source != 'ios_on_device' or not device_transcript:
                 await audio.close()
                 problem(422, 'INVALID_DEVICE_TRANSCRIPT', '设备转写必须包含练习编号、来源和有效文字')
+            reliable = (
+                device_transcript_confidence is not None
+                and device_transcript_confidence >= DEVICE_TRANSCRIPT_CONFIDENCE_THRESHOLD
+                and device_transcript_uncertain is False
+            )
+            device_metadata = {'provider': 'ios_on_device', 'confirmation_required': not reliable}
+            if device_transcript_confidence is not None:
+                device_metadata['confidence'] = device_transcript_confidence
+            if device_transcript_uncertain is not None:
+                device_metadata['uncertain'] = device_transcript_uncertain
         with account_operation(request.state.settings,current_owner()):
             settings=request.state.settings
             attempt=None
@@ -224,8 +244,14 @@ def create_app(settings: Settings | None = None):
                     if previous.kind!='transcription' or previous.attempt_id!=(attempt_id or None): problem(409,'UPLOAD_CONFLICT','录音请求对应了其他练习')
                     previous_result = (previous.result_json or {}).get('result') or {}
                     previously_used_device = previous_result.get('provider') == 'ios_on_device'
-                    if previously_used_device != uses_device_transcript or (uses_device_transcript and previous.result_text != device_transcript):
-                        problem(409, 'UPLOAD_CONFLICT', '这次录音请求的转写方式或文字已变化')
+                    if previously_used_device != uses_device_transcript:
+                        problem(409, 'UPLOAD_CONFLICT', '这次录音请求的转写方式已变化')
+                    if uses_device_transcript and (
+                        previous.result_text != device_transcript
+                        or previous_result.get('confidence') != device_transcript_confidence
+                        or previous_result.get('uncertain') != device_transcript_uncertain
+                    ):
+                        problem(409, 'UPLOAD_CONFLICT', '这次设备转写的文字或质量信息已变化')
                     return {'job_id':previous.id,'audio_id':previous.audio_id,'status':previous.status}
             if attempt_id:
                 attempt=get_attempt(db,attempt_id)
@@ -268,7 +294,7 @@ def create_app(settings: Settings | None = None):
                 if uses_device_transcript:
                     job.status = 'succeeded'
                     job.result_text = device_transcript
-                    job.result_json = {'result': {'provider': 'ios_on_device', 'confirmation_required': True}}
+                    job.result_json = {'result': device_metadata}
                     job.completed_at = now()
                 db.add(job)
                 db.flush()

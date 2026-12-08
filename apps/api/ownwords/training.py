@@ -6,6 +6,7 @@ import re
 from fastapi import APIRouter, Request, Query
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
+from ownwords.keyword_feedback import check_keywords, tokens
 from ownwords.practice_summary import practice_summary,explicit_hints,record_is_eligible
 
 from ownwords.models import TrainingUnit, TrainingAttempt, TrainingProgress, PracticeRecord, Job, AiRequest, now
@@ -222,13 +223,27 @@ def reveal(attempt_id:str,request:Request):
 
 @router.post('/training/attempts/{attempt_id}/evaluate',status_code=202)
 def evaluate(attempt_id:str,payload:AnswerCheck,request:Request):
+    return evaluate_answer(attempt_id, payload, request, compare_words=False)
+
+
+@router.post('/practice/attempts/{attempt_id}/evaluate')
+def evaluate_sentence(attempt_id:str,payload:AnswerCheck,request:Request):
+    return evaluate_answer(attempt_id, payload, request, compare_words=True)
+
+
+def evaluate_answer(attempt_id, payload, request, *, compare_words):
     with account_operation(request.state.settings,current_owner()):
         with request.app.state.session_factory() as db:
             attempt=get_attempt(db,attempt_id)
-            get_unit(db,attempt.unit_id)
+            unit=get_unit(db,attempt.unit_id)
+            if compare_words and (unit.kind!='sentence' or attempt.stage not in (1,4)):
+                problem(422,'SENTENCE_REQUIRED','请选择一句进行练习')
             previous=db.scalar(select(Job).where(Job.owner_id==current_owner(),Job.client_request_id==payload.client_request_id))
             if previous:
-                if previous.attempt_id!=attempt.id or (previous.result_json or {}).get('submitted_answer')!=payload.answer:
+                submitted=previous.result_json or {}
+                if (previous.kind!='evaluation' or previous.attempt_id!=attempt.id
+                    or submitted.get('submitted_answer')!=payload.answer
+                    or bool(submitted.get('keyword_feedback'))!=compare_words):
                     problem(409,'ANSWER_CONFLICT','同一评价请求的内容已经变化')
                 return {'job_id':previous.id}
             old_job_id=attempt.evaluation_job_id
@@ -243,17 +258,54 @@ def evaluate(attempt_id:str,payload:AnswerCheck,request:Request):
                 problem(422, 'TRANSCRIPT_CONFIRMATION_REQUIRED', '请确认设备识别文字后再查看反馈')
             if payload.automatic and payload.answer.strip()!=job.result_text.strip():
                 problem(422,'TRANSCRIPT_CHANGED','自动反馈必须使用原始转写；修改后请手动确认')
-            if request.app.state.text_provider is None and not request.state.settings.text_configured: problem(503,'TEXT_NOT_CONFIGURED','评价需要配置文本 AI')
-            if request.state.settings.auth_enabled:
+            if compare_words and not tokens(payload.answer):
+                problem(422,'ANSWER_REQUIRED','请核对识别文字后再查看反馈')
+            if not compare_words and request.app.state.text_provider is None and not request.state.settings.text_configured:
+                problem(503,'TEXT_NOT_CONFIGURED','评价需要配置文本 AI')
+            if not compare_words and request.state.settings.auth_enabled:
                 pending=len(db.scalars(select(Job.id).where(Job.owner_id==current_owner(),Job.status.in_(['queued','running']))).all())
                 if pending>=request.state.settings.auth_max_pending_jobs:problem(429,'TASK_LIMIT','已有练习正在处理，请稍后再试')
             claimed=db.execute(update(TrainingAttempt).where(TrainingAttempt.id==attempt.id,TrainingAttempt.evaluation_job_id==old_job_id).values(status='queued',answer_text=payload.answer))
             if claimed.rowcount!=1: db.rollback();problem(409,'ALREADY_SUBMITTED','回答已提交，请恢复这次结果')
-            feedback_job=Job(owner_id=current_owner(),kind='evaluation',attempt_id=attempt.id,client_request_id=payload.client_request_id,result_json={'submitted_answer':payload.answer,'automatic':payload.automatic})
+            result_data={'submitted_answer':payload.answer,'automatic':payload.automatic}
+            feedback_job=Job(owner_id=current_owner(),kind='evaluation',attempt_id=attempt.id,client_request_id=payload.client_request_id)
+            if compare_words:
+                result,mastery=sentence_feedback(db,attempt,unit,payload.answer)
+                save_evaluation(db,attempt,unit,result,mastery)
+                feedback_job.status='succeeded'
+                feedback_job.completed_at=attempt.completed_at
+                result_data.update(keyword_feedback=True,result=result)
+            feedback_job.result_json=result_data
             db.add(feedback_job);db.flush()
             attempt.evaluation_job_id=feedback_job.id
             db.commit()
             return {'job_id':feedback_job.id}
+
+
+def sentence_feedback(db, attempt, unit, answer):
+    references = unit_sentences(db, unit)
+    expression = find_expression(db, unit.expression_id)
+    support = expression.learning_support or {}
+    usages = unit.cues.get('target_usages') or []
+    suggested = [*(unit.cues.get('keywords_en') or []), *(support.get('keywords_en') or [])]
+    keywords, word_checks = check_keywords(references[0]['en'], answer, usages, suggested)
+    target_status = 'not_applicable'
+    if attempt.target:
+        target_phrases = {tokens(ref['quote']) for ref in usages if ref['word'] == attempt.target}
+        target_checks = [item for item in keywords if tokens(item['text']) in target_phrases]
+        if target_checks:
+            target_status = 'used' if any(item['spoken'] for item in target_checks) else 'missing'
+
+    complete = bool(keywords) and all(item['spoken'] for item in keywords) and target_status != 'missing'
+    result = {
+        'content': 'complete' if complete else 'incomplete',
+        'summary_zh': '关键词都说到了。' if complete else '再试一次，把漏掉的关键词一起说出来。',
+        'points': [], 'weak_spots': [], 'recognition_note_zh': '按识别文字与原句比对。',
+        'target': {'status': target_status, 'quote': '', 'explanation_zh': '按材料中的目标词用法比对。'},
+        'reference_sentences': references, 'keywords': keywords, 'reference_words': word_checks,
+    }
+    mastery = 'needs_practice' if not complete else 'assisted' if explicit_hints(attempt.hint_events) else 'independent'
+    return result, mastery
 
 
 def validate_evaluation(result,context):
@@ -279,6 +331,26 @@ def mastery_for(feedback,focus,hints):
     return 'assisted' if hints else 'independent'
 
 
+def save_evaluation(db,attempt,unit,result,mastery):
+    attempt.feedback,attempt.mastery=result,mastery
+    attempt.status='uncertain' if mastery is None else 'succeeded'
+    attempt.completed_at=now()
+    if attempt.stage in (1,4):
+        record=db.get(PracticeRecord,attempt.id)
+        if mastery and record is None:
+            db.add(PracticeRecord(attempt_id=attempt.id,expression_id=unit.expression_id,unit_id=unit.id,stage=attempt.stage,
+                                  eligible=record_is_eligible(attempt,result),completed_at=attempt.completed_at))
+        elif record and attempt.answer_text.strip()!=attempt.raw_transcript.strip():
+            record.eligible=False  # Corrected text cannot add evidence of independent speech.
+
+    if mastery:
+        progress=db.scalar(select(TrainingProgress).where(TrainingProgress.unit_id==unit.id,TrainingProgress.stage==attempt.stage,TrainingProgress.focus==attempt.focus,TrainingProgress.target==attempt.target))
+        if progress is None:
+            progress=TrainingProgress(unit_id=unit.id,stage=attempt.stage,focus=attempt.focus,target=attempt.target,mastery=mastery,latest_attempt_id=attempt.id)
+            db.add(progress)
+        progress.mastery,progress.latest_attempt_id,progress.updated_at=mastery,attempt.id,now()
+
+
 def process_evaluation(factory,job_id,provider):
     with factory() as db:
         job=db.get(Job,job_id)
@@ -299,23 +371,7 @@ def process_evaluation(factory,job_id,provider):
         unit=get_unit(db,attempt.unit_id)
         result=feedback.model_dump()
         result['reference_sentences']=context['sentences']
-        attempt.feedback,attempt.mastery=result,mastery
-        attempt.status='uncertain' if mastery is None else 'succeeded'
-        attempt.completed_at=now()
-        if attempt.stage in (1,4):
-            record=db.get(PracticeRecord,attempt.id)
-            if mastery and record is None:
-                db.add(PracticeRecord(attempt_id=attempt.id,expression_id=unit.expression_id,unit_id=unit.id,stage=attempt.stage,
-                    eligible=record_is_eligible(attempt,result),completed_at=attempt.completed_at))
-            elif record and attempt.answer_text.strip()!=attempt.raw_transcript.strip():
-                record.eligible=False  # Corrected text cannot add evidence of independent speech.
-
-        if mastery:
-            progress=db.scalar(select(TrainingProgress).where(TrainingProgress.unit_id==unit.id,TrainingProgress.stage==attempt.stage,TrainingProgress.focus==attempt.focus,TrainingProgress.target==attempt.target))
-            if progress is None:
-                progress=TrainingProgress(unit_id=unit.id,stage=attempt.stage,focus=attempt.focus,target=attempt.target,mastery=mastery,latest_attempt_id=attempt.id)
-                db.add(progress)
-            progress.mastery,progress.latest_attempt_id,progress.updated_at=mastery,attempt.id,now()
+        save_evaluation(db,attempt,unit,result,mastery)
         db.commit()
     return result
 

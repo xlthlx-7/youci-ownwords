@@ -91,6 +91,30 @@ private enum SpeechAudioError: Error {
     case conversionFailed
 }
 
+private struct SpeechTranscript {
+    let text: String
+    let confidence: Double?
+    let uncertain: Bool
+
+    init?(_ transcription: SFTranscription) {
+        let text = transcription.formattedString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        self.text = text
+
+        let scores = transcription.segments.map { Double($0.confidence) }
+        // Final text can still contain segments without usable confidence scores.
+        guard !scores.isEmpty, scores.allSatisfy({ $0.isFinite && $0 > 0 && $0 <= 1 }) else {
+            confidence = nil
+            uncertain = true
+            return
+        }
+        let average = scores.reduce(0, +) / Double(scores.count)
+        confidence = average
+        // A confident average can hide a misrecognized word.
+        uncertain = average < 0.75 || scores.contains { $0 < 0.60 }
+    }
+}
+
 private final class SpeechRecording {
     let id: String
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("ownwords-\(UUID().uuidString).wav")
@@ -103,7 +127,7 @@ private final class SpeechRecording {
     var task: SFSpeechRecognitionTask?
     var recognitionDone = true
     var hasAudio = false
-    var transcript = ""
+    var transcript: SpeechTranscript?
     var timeLimit: DispatchWorkItem?
     var finalDeadline: DispatchWorkItem?
     var cleanupDeadline: DispatchWorkItem?
@@ -124,7 +148,7 @@ private final class SpeechRecording {
             hasAudio = result.hasAudio
             if !result.fileWasOpen {
                 recognitionDone = true
-                transcript = ""
+                transcript = nil
             }
             self.sink = nil
         }
@@ -317,17 +341,17 @@ final class OwnWordsSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private func speechUpdated(_ recording: SpeechRecording, result: SFSpeechRecognitionResult?, failed: Bool) {
         guard !recording.recognitionDone else { return }
-        let text = result?.bestTranscription.formattedString ?? ""
+        let transcription = result?.bestTranscription
         if failed || result?.isFinal == true {
             recording.recognitionDone = true
             recording.sink?.stopSpeech()
-            if !failed && recording.engine == nil {
-                recording.transcript = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !failed, recording.engine == nil, let transcription {
+                recording.transcript = SpeechTranscript(transcription)
             }
             // A final result while the microphone is still open can omit later speech.
             resolveIfReady(recording)
         }
-        if !text.isEmpty && recording.engine != nil {
+        if let text = transcription?.formattedString, !text.isEmpty, recording.engine != nil {
             notifyListeners("partialTranscript", data: ["sessionId": recording.id, "text": text])
         }
     }
@@ -382,13 +406,18 @@ final class OwnWordsSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("未录到有效声音，请重试。")
             return
         }
-        call.resolve([
+        var payload: [String: Any] = [
             "audioBase64": audio.base64EncodedString(),
             "mimeType": "audio/wav",
             "filename": "practice.wav",
-            "transcript": recording.transcript,
-            "needsServer": recording.transcript.isEmpty
-        ])
+            "transcript": recording.transcript?.text ?? "",
+            "needsServer": recording.transcript == nil,
+            "uncertain": recording.transcript?.uncertain ?? true
+        ]
+        if let confidence = recording.transcript?.confidence {
+            payload["confidence"] = confidence
+        }
+        call.resolve(payload)
     }
 
     private func failStart(_ recording: SpeechRecording, message: String) {
