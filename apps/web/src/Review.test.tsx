@@ -120,6 +120,20 @@ it('an explicitly selected sentence takes precedence over an unfinished differen
  window.location.hash='';
 });
 
+it('keeps the selected sentence when free-answer practice has no question',async()=>{
+ const second={...data.units[0],id:'s2',position:1,zh:'导入的第一句',cues:{},cues_ready:false,sentence_ids:['sentence-two']};
+ vi.mocked(trainingApi.readPractice).mockResolvedValue({...data,units:[data.units[0],second]});
+ vi.spyOn(api,'system').mockResolvedValue({text_ai:{configured:false},transcription:{configured:true,worker_running:true,preview_available:false}} as Awaited<ReturnType<typeof api.system>>);
+ vi.spyOn(Math,'random').mockReturnValue(.9);
+ window.location.hash='train/e/sentence-two/batch';
+ mount();
+ await screen.findByRole('heading',{name:'看中文说英文'});
+ expect(screen.getByText('导入的第一句')).toBeTruthy();
+ expect(screen.getByText('第 2 / 2 句')).toBeTruthy();
+ expect(screen.getByRole('link',{name:'返回导入列表'}).getAttribute('href')).toBe('#new/custom/batch');
+ window.location.hash='';
+});
+
 it('allows ending review before recording or completing any fixed number',async()=>{
  mount();fireEvent.click(await screen.findByRole('button',{name:'结束练习'}));
  await screen.findByRole('heading',{name:'已结束'});expect(trainingApi.startPractice).not.toHaveBeenCalled();

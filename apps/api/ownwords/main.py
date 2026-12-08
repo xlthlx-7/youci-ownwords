@@ -1,4 +1,5 @@
 import json
+from hashlib import sha256
 
 from ownwords.ownership import current_owner, account_operation
 from contextlib import asynccontextmanager
@@ -7,13 +8,13 @@ from uuid import uuid4
 from fastapi import FastAPI, Depends, Request, UploadFile, File, Query, Form
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, FileResponse
-from sqlalchemy import select, func, or_
+from sqlalchemy import select, func, or_, text
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm.exc import StaleDataError
 from ownwords.config import Settings, get_settings, ROOT
 from ownwords.db import make_engine, sessions
 from ownwords.models import Expression, Scene, Word, Tag, Sentence, ExpressionScene, ExpressionWord, AudioAsset, Job, now
-from ownwords.schemas import ExpressionCreate, ExpressionUpdate
+from ownwords.schemas import ExpressionBatchCreate, ExpressionCreate, ExpressionUpdate
 from ownwords.services import problem, serialize, find_expression, payload_hash, apply_fields, iso
 from ownwords.worker import worker_alive
 from ownwords.ai import router as ai_router
@@ -184,6 +185,37 @@ def create_app(settings: Settings | None = None):
     @app.get('/api/v1/expressions/{expression_id}')
     def read_expression(expression_id: str, db=Depends(db_session)):
         return serialize(find_expression(db, expression_id))
+
+    @app.post('/api/v1/expressions/batch', status_code=201)
+    def create_expression_batch(payload: ExpressionBatchCreate, db=Depends(db_session)):
+        owner = current_owner()
+        request_key = sha256(payload.client_request_id.encode()).hexdigest()
+        # The first row reserves the original ID in the same namespace as single saves.
+        item_keys = [payload.client_request_id] + [f'batch:{request_key}:{i}' for i in range(1, len(payload.items))]
+        item_digests = ':'.join(payload_hash(item) for item in payload.items)
+        digest = sha256(f'ownwords.expressions.batch.v1:{item_digests}'.encode()).hexdigest()
+        try:
+            with db.begin():
+                # Wait for concurrent SQLite writes before checking the idempotency keys.
+                db.execute(text('BEGIN IMMEDIATE'))
+                existing = {item.client_request_id: item for item in db.scalars(select(Expression).where(
+                    Expression.owner_id == owner, Expression.client_request_id.in_(item_keys),
+                ))}
+                if existing:
+                    if len(existing) != len(item_keys) or any(item.request_hash != digest for item in existing.values()):
+                        problem(409, 'IDEMPOTENCY_CONFLICT', '同一保存请求的内容已变化，请重新发起保存')
+                    expressions = [existing[key] for key in item_keys]
+                else:
+                    expressions = []
+                    for key, item in zip(item_keys, payload.items):
+                        expression = Expression(owner_id=owner, client_request_id=key, request_hash=digest)
+                        db.add(expression)
+                        with db.no_autoflush:
+                            apply_fields(db, expression, item)
+                        expressions.append(expression)
+        except IntegrityError:
+            problem(409, 'SAVE_CONFLICT', '关联内容刚刚发生变化，请重试保存')
+        return {'items': [serialize(expression) for expression in expressions]}
 
     @app.post('/api/v1/expressions', status_code=201)
     def create_expression(payload: ExpressionCreate, db=Depends(db_session)):

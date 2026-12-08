@@ -59,8 +59,9 @@ function Review({data}:{data:TrainingData}){
   try{localStorage.setItem(storageKey+':methods',JSON.stringify([...methods,chosen].slice(-2)))}catch{}
   const requested=window.location.hash.split('/')[2];
   const sentence=data.units.find(u=>u.id===requested||u.sentence_ids?.includes(requested));
-  const choice=chooseReview(sentence?{...data,units:[sentence]}:data,chosen);
-  return choice.stage===4&&!data.units.find(u=>u.id===choice.unitId)?.cues.question_en?chooseReview(data,1):choice;
+  const available=sentence?{...data,units:[sentence]}:data;
+  const choice=chooseReview(available,chosen);
+  return choice.stage===4&&!available.units.find(u=>u.id===choice.unitId)?.cues.question_en?chooseReview(available,1):choice;
  }
  const [selection,setSelection]=useState<Selection>(()=>{
   try{const saved=JSON.parse(localStorage.getItem(storageKey)||'null');const previous=data.attempts.find(a=>a.id===saved?.attemptId);
@@ -219,8 +220,11 @@ const units=[...data.units].sort((a,b)=>a.position-b.position),index=units.findI
   if(showText)return deviceAnswer?'手机端转写':'完整转写';
   return hasTake?'录音已保留':'实时字幕';
  }
- return <><a className="text-link" href={'#expression/'+data.expression_id}><Icon name="back"/>返回</a><div className="page-heading review-title"><h1>{data.title}</h1><p className="small muted">{queueLabel||`第 ${(unit?.position||0)+1} / ${data.units.length} 句`}</p></div>
- {ended?<><h2>已结束</h2><PracticeStatus summary={unit?.practice_summary}/><div className="creation-actions"><a className="secondary" href={'#expression/'+data.expression_id}><Icon name="back"/>返回</a><button className="primary" onClick={()=>change()}><Icon name="refresh"/>重练</button></div>{nextAction}</>:<>
+ const fromBatch=window.location.hash.split('/')[3]==='batch';
+ const backHref=fromBatch?'#new/custom/batch':'#expression/'+data.expression_id;
+ const backLabel=fromBatch?'返回导入列表':'返回';
+ return <><a className="text-link" href={backHref}><Icon name="back"/>{backLabel}</a><div className="page-heading review-title"><h1>{data.title}</h1><p className="small muted">{queueLabel||`第 ${(unit?.position||0)+1} / ${data.units.length} 句`}</p></div>
+ {ended?<><h2>已结束</h2><PracticeStatus summary={unit?.practice_summary}/><div className="creation-actions"><a className="secondary" href={backHref}><Icon name="back"/>{backLabel}</a><button className="primary" onClick={()=>change()}><Icon name="refresh"/>重练</button></div>{nextAction}</>:<>
 
  <button className="text-link" disabled={recording||start.isPending} onClick={()=>setEnded(true)}>结束练习</button>
  <div className="review-method"><h2>{selection.stage===1?'看中文说英文':'看问题自由回答'}</h2>{!idRef.current&&!recording&&<button className="text-link" disabled={locked||(selection.stage===1&&!unit?.cues.question_en)} onClick={()=>change(selection.stage===1?4:1)}><Icon name="swap"/>换练法</button>}</div>

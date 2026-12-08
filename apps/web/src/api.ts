@@ -79,5 +79,8 @@ export const api = {
     method:existing?'PUT':'POST', headers:{'Content-Type':'application/json'},
     body:JSON.stringify({...input,...(existing?{expected_revision:existing.revision}:{client_request_id:clientId})}),
   }),
+  saveBatch: (items:ExpressionInput[],clientId:string)=>request<{items:Expression[]}>('/api/v1/expressions/batch',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_request_id:clientId,items}),
+  }),
 };
 export const sourceNames: Record<Source,string> = {word:'词汇练习',scene:'场景练习',custom:'自定义练习'};

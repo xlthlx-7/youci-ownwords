@@ -6,6 +6,7 @@ import type { Source } from './api';
 import type { Form } from './editor';
 import { applyResult, changeScene, count, freshWorkflow, restoreWorkflow, inputFor, transcript } from './creation-state';
 import type { AiInput, Message, Operation, Workflow } from './creation-state';
+import { CustomImportModes } from './BatchImport';
 
 interface Props {source:Source; renderReview:(form:Form,id:string,onBack:()=>void,onSaved:()=>void)=>React.ReactNode}
 export function Creation({source,renderReview}:Props){
@@ -50,6 +51,7 @@ export function Creation({source,renderReview}:Props){
   return <>
     <a className="text-link" href="#home">返回首页</a>
     <div className="page-heading"><div><h1>{source==='custom'?'自定义练习':source==='word'?'词汇 / 词组练习':'场景练习'}</h1><p>{source==='custom'?'粘贴自己的内容，整理成可以开口练习的英文。':'先确定这次想表达什么，再聊聊属于你的内容。'}</p></div></div>
+    {source==='custom'&&<CustomImportModes active="ai"/>}
     {unavailable&&<div className="notice"><strong>文本 AI 尚未配置</strong><p>配置后即可推荐、聊天和补齐。现在仍可填写并保留草稿，或<a href={`#manual/${source}`}>手动录入材料</a>。</p></div>}
     {system.error&&<div className="error" role="alert">无法读取 AI 配置，请检查本地服务。</div>}
     <div className="creation-progress" aria-label="创建进度"><span className={['context','import'].includes(state.step)?'current':''}>{source==='custom'?'输入材料':'场景与任务'}</span>{source==='word'&&<span className={state.step==='words'?'current':''}>目标词组</span>}{source!=='custom'&&<span className={state.step==='chat'?'current':''}>聊聊自己</span>}<span>检查与保存</span></div>
