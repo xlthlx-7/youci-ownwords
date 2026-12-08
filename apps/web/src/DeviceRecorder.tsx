@@ -3,6 +3,7 @@ import {registerPlugin} from '@capacitor/core';
 import type {PluginListenerHandle} from '@capacitor/core';
 
 interface SpeechSession {sessionId:string}
+export interface TranscriptRange {start:number;length:number}
 interface SpeechResult {
   audioBase64:string;
   mimeType:string;
@@ -11,6 +12,7 @@ interface SpeechResult {
   needsServer:boolean;
   confidence?:number;
   uncertain?:boolean;
+  uncertainRanges?:TranscriptRange[];
 }
 
 const speech=registerPlugin<{
@@ -34,7 +36,7 @@ export interface DeviceRecording {
   attemptId:string;
   audio:Blob;
   name:string;
-  transcript?:{text:string;confidence?:number;uncertain?:boolean};
+  transcript?:{text:string;confidence?:number;uncertain?:boolean;uncertainRanges?:TranscriptRange[]};
 }
 
 interface Props {
@@ -85,14 +87,17 @@ export function DeviceRecorder({disabled,again,beforeStart,onStarted,onStartErro
       if(active.current!==recording)return;
       const bytes=Uint8Array.from(atob(result.audioBase64),character=>character.charCodeAt(0));
       if(bytes.length<=44)throw new Error('录音太短，未录到有效声音。');
-      const transcript=result.transcript.trim();
-      const usable=!result.needsServer&&transcript&&Array.from(transcript).length<=10000;
+      const transcript=result.transcript;
+      const usable=!result.needsServer&&transcript.trim()&&Array.from(transcript).length<=10000;
       if(!usable&&transcript)onCaption(transcript,recording.attemptId);
       onRecording({
         attemptId:recording.attemptId,
         audio:new Blob([bytes],{type:result.mimeType}),
         name:result.filename,
-        transcript:usable?{text:transcript,confidence:result.confidence,uncertain:result.uncertain}:undefined,
+        transcript:usable?{
+          text:transcript,confidence:result.confidence,uncertain:result.uncertain,
+          uncertainRanges:result.uncertainRanges?.slice(0,512),
+        }:undefined,
       });
     }catch(exc){
       void speech.cancel(session).catch(()=>{});

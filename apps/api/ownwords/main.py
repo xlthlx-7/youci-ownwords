@@ -1,3 +1,5 @@
+import json
+
 from ownwords.ownership import current_owner, account_operation
 from contextlib import asynccontextmanager
 from typing import Literal
@@ -25,7 +27,46 @@ from ownwords.anchors import router as anchors_router
 from ownwords.service_settings import router as service_settings_router, load_service_settings, ServiceConfigError
 
 
-DEVICE_TRANSCRIPT_CONFIDENCE_THRESHOLD = 0.75
+DEVICE_TRANSCRIPT_CONFIDENCE_THRESHOLD = 0.60
+MAX_DEVICE_TRANSCRIPT_RANGES = 512
+MAX_DEVICE_TRANSCRIPT_RANGES_JSON = 32_768
+
+
+def parse_device_transcript_ranges(raw: str, transcript: str) -> list[dict[str, int]] | None:
+    try:
+        items = json.loads(raw)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(items, list) or len(items) > MAX_DEVICE_TRANSCRIPT_RANGES:
+        return None
+
+    # iOS and JavaScript index text in UTF-16 code units. Reject offsets inside a surrogate pair.
+    boundaries = {0}
+    offset = 0
+    for char in transcript:
+        offset += 2 if ord(char) > 0xFFFF else 1
+        boundaries.add(offset)
+
+    spans = []
+    for item in items:
+        if not isinstance(item, dict) or set(item) != {'start', 'length'}:
+            return None
+        start, length = item['start'], item['length']
+        if type(start) is not int or type(length) is not int or length <= 0:
+            return None
+        end = start + length
+        if start not in boundaries or end not in boundaries:
+            return None
+        spans.append((start, end))
+
+    merged = []
+    for start, end in sorted(spans):
+        if merged and start < merged[-1][1]:
+            previous_start, previous_end = merged[-1]
+            merged[-1] = (previous_start, max(previous_end, end))
+        else:
+            merged.append((start, end))
+    return [{'start': start, 'length': end - start} for start, end in merged]
 
 
 def detect_audio(header: bytes):
@@ -207,10 +248,14 @@ def create_app(settings: Settings | None = None):
                          device_transcript: str = Form('', max_length=10000), device_transcript_source: str = Form('', max_length=32),
                          device_transcript_confidence: float | None = Form(None, ge=0, le=1, allow_inf_nan=False),
                          device_transcript_uncertain: bool | None = Form(None),
+                         device_transcript_uncertain_ranges: str | None = Form(None, max_length=MAX_DEVICE_TRANSCRIPT_RANGES_JSON),
                          db=Depends(db_session)):
         uses_device_transcript = bool(device_transcript or device_transcript_source)
-        has_device_quality = device_transcript_confidence is not None or device_transcript_uncertain is not None
+        has_device_quality = any(value is not None for value in (
+            device_transcript_confidence, device_transcript_uncertain, device_transcript_uncertain_ranges,
+        ))
         device_metadata = None
+        uncertain_ranges = []
         if has_device_quality and not uses_device_transcript:
             await audio.close()
             problem(422, 'INVALID_DEVICE_TRANSCRIPT', '设备转写质量信息必须随设备转写文字提交')
@@ -222,6 +267,11 @@ def create_app(settings: Settings | None = None):
             if not attempt_id or device_transcript_source != 'ios_on_device' or not device_transcript:
                 await audio.close()
                 problem(422, 'INVALID_DEVICE_TRANSCRIPT', '设备转写必须包含练习编号、来源和有效文字')
+            if device_transcript_uncertain_ranges is not None:
+                uncertain_ranges = parse_device_transcript_ranges(device_transcript_uncertain_ranges, device_transcript)
+                if uncertain_ranges is None:
+                    await audio.close()
+                    problem(422, 'INVALID_DEVICE_TRANSCRIPT_RANGES', '设备转写标记位置无效')
             reliable = (
                 device_transcript_confidence is not None
                 and device_transcript_confidence >= DEVICE_TRANSCRIPT_CONFIDENCE_THRESHOLD
@@ -232,6 +282,8 @@ def create_app(settings: Settings | None = None):
                 device_metadata['confidence'] = device_transcript_confidence
             if device_transcript_uncertain is not None:
                 device_metadata['uncertain'] = device_transcript_uncertain
+            if uncertain_ranges:
+                device_metadata['uncertain_ranges'] = uncertain_ranges
         with account_operation(request.state.settings,current_owner()):
             settings=request.state.settings
             attempt=None
@@ -250,6 +302,7 @@ def create_app(settings: Settings | None = None):
                         previous.result_text != device_transcript
                         or previous_result.get('confidence') != device_transcript_confidence
                         or previous_result.get('uncertain') != device_transcript_uncertain
+                        or previous_result.get('uncertain_ranges', []) != uncertain_ranges
                     ):
                         problem(409, 'UPLOAD_CONFLICT', '这次设备转写的文字或质量信息已变化')
                     return {'job_id':previous.id,'audio_id':previous.audio_id,'status':previous.status}

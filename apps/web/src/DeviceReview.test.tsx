@@ -16,7 +16,8 @@ vi.mock('./api',async original=>({...await original<typeof import('./api')>(),re
 
 const audio='sample bytes'.repeat(10);
 const text='I handled the handover.';
-const clip={audioBase64:btoa(audio),mimeType:'audio/wav',filename:'practice.wav',transcript:text,needsServer:false,confidence:.61,uncertain:true};
+const uncertainRanges=[{start:text.indexOf('handover'),length:'handover'.length}];
+const clip={audioBase64:btoa(audio),mimeType:'audio/wav',filename:'practice.wav',transcript:text,needsServer:false,confidence:.61,uncertain:true,uncertainRanges};
 let attempt:Attempt;
 let uploaded:FormData[];
 let events:Record<string,(event:{sessionId:string;text?:string})=>void>;
@@ -92,10 +93,13 @@ it('shows device text and audio while uploading, and sends corrected text only a
   expect(screen.getByText('I handled')).toBeTruthy();
   fireEvent.click(stop);
 
-  expect(await screen.findByText(text)).toBeTruthy();
+  expect(await screen.findByText('handover',{selector:'mark'})).toBeTruthy();
+  expect(screen.getByText('虚线处可能识别有误。')).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'修改文字'}));
   const textarea=await screen.findByLabelText<HTMLTextAreaElement>('识别文字');
   expect(textarea.value).toBe(text);
+  expect(document.activeElement).toBe(textarea);
+  expect(screen.queryByText('handover',{selector:'mark'})).toBeNull();
   expect((await screen.findByLabelText('录音回放')).getAttribute('src')).toBe('blob:device-recording');
   expect(uploaded).toHaveLength(0);
   expect(trainingApi.evaluatePractice).not.toHaveBeenCalled();
@@ -109,12 +113,13 @@ it('shows device text and audio while uploading, and sends corrected text only a
   expect(uploaded[0].get('device_transcript_source')).toBe('ios_on_device');
   expect(uploaded[0].get('device_transcript_confidence')).toBe('0.61');
   expect(uploaded[0].get('device_transcript_uncertain')).toBe('true');
+  expect(uploaded[0].get('device_transcript_uncertain_ranges')).toBe(JSON.stringify(uncertainRanges));
   expect(trainingApi.evaluatePractice).not.toHaveBeenCalled();
   fireEvent.click(confirm);
   await waitFor(()=>expect(trainingApi.evaluatePractice).toHaveBeenCalledWith('a','I managed the handover.','record',expect.any(String),false,''));
 });
 
-it('automatically checks a confirmed reliable device result and lets the user correct it',async()=>{
+it('automatically checks a reliable device result with uncertain words and lets the user correct it',async()=>{
   speech.stop.mockResolvedValueOnce({...clip,confidence:.91,uncertain:false});
   vi.mocked(api.system).mockResolvedValue({
     text_ai:{configured:false},
@@ -126,7 +131,7 @@ it('automatically checks a confirmed reliable device result and lets the user co
   vi.mocked(request).mockImplementation(async(path,options)=>{
     if(path==='/api/v1/jobs/record'){
       await hold;
-      return {status:'succeeded',text,metadata:{provider:'ios_on_device',confirmation_required:false,confidence:.91,uncertain:false}} as never;
+      return {status:'succeeded',text,metadata:{provider:'ios_on_device',confirmation_required:false,confidence:.91,uncertain:false,uncertain_ranges:[{start:2,length:7}]}} as never;
     }
     if(path==='/api/v1/jobs/evaluation')return {status:'succeeded',text:''} as never;
     return implementation(path,options);
@@ -136,7 +141,7 @@ it('automatically checks a confirmed reliable device result and lets the user co
     return {job_id:'evaluation'};
   });
   mount();fireEvent.click(await start());
-  await screen.findByText(text);
+  await screen.findByText('handover',{selector:'mark'});
   await waitFor(()=>expect(uploaded).toHaveLength(1));
   expect(uploaded[0].get('device_transcript_confidence')).toBe('0.91');
   expect(uploaded[0].get('device_transcript_uncertain')).toBe('false');
@@ -145,10 +150,30 @@ it('automatically checks a confirmed reliable device result and lets the user co
   await screen.findByRole('region',{name:'练习反馈'});
   expect(trainingApi.evaluatePractice).toHaveBeenCalledWith('a',text,'record',expect.any(String),true,'');
   expect(screen.queryByRole('button',{name:'确认并获取反馈'})).toBeNull();
+  expect(screen.getByText('handled',{selector:'mark'})).toBeTruthy();
+  expect(screen.queryByText('handover',{selector:'mark'})).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'修改文字'}));
+  expect(screen.queryByText('handled',{selector:'mark'})).toBeNull();
   fireEvent.change(screen.getByLabelText('识别文字'),{target:{value:'I took over the handover.'}});
   fireEvent.click(screen.getByRole('button',{name:'更新反馈'}));
   await waitFor(()=>expect(trainingApi.evaluatePractice).toHaveBeenCalledWith('a','I took over the handover.','record',expect.any(String),false,'evaluation'));
+  expect(await screen.findByText('I took over the handover.')).toBeTruthy();
+  expect(screen.queryByText('虚线处可能识别有误。')).toBeNull();
+});
+
+it('restores persisted UTF-16 marks and still asks for whole-sentence confirmation when required',async()=>{
+  const original='📝 '+text;
+  attempt={...attempt,status:'awaiting_review',transcription_job_id:'record',raw_transcript:original};
+  const saved=await trainingApi.readPractice('e');
+  vi.mocked(trainingApi.readPractice).mockResolvedValue({...saved,attempts:[attempt]});
+  localStorage.setItem('ownwords:review:v2:e',JSON.stringify({attemptId:'a',unitId:'s',stage:1,focus:'scene',target:''}));
+  vi.mocked(request).mockResolvedValue({status:'succeeded',text:original,metadata:{provider:'ios_on_device',confirmation_required:true,uncertain_ranges:[{start:original.indexOf('handover'),length:8}]}});
+  mount();
+  expect(await screen.findByText('handover',{selector:'mark'})).toBeTruthy();
+  expect(screen.getByRole('button',{name:'确认并获取反馈'})).toBeTruthy();
+  expect(screen.getByRole('button',{name:'修改文字'})).toBeTruthy();
+  expect(screen.queryByLabelText('识别文字')).toBeNull();
+  expect(trainingApi.evaluatePractice).not.toHaveBeenCalled();
 });
 
 it('keeps the recording and partial caption, and only queues fallback when requested',async()=>{
@@ -177,6 +202,7 @@ it('keeps the recording and partial caption, and only queues fallback when reque
   expect(uploaded[0].has('device_transcript')).toBe(false);
   expect(uploaded[0].has('device_transcript_confidence')).toBe(false);
   expect(uploaded[0].has('device_transcript_uncertain')).toBe(false);
+  expect(uploaded[0].has('device_transcript_uncertain_ranges')).toBe(false);
   const file=uploaded[0].get('audio') as File;
   expect(file.name).toBe('practice.wav');
   expect(file.size).toBe(audio.length);

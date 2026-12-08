@@ -1,3 +1,4 @@
+import json
 from uuid import uuid4
 
 import pytest
@@ -216,11 +217,14 @@ def test_ios_audio_only_fallback_uses_existing_server_worker(ios_server):
 
 
 @pytest.mark.parametrize(('quality', 'automatic_allowed'), [
-    ({'device_transcript_confidence': '0.75', 'device_transcript_uncertain': 'false'}, True),
-    ({'device_transcript_confidence': '0.749', 'device_transcript_uncertain': 'false'}, False),
+    ({'device_transcript_confidence': '0.60', 'device_transcript_uncertain': 'false'}, True),
+    ({'device_transcript_confidence': '0.599', 'device_transcript_uncertain': 'false'}, False),
     ({'device_transcript_confidence': '0.99', 'device_transcript_uncertain': 'true'}, False),
     ({'device_transcript_confidence': '0.99'}, False),
     ({'device_transcript_uncertain': 'false'}, False),
+    ({'device_transcript_confidence': '0.60', 'device_transcript_uncertain': 'false',
+      'device_transcript_uncertain_ranges': '[{"start":7,"length":9}]'}, True),
+    ({'device_transcript_uncertain_ranges': '[{"start":7,"length":9}]'}, False),
 ])
 def test_device_confidence_only_automates_reliable_raw_transcript(ios_server, quality, automatic_allowed):
     web = client(ios_server)
@@ -241,6 +245,8 @@ def test_device_confidence_only_automates_reliable_raw_transcript(ios_server, qu
     job_id = upload.json()['job_id']
     job = app.get('/api/v1/jobs/' + job_id).json()
     assert job['metadata']['confirmation_required'] is (not automatic_allowed)
+    if 'device_transcript_uncertain_ranges' in quality:
+        assert job['metadata']['uncertain_ranges'] == [{'start': 7, 'length': 9}]
     assert app.post('/api/v1/transcriptions', data=form, files=audio).json() == upload.json()
     changed = app.post('/api/v1/transcriptions', data={**form, 'device_transcript_confidence': '0.1'}, files=audio)
     assert changed.status_code == 409 and changed.json()['detail']['code'] == 'UPLOAD_CONFLICT'
@@ -267,3 +273,56 @@ def test_device_confidence_only_automates_reliable_raw_transcript(ios_server, qu
     else:
         assert result.status_code == 422 and result.json()['detail']['code'] == 'TRANSCRIPT_CONFIRMATION_REQUIRED'
         assert app.get(path.rsplit('/', 1)[0]).json()['status'] == 'awaiting_review'
+
+
+def test_device_transcript_ranges_validate_trimmed_utf16_and_normalize_retries(ios_server):
+    web = client(ios_server)
+    register(ios_server, web, 'admin', True)
+    app = ios_client(ios_server)
+    token = app.post('/api/v1/auth/login', json={'username': 'admin', 'password': PASSWORD}).json()['session_token']
+    app.headers['Authorization'] = 'Bearer ' + token
+    saved = web.post('/api/v1/expressions', json=payload()).json()
+    training = app.get('/api/v1/expressions/' + saved['id'] + '/training').json()
+    attempt = start(app, training)
+    audio = {'audio': ('take.wav', b'RIFF' + b'\x00' * 4 + b'WAVE' + b'\x00' * 40, 'audio/wav')}
+    route = '/api/v1/transcriptions'
+    transcript = 'I 🚀 like cats.'
+    form = {'attempt_id': attempt['id'], 'upload_key': str(uuid4()), 'device_transcript': f'  {transcript}\n',
+            'device_transcript_source': 'ios_on_device'}
+    field = 'device_transcript_uncertain_ranges'
+
+    invalid_ranges = (
+        'private text [', 'null', '{"start":0,"length":1}', '[null]',
+        '[{"start":-1,"length":1}]', '[{"start":0,"length":0}]',
+        '[{"start":false,"length":1}]', '[{"start":5,"length":2.0}]',
+        '[{"start":5,"length":2,"word":"private text"}]',
+        '[{"start":3,"length":1}]', '[{"start":2,"length":1}]',
+        '[{"start":14,"length":2}]',
+        json.dumps([{'start': 0, 'length': 1}] * 513),
+    )
+    for ranges in invalid_ranges:
+        error = app.post(route, data={**form, field: ranges}, files=audio)
+        assert error.status_code == 422, error.text
+        assert error.json()['detail']['code'] == 'INVALID_DEVICE_TRANSCRIPT_RANGES'
+        assert 'private text' not in error.text and transcript not in error.text
+    ranges_without_device = app.post(route, data={'attempt_id': attempt['id'], field: '[]'}, files=audio)
+    assert ranges_without_device.status_code == 422
+    assert ranges_without_device.json()['detail']['code'] == 'INVALID_DEVICE_TRANSCRIPT'
+
+    uploaded = app.post(route, data={**form, field: json.dumps([
+        {'start': 7, 'length': 2}, {'start': 2, 'length': 2}, {'start': 5, 'length': 3}, {'start': 5, 'length': 3},
+    ])}, files=audio)
+    assert uploaded.status_code == 202, uploaded.text
+    job = app.get('/api/v1/jobs/' + uploaded.json()['job_id']).json()
+    canonical = [{'start': 2, 'length': 2}, {'start': 5, 'length': 4}]
+    assert job['text'] == transcript
+    assert job['metadata']['uncertain_ranges'] == canonical
+    repeated = app.post(route, data={**form, field: json.dumps(canonical)}, files=audio)
+    assert repeated.json() == uploaded.json()
+    changed = app.post(route, data={**form, field: '[]'}, files=audio)
+    assert changed.status_code == 409 and changed.json()['detail']['code'] == 'UPLOAD_CONFLICT'
+
+    without_ranges = {**form, 'upload_key': str(uuid4())}
+    uploaded = app.post(route, data=without_ranges, files=audio)
+    assert uploaded.status_code == 202, uploaded.text
+    assert app.post(route, data={**without_ranges, field: '[]'}, files=audio).json() == uploaded.json()

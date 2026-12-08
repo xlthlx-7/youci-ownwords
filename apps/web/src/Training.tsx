@@ -1,13 +1,14 @@
 import {useStartReview} from './review-queue';
 import {useAccountStorage} from './account-context';
 import {useEffect,useRef,useState} from 'react';
+import type {ReactNode} from 'react';
 import {Capacitor} from '@capacitor/core';
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,request} from './api';
 import type {Job} from './api';
 import {Recorder} from './Recorder';
 import {DeviceRecorder} from './DeviceRecorder';
-import type {DeviceRecording} from './DeviceRecorder';
+import type {DeviceRecording,TranscriptRange} from './DeviceRecorder';
 import {isIOSApp} from './native-session';
 import {RecordingPlayback} from './RecordingPlayback';
 import {trainingApi,chooseReview} from './training-api';
@@ -25,7 +26,19 @@ export function Training({id}:{id:string}){
  return <Review key={id+':'+data.data?.revision+':'+window.location.hash.split('/')[2]} data={data.data!}/>;
 }
 interface RecordingFile {audio:Blob;name:string;attemptId:string;uploadKey:string;deviceTranscript?:DeviceRecording['transcript']}
-interface SpeechMetadata {provider?:string;confirmation_required?:boolean;confidence?:number;uncertain?:boolean}
+interface SpeechMetadata {provider?:string;confirmation_required?:boolean;confidence?:number;uncertain?:boolean;uncertain_ranges?:TranscriptRange[]}
+
+function TranscriptText({text,ranges}:{text:string;ranges?:TranscriptRange[]}){
+ const parts:ReactNode[]=[];
+ let cursor=0;
+ for(const {start,length} of ranges||[]){
+  const end=start+length;
+  if(!Number.isInteger(start)||!Number.isInteger(length)||start<cursor||length<=0||end>text.length)continue;
+  parts.push(text.slice(cursor,start),<mark className="transcript-uncertain" key={start}>{text.slice(start,end)}<span className="sr-only">（识别存疑）</span></mark>);
+  cursor=end;
+ }
+ return <><p className="english">{parts}{text.slice(cursor)}</p>{cursor>0&&<small className="review-recognition-note muted">虚线处可能识别有误。</small>}</>;
+}
 
 function KeywordFeedback({feedback}:{feedback:Feedback}){
  const spoken=feedback.keywords?.filter(word=>word.spoken)||[];
@@ -56,7 +69,9 @@ function Review({data}:{data:TrainingData}){
  });
  const [recording,setRecording]=useState(false),[started,setStarted]=useState(false),[error,setError]=useState<unknown>(null),[answer,setAnswer]=useState(''),[reference,setReference]=useState(''),[audio,setAudio]=useState<Blob|null>(null),[audioUrl,setAudioUrl]=useState(''),[unsubmitted,setUnsubmitted]=useState(false),[ended,setEnded]=useState(false);
  const [caption,setCaption]=useState(''),[previewUnavailable,setPreviewUnavailable]=useState(false),[editing,setEditing]=useState(false),[held,setHeld]=useState<{attempt?:Attempt;transcript?:Job}|null>(null);
- const [deviceText,setDeviceText]=useState(''),[needsServer,setNeedsServer]=useState(false),[finishing,setFinishing]=useState(false),[retrying,setRetrying]=useState(false);
+ const [deviceTranscript,setDeviceTranscript]=useState<DeviceRecording['transcript']>();
+ const [needsServer,setNeedsServer]=useState(false),[finishing,setFinishing]=useState(false),[retrying,setRetrying]=useState(false);
+ const deviceText=deviceTranscript?.text||'';
  const heldRef=useRef<{attempt?:Attempt;transcript?:Job}|null>(null);
  const idRef=useRef(selection.attemptId),choiceRef=useRef(selection),starting=useRef<Promise<string>|null>(null),fileRef=useRef<RecordingFile|null>(null);
  const startKey=useRef(crypto.randomUUID()),evaluateKey=useRef(crypto.randomUUID()),prepareKey=useRef(crypto.randomUUID()),autoSent=useRef(new Set<string>()),hydrated=useRef('');
@@ -98,7 +113,7 @@ function Review({data}:{data:TrainingData}){
   setError(null);holdTake();
   return ensureAttempt(true);
  }
- function recordingStarted(id:string){if(id!==idRef.current)return;heldRef.current=null;setHeld(null);setRetrying(false);setReference('');setAudio(null);setAnswer('');setCaption('');setDeviceText('');setNeedsServer(false);setPreviewUnavailable(false);setEditing(false);setUnsubmitted(false);fileRef.current=null;hydrated.current='';evaluateKey.current=crypto.randomUUID();evaluate.reset()}
+ function recordingStarted(id:string){if(id!==idRef.current)return;heldRef.current=null;setHeld(null);setRetrying(false);setReference('');setAudio(null);setAnswer('');setCaption('');setDeviceTranscript(undefined);setNeedsServer(false);setPreviewUnavailable(false);setEditing(false);setUnsubmitted(false);fileRef.current=null;hydrated.current='';evaluateKey.current=crypto.randomUUID();evaluate.reset()}
 
  function recordingStartFailed(){const old=heldRef.current?.attempt;if(old){const restored={...choiceRef.current,attemptId:old.id};idRef.current=old.id;choiceRef.current=restored;setSelection(restored)}heldRef.current=null;setHeld(null)}
  const upload=useMutation({mutationFn:async(file:RecordingFile)=>{
@@ -110,6 +125,7 @@ function Review({data}:{data:TrainingData}){
     form.append('device_transcript_source','ios_on_device');
     if(device.confidence!==undefined)form.append('device_transcript_confidence',String(device.confidence));
     if(device.uncertain!==undefined)form.append('device_transcript_uncertain',String(device.uncertain));
+    if(device.uncertainRanges?.length)form.append('device_transcript_uncertain_ranges',JSON.stringify(device.uncertainRanges));
   }
   return request<{job_id:string}>('/api/v1/transcriptions',{method:'POST',body:form});
  },onSuccess:async(result,file)=>{
@@ -146,7 +162,7 @@ function Review({data}:{data:TrainingData}){
  }},[attempt?.status,cache,data.expression_id]);
  const processing=upload.isPending||evaluate.isPending||retrySpeech.isPending||['transcribing','queued','evaluating'].includes(attempt?.status||'');
  const locked=processing||recording||start.isPending||hint.isPending;
- function change(stage?:1|4,same=false){if(locked)return;const next=same?{...selection,attemptId:''}:stage?{...selection,stage,attemptId:''}:pick();idRef.current='';choiceRef.current=next;setSelection(next);setReference('');setAnswer('');setAudio(null);setUnsubmitted(false);setError(null);setEnded(false);heldRef.current=null;setHeld(null);setCaption('');setDeviceText('');setNeedsServer(false);setEditing(false);setRetrying(false);setPreviewUnavailable(false);fileRef.current=null;startKey.current=crypto.randomUUID();evaluateKey.current=crypto.randomUUID();hydrated.current='';evaluate.reset()}
+ function change(stage?:1|4,same=false){if(locked)return;const next=same?{...selection,attemptId:''}:stage?{...selection,stage,attemptId:''}:pick();idRef.current='';choiceRef.current=next;setSelection(next);setReference('');setAnswer('');setAudio(null);setUnsubmitted(false);setError(null);setEnded(false);heldRef.current=null;setHeld(null);setCaption('');setDeviceTranscript(undefined);setNeedsServer(false);setEditing(false);setRetrying(false);setPreviewUnavailable(false);fileRef.current=null;startKey.current=crypto.randomUUID();evaluateKey.current=crypto.randomUUID();hydrated.current='';evaluate.reset()}
  async function nextSentence(){
   if(window.location.hash.split('/')[3]==='queue'){try{const queue=JSON.parse(localStorage.getItem('ownwords:sentence-queue')||'[]') as {expression_id:string;unit_id:string;scene_path?:string}[];const index=queue.findIndex(q=>q.expression_id===data.expression_id&&q.unit_id===selection.unitId);if(index>=0&&queue[index+1]){const q=queue[index+1];window.location.hash='train/'+q.expression_id+'/'+q.unit_id+'/queue';return}const next=await continuing.start(queue[index]?.scene_path||'');if(next&&next.expression_id===data.expression_id&&next.unit_id===selection.unitId)change(undefined,true);return}catch(e){setError(e);return}}
 const units=[...data.units].sort((a,b)=>a.position-b.position),index=units.findIndex(u=>u.id===selection.unitId);if(index===units.length-1){setEnded(true);return}const u=units[index+1];const next=chooseReview({...data,units:[u]});if(next.stage===4&&!u.cues.question_en)next.stage=1;change(undefined,true);idRef.current='';choiceRef.current=next;setSelection(next)}
@@ -165,7 +181,7 @@ const units=[...data.units].sort((a,b)=>a.position-b.position),index=units.findI
   const file=takeAudio(recording,transcript);
   if(!file)return;
   if(!transcript){setNeedsServer(true);return;}
-  setDeviceText(transcript.text);setAnswer(transcript.text);
+  setDeviceTranscript(transcript);setAnswer(transcript.text);
   upload.mutate(file);
  }
  function updateAnswer(value:string){setAnswer(value);evaluateKey.current=crypto.randomUUID();try{localStorage.setItem('ownwords:answer:'+selection.attemptId,value)}catch{}}
@@ -178,10 +194,19 @@ const units=[...data.units].sort((a,b)=>a.position-b.position),index=units.findI
  const failed=transcript.data?.status==='failed'||evaluation.data?.status==='failed';
  const needsCheck=transcript.data?.status==='succeeded'&&!processing&&(!hasFeedback||attempt?.status==='uncertain')&&(recognitionUncertain||!transcript.data.text.trim()||answer.trim()!==transcript.data.text.trim()||evaluate.isError||attempt?.status==='uncertain'||attempt?.status==='failed');
  const finalReady=displayedTranscript?.status==='succeeded';
+ const displayedMeta=displayedTranscript?.metadata as SpeechMetadata|null|undefined;
+ const deviceAnswer=!!deviceText||displayedMeta?.provider==='ios_on_device';
+ const answerText=answer||displayedAttempt?.answer_text||displayedTranscript?.text||deviceText;
+ const originalText=finalReady?displayedTranscript.text:deviceText;
+ const uncertainRanges=deviceAnswer&&answerText===originalText
+  ? finalReady?displayedMeta?.uncertain_ranges:deviceTranscript?.uncertainRanges
+  : undefined;
+ const editorOpen=editing||needsCheck&&!deviceAnswer;
  const canConfirm=!!transcriptId&&finalReady&&!unsubmitted;
  const hasTake=!!audio||!!displayedAttempt?.transcription_job_id;
  const recorderDisabled=locked||!ready||!!selection.attemptId&&attemptQuery.isPending;
  const showText=finalReady||!!deviceText;
+ const showTextActions=showText&&!retrying&&!recording&&!evaluate.isPending&&(!processing||!!deviceText);
  function recordingStatus(){
   if(finishing)return '正在整理文字…';
   if(recording)return started?'录音中':'正在准备…';
@@ -191,7 +216,7 @@ const units=[...data.units].sort((a,b)=>a.position-b.position),index=units.findI
   if(retrySpeech.isPending||attempt?.status==='transcribing')return '正在整理完整文字…';
   if(transcript.data?.status==='failed')return '转写失败，录音已保留';
   if(processing)return '反馈生成中…';
-  if(showText)return deviceText||(displayedTranscript?.metadata as SpeechMetadata|null)?.provider==='ios_on_device'?'手机端转写':'完整转写';
+  if(showText)return deviceAnswer?'手机端转写':'完整转写';
   return hasTake?'录音已保留':'实时字幕';
  }
  return <><a className="text-link" href={'#expression/'+data.expression_id}><Icon name="back"/>返回</a><div className="page-heading review-title"><h1>{data.title}</h1><p className="small muted">{queueLabel||`第 ${(unit?.position||0)+1} / ${data.units.length} 句`}</p></div>
@@ -210,12 +235,16 @@ const units=[...data.units].sort((a,b)=>a.position-b.position),index=units.findI
  :<Recorder disabled={recorderDisabled||!serverSpeech} beforeStart={beforeRecording} onStarted={recordingStarted} onStartError={recordingStartFailed} onAudio={selectAudio} onBusy={(busy,active=false)=>{setRecording(busy);setStarted(busy&&active)}} previewAvailable={!!system.data?.transcription.preview_available} onCaptionViewed={()=>{}} onCaption={(text,id)=>{if(id===idRef.current)setCaption(text)}} onPreviewUnavailable={()=>setPreviewUnavailable(true)} again={!retrying&&hasTake} compact hideCaption/>)}
  <RecordingPlayback label="录音回放" localUrl={audioUrl} audioId={displayedTranscript?.audio_id}/>
  <div className="review-answer-text" aria-live="polite">
- {showText?(editing||needsCheck?<textarea aria-label="识别文字" rows={4} disabled={recording||(deviceText?evaluate.isPending||['queued','evaluating'].includes(attempt?.status||''):processing)} value={answer} onChange={e=>updateAnswer(e.target.value)}/>:<p className="english">{answer||displayedAttempt?.answer_text||displayedTranscript?.text}</p>):<><span className="small muted">{hasTake?'字幕预览':'实时字幕'}</span><p className={caption?'english':'small muted'}>{caption||(started?(previewUnavailable||(!deviceSpeech&&!system.data?.transcription.preview_available)?(deviceSpeech?'手机端字幕暂不可用，录音仍在继续。':'实时字幕暂不可用，结束后仍会生成完整文字。'):'正在听…'):needsServer?'录音已保留，可回听或使用服务器转写。':hasTake?(transcript.data?.status==='failed'?'可回听录音，或重试转写。':'等待完整转写…'):'开始录音后，字幕会自动显示。')}</p></>}
+ {showText?(editorOpen
+  ?<textarea aria-label="识别文字" autoFocus={editing} rows={4} disabled={recording||(deviceText?evaluate.isPending||['queued','evaluating'].includes(attempt?.status||''):processing)} value={answer} onChange={e=>updateAnswer(e.target.value)}/>
+  :<TranscriptText text={answerText} ranges={uncertainRanges}/>
+ ):<><span className="small muted">{hasTake?'字幕预览':'实时字幕'}</span><p className={caption?'english':'small muted'}>{caption||(started?(previewUnavailable||(!deviceSpeech&&!system.data?.transcription.preview_available)?(deviceSpeech?'手机端字幕暂不可用，录音仍在继续。':'实时字幕暂不可用，结束后仍会生成完整文字。'):'正在听…'):needsServer?'录音已保留，可回听或使用服务器转写。':hasTake?(transcript.data?.status==='failed'?'可回听录音，或重试转写。':'等待完整转写…'):'开始录音后，字幕会自动显示。')}</p></>}
  </div>
- {showText&&!retrying&&!recording&&!evaluate.isPending&&(!processing||deviceText)&&(editing||needsCheck?<div className="creation-actions">
+ {showTextActions&&(editing||needsCheck)&&<div className="creation-actions">
   <button className="primary" disabled={processing||!canConfirm||!answer.trim()||Array.from(answer.trim()).length>10000} onClick={manualCheck}><Icon name="check"/>{needsCheck||!hasFeedback?'确认并获取反馈':'更新反馈'}</button>
-  {editing&&!needsCheck&&<button className="secondary" onClick={()=>{setEditing(false);updateAnswer(displayedAttempt?.answer_text||displayedTranscript?.text||deviceText)}}>取消</button>}
- </div>:<button className="text-link review-answer-edit" onClick={()=>setEditing(true)}><Icon name="edit"/>修改文字</button>)}
+  {editing&&(deviceAnswer||!needsCheck)&&<button className="secondary" onClick={()=>{setEditing(false);updateAnswer(displayedAttempt?.answer_text||originalText)}}>取消</button>}
+ </div>}
+ {showTextActions&&!editorOpen&&<button className="text-link review-answer-edit" onClick={()=>setEditing(true)}><Icon name="edit"/>修改文字</button>}
  </section>
  {unsubmitted&&!processing&&!recording&&fileRef.current&&<button className="secondary" disabled={needsServer&&!serverSpeech} onClick={()=>{setError(null);upload.mutate(fileRef.current!)}}><Icon name="refresh"/>{needsServer?(upload.isError?'重试服务器转写':'用服务器转写'):'重试上传'}</button>}
  {needsServer&&!serverSpeech&&<p className="muted small">服务器转写暂不可用，仍可回听这段录音。</p>}

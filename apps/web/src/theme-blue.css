@@ -113,3 +113,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent)}
 .review-comparison summary { padding: 8px 0; cursor: pointer; color: var(--muted); font-size: 13px; }
 .review-comparison p { margin: 0; line-height: 1.9; }
 .comparison-missing { color: #86530e; text-decoration: underline dotted; text-underline-offset: 4px; }
+.transcript-uncertain {
+  color: inherit;
+  background: #fff8e8;
+  text-decoration: underline dotted #98622c;
+  text-underline-offset: 4px;
+  border-radius: 3px;
+}
+.review-recognition-note { display: block; margin-top: 4px; font-size: 12px; }

@@ -92,26 +92,61 @@ private enum SpeechAudioError: Error {
 }
 
 private struct SpeechTranscript {
+    private static let minimumConfidence: Float = 0.60
+    private static let maximumRangeCount = 512
+
     let text: String
     let confidence: Double?
     let uncertain: Bool
+    let uncertainRanges: [NSRange]
 
     init?(_ transcription: SFTranscription) {
-        let text = transcription.formattedString.trimmingCharacters(in: .whitespacesAndNewlines)
+        let formatted = transcription.formattedString
+        let text = formatted.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
         self.text = text
 
-        let scores = transcription.segments.map { Double($0.confidence) }
-        // Final text can still contain segments without usable confidence scores.
-        guard !scores.isEmpty, scores.allSatisfy({ $0.isFinite && $0 > 0 && $0 <= 1 }) else {
+        // Apple ranges refer to the original UTF-16 string before whitespace trimming.
+        let textStart = (formatted as NSString).rangeOfCharacter(from: .whitespacesAndNewlines.inverted).location
+        let textLength = text.utf16.count
+        let segments = transcription.segments
+        var scoreCount = 0
+        var scoreSum = 0.0
+        var ranges: [NSRange] = []
+        for segment in segments {
+            let score = segment.confidence
+            // A score of zero indicates no recognition for this segment.
+            let hasScore = score.isFinite && score > 0 && score <= 1
+            if hasScore {
+                scoreCount += 1
+                scoreSum += Double(score)
+            }
+            if ranges.count < Self.maximumRangeCount, (!hasScore || score < Self.minimumConfidence),
+               let range = Self.displayRange(for: segment, in: text, start: textStart, length: textLength) {
+                ranges.append(range)
+            }
+        }
+        uncertainRanges = ranges
+
+        guard scoreCount > 0, scoreCount >= segments.count - scoreCount else {
             confidence = nil
             uncertain = true
             return
         }
-        let average = scores.reduce(0, +) / Double(scores.count)
-        confidence = average
-        // A confident average can hide a misrecognized word.
-        uncertain = average < 0.75 || scores.contains { $0 < 0.60 }
+        let average = Float(scoreSum / Double(scoreCount))
+        confidence = Double(average)
+        uncertain = average < Self.minimumConfidence
+    }
+
+    private static func displayRange(for segment: SFTranscriptionSegment, in text: String, start: Int, length: Int) -> NSRange? {
+        let original = segment.substringRange
+        guard original.location != NSNotFound, original.location >= start, original.length > 0 else { return nil }
+        let location = original.location - start
+        guard location < length, original.length <= length - location else { return nil }
+        let adjusted = NSRange(location: location, length: original.length)
+        guard let range = Range(adjusted, in: text),
+              text[range].caseInsensitiveCompare(segment.substring) == .orderedSame else { return nil }
+        return adjusted
     }
 }
 
@@ -416,6 +451,9 @@ final class OwnWordsSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
         ]
         if let confidence = recording.transcript?.confidence {
             payload["confidence"] = confidence
+        }
+        if let ranges = recording.transcript?.uncertainRanges, !ranges.isEmpty {
+            payload["uncertainRanges"] = ranges.map { ["start": $0.location, "length": $0.length] }
         }
         call.resolve(payload)
     }
