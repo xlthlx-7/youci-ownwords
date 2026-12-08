@@ -12,10 +12,9 @@ private final class SpeechRecordingSink {
     private var speechRequest: SFSpeechAudioBufferRecognitionRequest?
     private var writtenFrames: AVAudioFramePosition = 0
 
-    init(file: AVAudioFile, converter: AVAudioConverter, speechRequest: SFSpeechAudioBufferRecognitionRequest?) {
+    init(file: AVAudioFile, converter: AVAudioConverter) {
         self.file = file
         self.converter = converter
-        self.speechRequest = speechRequest
     }
 
     func append(_ buffer: AVAudioPCMBuffer) {
@@ -48,11 +47,13 @@ private final class SpeechRecordingSink {
         }
     }
 
-    func stopSpeech() {
+    @discardableResult
+    func setSpeechRequest(_ request: SFSpeechAudioBufferRecognitionRequest?) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         speechRequest?.endAudio()
-        speechRequest = nil
+        speechRequest = file == nil ? nil : request
+        return speechRequest != nil
     }
 
     private func convert(to output: AVAudioPCMBuffer, file: AVAudioFile, input: @escaping AVAudioConverterInputBlock) throws {
@@ -91,28 +92,88 @@ private enum SpeechAudioError: Error {
     case conversionFailed
 }
 
+private func joinedSpeech(_ first: String, _ second: String) -> String {
+    if first.isEmpty { return second }
+    if second.isEmpty { return first }
+    return first + " " + second
+}
+
+/// Earlier speech can disappear from a legacy recognizer's partial results after silence.
+private struct SpeechPreview {
+    private var earlier = ""
+    private var latest = ""
+    private var timing: Range<TimeInterval>?
+    private var lastChange: TimeInterval = 0
+    private var sawEmpty = false
+
+    var text: String { joinedSpeech(earlier, latest) }
+    var hasUnconfirmedPrefix: Bool { !earlier.isEmpty }
+
+    mutating func update(_ next: String, timing nextTiming: Range<TimeInterval>?, now: TimeInterval, final: Bool) {
+        guard !next.isEmpty else {
+            sawEmpty = !latest.isEmpty
+            return
+        }
+
+        let timingBoundary = timing.flatMap { prior in nextTiming.map { $0.lowerBound > prior.upperBound + 0.15 } }
+        if final, timingBoundary != true, !earlier.isEmpty,
+           Self.words(next).starts(with: Self.words(text)) {
+            // Some final results include the full text again after transient partial resets.
+            earlier = ""
+        } else if timingBoundary == true || startsNewPreview(next, now: now, final: final, hasTiming: timingBoundary != nil) {
+            // An inferred boundary is suitable for a caption only. The complete audio can be re-transcribed.
+            earlier = joinedSpeech(earlier, latest)
+        }
+        if next != latest { lastChange = now }
+        latest = next
+        timing = nextTiming
+        sawEmpty = false
+    }
+
+    private func startsNewPreview(_ next: String, now: TimeInterval, final: Bool, hasTiming: Bool) -> Bool {
+        guard !latest.isEmpty, sawEmpty || (!final && !hasTiming && now - lastChange >= 1.2) else { return false }
+        let previousWords = Self.words(latest)
+        let nextWords = Self.words(next)
+        let shared = zip(previousWords, nextWords).prefix(while: { $0.0 == $0.1 }).count
+        let shortest = min(previousWords.count, nextWords.count)
+        return shared == 0 || (sawEmpty && shared < shortest && shared * 2 <= shortest)
+    }
+
+    private static func words(_ text: String) -> [Substring] {
+        text.lowercased().split { !$0.isLetter && !$0.isNumber && $0 != "'" && $0 != "’" }
+    }
+}
+
 private struct SpeechTranscript {
     private static let minimumConfidence: Float = 0.60
     private static let maximumRangeCount = 512
 
-    let text: String
-    let confidence: Double?
-    let uncertain: Bool
-    let uncertainRanges: [NSRange]
+    private(set) var text = ""
+    private(set) var uncertainRanges: [NSRange] = []
+    private var scoreCount = 0
+    private var segmentCount = 0
+    private var scoreSum = 0.0
 
-    init?(_ transcription: SFTranscription) {
+    var confidence: Double? {
+        guard scoreCount > 0, scoreCount >= segmentCount - scoreCount else { return nil }
+        return Double(Float(scoreSum / Double(scoreCount)))
+    }
+
+    var uncertain: Bool { confidence.map { $0 < Double(Self.minimumConfidence) } ?? true }
+
+    mutating func appendPreview(_ snippet: String) {
+        text = joinedSpeech(text, snippet)
+    }
+
+    mutating func append(_ transcription: SFTranscription, text snippet: String) {
         let formatted = transcription.formattedString
-        let text = formatted.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return nil }
-        self.text = text
-
         // Apple ranges refer to the original UTF-16 string before whitespace trimming.
         let textStart = (formatted as NSString).rangeOfCharacter(from: .whitespacesAndNewlines.inverted).location
-        let textLength = text.utf16.count
+        let textLength = snippet.utf16.count
+        let offset = text.isEmpty ? 0 : text.utf16.count + 1
         let segments = transcription.segments
-        var scoreCount = 0
-        var scoreSum = 0.0
-        var ranges: [NSRange] = []
+        // A final part without segments still contributes unknown evidence to the merged take.
+        segmentCount += segments.isEmpty ? max(1, snippet.split(whereSeparator: \.isWhitespace).count) : segments.count
         for segment in segments {
             let score = segment.confidence
             // A score of zero indicates no recognition for this segment.
@@ -121,21 +182,12 @@ private struct SpeechTranscript {
                 scoreCount += 1
                 scoreSum += Double(score)
             }
-            if ranges.count < Self.maximumRangeCount, (!hasScore || score < Self.minimumConfidence),
-               let range = Self.displayRange(for: segment, in: text, start: textStart, length: textLength) {
-                ranges.append(range)
+            if uncertainRanges.count < Self.maximumRangeCount, (!hasScore || score < Self.minimumConfidence),
+               let range = Self.displayRange(for: segment, in: snippet, start: textStart, length: textLength) {
+                uncertainRanges.append(NSRange(location: offset + range.location, length: range.length))
             }
         }
-        uncertainRanges = ranges
-
-        guard scoreCount > 0, scoreCount >= segments.count - scoreCount else {
-            confidence = nil
-            uncertain = true
-            return
-        }
-        let average = Float(scoreSum / Double(scoreCount))
-        confidence = Double(average)
-        uncertain = average < Self.minimumConfidence
+        text = joinedSpeech(text, snippet)
     }
 
     private static func displayRange(for segment: SFTranscriptionSegment, in text: String, start: Int, length: Int) -> NSRange? {
@@ -160,9 +212,13 @@ private final class SpeechRecording {
     var restoreAudioSession: (() -> Void)?
     var recognizer: SFSpeechRecognizer?
     var task: SFSpeechRecognitionTask?
+    var generation = 0
     var recognitionDone = true
+    var recognitionIncomplete = false
     var hasAudio = false
-    var transcript: SpeechTranscript?
+    var transcript = SpeechTranscript()
+    var preview = SpeechPreview()
+    var lastCaption = ""
     var timeLimit: DispatchWorkItem?
     var finalDeadline: DispatchWorkItem?
     var cleanupDeadline: DispatchWorkItem?
@@ -183,7 +239,7 @@ private final class SpeechRecording {
             hasAudio = result.hasAudio
             if !result.fileWasOpen {
                 recognitionDone = true
-                transcript = nil
+                recognitionIncomplete = true
             }
             self.sink = nil
         }
@@ -336,28 +392,14 @@ final class OwnWordsSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
             }
             let file = try AVAudioFile(forWriting: recording.url, settings: output.settings,
                                        commonFormat: output.commonFormat, interleaved: output.isInterleaved)
-            let request = recognizer.map { _ in SFSpeechAudioBufferRecognitionRequest() }
-            request?.requiresOnDeviceRecognition = true
-            request?.shouldReportPartialResults = true
-            request?.taskHint = .dictation
-            if #available(iOS 16, *) { request?.addsPunctuation = true }
-
-            let sink = SpeechRecordingSink(file: file, converter: converter, speechRequest: request)
+            let sink = SpeechRecordingSink(file: file, converter: converter)
             recording.sink = sink
             engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
                 sink.append(buffer)
             }
             recording.engine = engine
-            if let recognizer, let request {
-                recording.recognizer = recognizer
-                recording.recognitionDone = false
-                recording.task = recognizer.recognitionTask(with: request) { [weak self, weak recording] result, error in
-                    DispatchQueue.main.async {
-                        guard let self, let recording, self.current === recording else { return }
-                        self.speechUpdated(recording, result: result, failed: error != nil)
-                    }
-                }
-            }
+            recording.recognizer = recognizer
+            let localRecognition = startRecognition(recording)
             engine.prepare()
             try engine.start()
 
@@ -367,28 +409,91 @@ final class OwnWordsSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
             }
             recording.timeLimit = limit
             DispatchQueue.main.asyncAfter(deadline: .now() + 180, execute: limit)
-            recording.startCall?.resolve(["localRecognition": request != nil])
+            recording.startCall?.resolve(["localRecognition": localRecognition])
             recording.startCall = nil
         } catch {
             failStart(recording, message: "无法开始录音，请检查麦克风后重试。")
         }
     }
 
+    private func startRecognition(_ recording: SpeechRecording) -> Bool {
+        guard let recognizer = recording.recognizer, let sink = recording.sink,
+              recognizer.supportsOnDeviceRecognition, recognizer.isAvailable else { return false }
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.requiresOnDeviceRecognition = true
+        request.shouldReportPartialResults = true
+        request.taskHint = .dictation
+        if #available(iOS 16, *) { request.addsPunctuation = true }
+
+        recording.generation += 1
+        let generation = recording.generation
+        let task = recognizer.recognitionTask(with: request) { [weak self, weak recording] result, error in
+            DispatchQueue.main.async {
+                guard let self, let recording, self.current === recording,
+                      recording.generation == generation else { return }
+                self.speechUpdated(recording, result: result, failed: error != nil)
+            }
+        }
+        guard sink.setSpeechRequest(request) else {
+            task.cancel()
+            return false
+        }
+        recording.task = task
+        recording.recognitionDone = false
+        return true
+    }
+
     private func speechUpdated(_ recording: SpeechRecording, result: SFSpeechRecognitionResult?, failed: Bool) {
         guard !recording.recognitionDone else { return }
-        let transcription = result?.bestTranscription
-        if failed || result?.isFinal == true {
+        if failed {
             recording.recognitionDone = true
-            recording.sink?.stopSpeech()
-            if !failed, recording.engine == nil, let transcription {
-                recording.transcript = SpeechTranscript(transcription)
+            recording.recognitionIncomplete = true
+            recording.sink?.setSpeechRequest(nil)
+            resolveIfReady(recording)
+            return
+        }
+        guard let result else { return }
+        let transcription = result.bestTranscription
+        let text = transcription.formattedString.trimmingCharacters(in: .whitespacesAndNewlines)
+        recording.preview.update(text, timing: timing(of: result), now: ProcessInfo.processInfo.systemUptime, final: result.isFinal)
+        if result.isFinal {
+            recording.recognitionDone = true
+            let hasWords = !recording.preview.text.isEmpty
+            if text.isEmpty || recording.preview.hasUnconfirmedPrefix {
+                recording.recognitionIncomplete = true
+                recording.transcript.appendPreview(recording.preview.text)
+            } else {
+                recording.transcript.append(transcription, text: text)
             }
-            // A final result while the microphone is still open can omit later speech.
+            recording.preview = SpeechPreview()
+
+            // Some recognizers finish at a pause while this take is still recording.
+            if recording.engine != nil, !hasWords || !startRecognition(recording) {
+                recording.recognitionIncomplete = true
+                recording.sink?.setSpeechRequest(nil)
+            }
             resolveIfReady(recording)
         }
-        if let text = transcription?.formattedString, !text.isEmpty, recording.engine != nil {
-            notifyListeners("partialTranscript", data: ["sessionId": recording.id, "text": text])
+        guard recording.engine != nil else { return }
+        let caption = joinedSpeech(recording.transcript.text, recording.preview.text)
+        if !caption.isEmpty, caption != recording.lastCaption {
+            recording.lastCaption = caption
+            notifyListeners("partialTranscript", data: ["sessionId": recording.id, "text": caption])
         }
+    }
+
+    private func timing(of result: SFSpeechRecognitionResult) -> Range<TimeInterval>? {
+        if let metadata = result.speechRecognitionMetadata {
+            let start = metadata.speechStartTimestamp
+            let end = start + metadata.speechDuration
+            if start.isFinite, start >= 0, end.isFinite, end > start { return start..<end }
+        }
+        let segments = result.bestTranscription.segments
+        guard let first = segments.first, let last = segments.last,
+              first.timestamp.isFinite, first.timestamp >= 0, first.duration > 0,
+              last.timestamp >= first.timestamp, last.duration > 0 else { return nil }
+        let end = last.timestamp + last.duration
+        return end.isFinite ? first.timestamp..<end : nil
     }
 
     private func finish(_ call: CAPPluginCall) {
@@ -412,6 +517,7 @@ final class OwnWordsSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
         let deadline = DispatchWorkItem { [weak self, weak recording] in
             guard let self, let recording, self.current === recording else { return }
             recording.recognitionDone = true
+            recording.recognitionIncomplete = true
             recording.task?.cancel()
             self.resolveIfReady(recording)
         }
@@ -441,18 +547,20 @@ final class OwnWordsSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("未录到有效声音，请重试。")
             return
         }
+        let needsServer = recording.recognitionIncomplete || recording.transcript.text.isEmpty
         var payload: [String: Any] = [
             "audioBase64": audio.base64EncodedString(),
             "mimeType": "audio/wav",
             "filename": "practice.wav",
-            "transcript": recording.transcript?.text ?? "",
-            "needsServer": recording.transcript == nil,
-            "uncertain": recording.transcript?.uncertain ?? true
+            "transcript": joinedSpeech(recording.transcript.text, recording.preview.text),
+            "needsServer": needsServer,
+            "uncertain": needsServer || recording.transcript.uncertain
         ]
-        if let confidence = recording.transcript?.confidence {
+        if !needsServer, let confidence = recording.transcript.confidence {
             payload["confidence"] = confidence
         }
-        if let ranges = recording.transcript?.uncertainRanges, !ranges.isEmpty {
+        let ranges = recording.transcript.uncertainRanges
+        if !needsServer, !ranges.isEmpty {
             payload["uncertainRanges"] = ranges.map { ["start": $0.location, "length": $0.length] }
         }
         call.resolve(payload)

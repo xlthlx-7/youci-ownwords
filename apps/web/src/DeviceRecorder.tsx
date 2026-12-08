@@ -120,7 +120,7 @@ export function DeviceRecorder({disabled,again,beforeStart,onStarted,onStartErro
       if(active.current!==recording)return;
 
       const preview=await speech.addListener('partialTranscript',event=>{
-        if(active.current===recording&&event.sessionId===recording.sessionId&&recording.started){
+        if(active.current===recording&&event.sessionId===recording.sessionId&&recording.started&&event.text.trim()){
           onCaption(event.text,recording.attemptId);
         }
       });

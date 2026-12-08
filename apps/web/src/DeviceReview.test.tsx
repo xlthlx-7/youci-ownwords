@@ -176,7 +176,7 @@ it('restores persisted UTF-16 marks and still asks for whole-sentence confirmati
   expect(trainingApi.evaluatePractice).not.toHaveBeenCalled();
 });
 
-it('keeps the recording and partial caption, and only queues fallback when requested',async()=>{
+it('keeps cumulative captions through a pause and preserves the take for explicit server fallback',async()=>{
   const implementation=vi.mocked(request).getMockImplementation()!;
   const uploads:FormData[]=[];
   vi.mocked(request).mockImplementation(async(path,options)=>{
@@ -186,15 +186,27 @@ it('keeps the recording and partial caption, and only queues fallback when reque
     }
     return implementation(path,options);
   });
-  speech.stop.mockResolvedValueOnce({...clip,transcript:'I handled',needsServer:true});
-  mount();fireEvent.click(await start());
-  const fallback=await screen.findByRole('button',{name:'用服务器转写'});
+  speech.stop.mockResolvedValueOnce({...clip,transcript:'',needsServer:true});
+  mount();
+  const stop=await start();
+  const {sessionId}=speech.start.mock.calls[0][0];
+  act(()=>events.partialTranscript({sessionId,text:'I handled'}));
   expect(screen.getByText('I handled')).toBeTruthy();
+  for(const text of ['', '  \n ']){
+    act(()=>events.partialTranscript({sessionId,text}));
+    expect(screen.getByText('I handled')).toBeTruthy();
+  }
+  const resumed='I handled the handover with my team.';
+  act(()=>events.partialTranscript({sessionId,text:resumed}));
+  expect(screen.getByText(resumed)).toBeTruthy();
+  fireEvent.click(stop);
+  const fallback=await screen.findByRole('button',{name:'用服务器转写'});
+  expect(screen.getByText(resumed)).toBeTruthy();
   expect((await screen.findByLabelText('录音回放')).getAttribute('src')).toBe('blob:device-recording');
   expect(uploads).toHaveLength(0);
   fireEvent.click(fallback);
   const retry=await screen.findByRole('button',{name:'重试服务器转写'});
-  expect(screen.getByText('I handled')).toBeTruthy();
+  expect(screen.getByText(resumed)).toBeTruthy();
   expect(screen.getByLabelText('录音回放')).toBeTruthy();
   fireEvent.click(retry);
   await waitFor(()=>expect(uploaded).toHaveLength(1));
