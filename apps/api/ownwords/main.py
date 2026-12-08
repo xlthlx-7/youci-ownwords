@@ -18,6 +18,7 @@ from ownwords.schemas import ExpressionBatchCreate, ExpressionCreate, Expression
 from ownwords.services import problem, serialize, find_expression, payload_hash, apply_fields, iso
 from ownwords.worker import worker_alive
 from ownwords.ai import router as ai_router
+from ownwords.batch_enrich import router as batch_enrich_router
 from ownwords.training import router as training_router, get_attempt, get_unit
 from ownwords.preview import router as preview_router
 from ownwords.scenes import router as scenes_router
@@ -98,6 +99,7 @@ def create_app(settings: Settings | None = None):
     app.state.session_factory = factory
     app.state.settings = settings
     app.state.text_provider = None
+    app.include_router(batch_enrich_router)
     app.include_router(ai_router)
     app.include_router(training_router)
     from ownwords.practice_preparation import router as practice_router

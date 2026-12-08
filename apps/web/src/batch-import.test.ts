@@ -1,5 +1,6 @@
 import {describe,expect,it} from 'vitest';
-import {parseBatchImport} from './batch-import';
+import {batchExpressionInput,batchHighlightTerms,batchMetadataError,mergeBatchEnrichment,parseBatchImport,withBatchSentences} from './batch-import';
+import type {BatchEnrichmentResult} from './api';
 
 describe('batch material import',()=>{
   it('keeps ordered headings and exact source, excluding the introduction and practice note',()=>{
@@ -42,5 +43,54 @@ describe('batch material import',()=>{
   it('rejects an unstructured paste and oversized individual topics',()=>{
     expect(()=>parseBatchImport('这里是正文。\nI have no headings.')).toThrow('编号或 Markdown 标题');
     expect(()=>parseBatchImport(`1. 题目\n${'句'.repeat(5_001)}`)).toThrow('超过 5,000 字符');
+  });
+});
+
+describe('batch AI enrichment preview',()=>{
+  const source='1. 突发情况｜What did you do?\n> I took ownership. I checked the report.\n我主动负责。';
+  const original=()=>parseBatchImport(source).items[0];
+  const enrichment:BatchEnrichmentResult={
+    sentences:[{en:'I led the whole project.',zh:'我负责了整个项目。'},{en:'I checked the report.',zh:'我核对了报告。'}],
+    scenes:['工作 / 项目讨论'],tags:['主动担责'],words:['take ownership','check the report'],
+    learning_support:{
+      outline_zh:['主动承担责任，核对报告'],keywords_en:['ownership'],question_en:'What did you do?',
+      paragraphs:[[0,1]],chunks:[{sentence_index:0,text:'took ownership',meaning_zh:'主动负责'},{sentence_index:1,text:'checked the report',meaning_zh:'核对报告'}],
+      target_usages:[{sentence_index:0,word:'take ownership',quote:'took ownership'},{sentence_index:1,word:'check the report',quote:'checked the report'}],
+    },
+    warnings:['请核对第二句。'],
+  };
+
+  it('only fills blank translations and keeps the title, source, and manually selected metadata',()=>{
+    const draft=mergeBatchEnrichment({...original(),tags:['自己的标签'],scenes:[]},enrichment);
+    expect(draft.sentences).toEqual([
+      {en:'I took ownership.',zh:'我主动负责。'},{en:'I checked the report.',zh:'我核对了报告。'},
+    ]);
+    expect(draft.original_text).toBe(source);
+    expect(draft.title).toBe('突发情况｜What did you do?');
+    expect(draft.scenes).toEqual([]);
+    expect(draft.tags).toEqual(['自己的标签']);
+    expect(draft.aiWarnings).toEqual(enrichment.warnings);
+    expect(batchHighlightTerms(draft,0)).toContain('took ownership');
+    expect(()=>mergeBatchEnrichment(draft,{...enrichment,sentences:[]})).toThrow('句数');
+  });
+
+  it('updates highlight references after row removal and drops references to a removed word',()=>{
+    const draft=mergeBatchEnrichment(original(),enrichment);
+    const edited=withBatchSentences(draft,[draft.sentences[1]]);
+    expect(batchExpressionInput(edited).learning_support?.paragraphs).toEqual([[0]]);
+    expect(batchExpressionInput(edited).learning_support?.target_usages).toEqual([
+      {sentence_index:0,word:'check the report',quote:'checked the report'},
+    ]);
+    expect(batchExpressionInput({...edited,words:[]}).learning_support?.target_usages).toEqual([]);
+    expect(batchHighlightTerms({...edited,words:[]},0)).toEqual([]);
+  });
+
+  it('normalizes edited labels and validates the two-level scene rule before saving',()=>{
+    const edited={...original(),scenes:[' 工作 ／  项目讨论', '工作 / 项目讨论'],tags:[' 主动担责 ','主动担责'],words:['Take Ownership','take ownership']};
+    expect(batchMetadataError(edited)).toBe('');
+    expect(batchMetadataError({...edited,scenes:['工作 / 会议 / 进度']})).toContain('两层');
+    expect(batchExpressionInput(edited)).toMatchObject({
+      scenes:['工作 / 项目讨论'],tags:['主动担责'],words:['Take Ownership'],
+    });
   });
 });

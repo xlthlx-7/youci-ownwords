@@ -18,6 +18,15 @@ export interface ExpressionInput {
   title: string; source: Source; memory_anchor?:string;word_bank_id?:string;bank_word?:string; task: string; original_text: string; tags?:string[]; scenes: string[]; words: string[];
   sentences: { en: string; zh: string }[]; learning_support?:LearningSupport|null;
 }
+type BatchEnrichmentInput = Pick<ExpressionInput,'title'|'task'|'original_text'|'sentences'>;
+export interface BatchEnrichmentResult {
+  sentences: BatchEnrichmentInput['sentences'];
+  scenes: string[];
+  tags: string[];
+  words: string[];
+  learning_support: LearningSupport|null;
+  warnings: string[];
+}
 export interface Stats { expressions: number; scenes: number; words: number }
 export interface SystemStatus { mobile_access?:boolean; mobile_network?:'lan'|'tailscale'|'server'|null; app: string; stage: string; mode: string; data_persistent: boolean; transcription: {configured: boolean; provider:'local'|'cloud'; preview_available:boolean; worker_running: boolean;device_transcript_available?:boolean}; text_ai: {implemented: boolean; configured:boolean} }
 export interface CollectedWord {id:string;text:string;meaning:string;expression_count:number;collected_at:string;banks:{id:string;name:string}[];tags?:{id:string;name:string}[];learning_bank_id?:string}
@@ -84,5 +93,13 @@ export const api = {
   saveBatch: (items:ExpressionInput[],clientId:string)=>request<{items:Expression[]}>('/api/v1/expressions/batch',{
     method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_request_id:clientId,items}),
   }),
+  enrichBatchItem: ({title,task,original_text,sentences}:BatchEnrichmentInput,clientId:string,signal?:AbortSignal)=>
+    request<BatchEnrichmentResult>('/api/v1/ai/batch-enrich',{
+      method:'POST',headers:{'Content-Type':'application/json'},signal,
+      body:JSON.stringify({
+        client_request_id:clientId,title:title.trim(),task:task.trim(),original_text:original_text.trim(),
+        sentences:sentences.map(({en,zh})=>({en:en.trim(),zh:zh.trim()})),
+      }),
+    }),
 };
 export const sourceNames: Record<Source,string> = {word:'词汇练习',scene:'场景练习',custom:'自定义练习'};

@@ -4,7 +4,7 @@ import {act,cleanup,fireEvent,render,screen,waitFor,within} from '@testing-libra
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {BatchImport} from './BatchImport';
 import {api,ApiError} from './api';
-import type {Expression} from './api';
+import type {BatchEnrichmentResult,Expression} from './api';
 
 const text=`**1. 自我介绍｜Tell me about yourself**
 
@@ -37,7 +37,14 @@ function fixSecondSection(){
  fireEvent.change(second.getByLabelText('中文'),{target:{value:'项目改变了方向。'}});
 }
 
-beforeEach(()=>localStorage.clear());
+beforeEach(()=>{
+ localStorage.clear();
+ vi.spyOn(api,'system').mockResolvedValue({
+  app:'有词',stage:'test',mode:'local',data_persistent:true,
+  text_ai:{implemented:true,configured:true},
+  transcription:{configured:false,provider:'cloud',preview_available:false,worker_running:false},
+ });
+});
 afterEach(()=>{cleanup();vi.restoreAllMocks()});
 
 it('previews both languages, accepts corrections and starts each saved section with its first sentence',async()=>{
@@ -77,4 +84,88 @@ it('retries the identical batch after a lost response and preserves all correcti
  fireEvent.click(screen.getByRole('button',{name:'重试保存'}));
  await waitFor(()=>expect(save).toHaveBeenCalledTimes(2));
  expect(save.mock.calls[1]).toEqual(save.mock.calls[0]);
+});
+
+function filled(sentences:BatchEnrichmentResult['sentences'],words:string[]=[]):BatchEnrichmentResult{
+ return {sentences,scenes:['工作 / 求职面试'],tags:['介绍经历'],words,learning_support:null,warnings:[]};
+}
+
+it('enriches each item after the user taps AI, previews metadata, and saves the corrected batch in order',async()=>{
+ const enrich=vi.spyOn(api,'enrichBatchItem')
+  .mockResolvedValueOnce(filled([{en:'A rewritten answer.',zh:'改写后的中文。'},{en:'Another rewritten answer.',zh:'替代句。'}],['product development']))
+  .mockResolvedValueOnce(filled([{en:'The project changed direction.',zh:'项目改变了方向。'}],['changed direction']));
+ const save=vi.spyOn(api,'saveBatch').mockResolvedValue({items:[
+  material('first','自我介绍',['opening','next']),material('second','项目难点',['challenge']),
+ ]});
+ mount();
+ preview();
+ expect(enrich).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'AI 补齐全部'}));
+ await screen.findByText('已处理 2 / 2 份');
+ expect(enrich.mock.calls.map(([item])=>item.title)).toEqual([
+  '自我介绍｜Tell me about yourself','项目难点｜Tell me about a challenge',
+ ]);
+ expect(screen.getAllByText('product development',{selector:'mark'}).length).toBeGreaterThan(0);
+ expect(screen.queryByText('待核对',{exact:true})).toBeNull();
+ fireEvent.click(screen.getByText('自我介绍｜Tell me about yourself',{selector:'strong'}));
+ const first=within(screen.getByRole('group',{name:'第 1 份材料'}));
+ expect(first.getByLabelText('场景分类')).toHaveProperty('value','工作 / 求职面试');
+ expect(first.getByLabelText('表达标签')).toHaveProperty('value','介绍经历');
+ expect(first.getByLabelText('重点词汇 / 词组')).toHaveProperty('value','product development');
+ fireEvent.change(first.getByLabelText('表达标签'),{target:{value:'个人简介\n工作背景'}});
+ fireEvent.click(screen.getByRole('button',{name:'保存 2 份材料'}));
+ await screen.findByRole('heading',{name:'已保存 2 份材料'});
+ expect(save).toHaveBeenCalledWith([
+  expect.objectContaining({tags:['个人简介','工作背景'],scenes:['工作 / 求职面试'],words:['product development'],sentences:[
+   {en:'I work in product development.',zh:'我从事产品开发。'},{en:'I also speak with customers.',zh:'我也和客户沟通。'},
+  ]}),
+  expect.objectContaining({tags:['介绍经历'],words:['changed direction'],sentences:[
+   {en:'The project changed direction.',zh:'项目改变了方向。'},
+  ]}),
+ ],expect.any(String));
+});
+
+it('retries only the failed item and recovers an uncertain response with the same request ID',async()=>{
+ const first=filled([{en:'I work in product development.',zh:'我从事产品开发。'},{en:'I also speak with customers.',zh:'我也和客户沟通。'}]);
+ const second=filled([{en:'The project changed direction.',zh:'项目改变了方向。'}]);
+ const enrich=vi.spyOn(api,'enrichBatchItem')
+  .mockRejectedValueOnce(new ApiError(0,'NETWORK_ERROR','连接中断'))
+  .mockResolvedValueOnce(second)
+  .mockResolvedValueOnce(first);
+ const view=mount();
+ preview();
+ fireEvent.click(screen.getByRole('button',{name:'AI 补齐全部'}));
+ await screen.findByText('已处理 2 / 2 份');
+ expect(screen.getByText('连接中断')).toBeTruthy();
+ expect(screen.getByText('项目改变了方向。',{selector:'span'})).toBeTruthy();
+ view.unmount();
+ mount();
+ const row=screen.getByText('自我介绍｜Tell me about yourself',{selector:'strong'}).closest('li')!;
+ fireEvent.click(within(row).getByRole('button',{name:/重试 AI 补齐/}));
+ await screen.findByText('已处理 1 / 1 份');
+ expect(enrich).toHaveBeenCalledTimes(3);
+ expect(enrich.mock.calls[2][0].title).toBe(enrich.mock.calls[0][0].title);
+ expect(enrich.mock.calls[2][0].sentences).toEqual(enrich.mock.calls[0][0].sentences);
+ expect(enrich.mock.calls[2][1]).toBe(enrich.mock.calls[0][1]);
+ expect(screen.queryByText('连接中断')).toBeNull();
+ expect(screen.getByText('项目改变了方向。',{selector:'span'})).toBeTruthy();
+});
+
+it('keeps enrichment for unchanged items when part of the original paste is edited',async()=>{
+ const enrich=vi.spyOn(api,'enrichBatchItem')
+  .mockResolvedValueOnce(filled([{en:'I work in product development.',zh:'我从事产品开发。'},{en:'I also speak with customers.',zh:'我也和客户沟通。'}],['product development']))
+  .mockResolvedValueOnce(filled([{en:'The project changed direction.',zh:'项目改变了方向。'}]))
+  .mockResolvedValueOnce(filled([{en:'I flagged a risk.',zh:'我指出了一个风险。'}],['flagged a risk']));
+ mount();
+ preview();
+ fireEvent.click(screen.getByRole('button',{name:'AI 补齐全部'}));
+ await screen.findByText('已处理 2 / 2 份');
+ fireEvent.click(screen.getByRole('button',{name:'修改原文'}));
+ fireEvent.change(screen.getByLabelText('粘贴中英对照材料'),{target:{value:text.replace('The project changed direction.','I flagged a risk.')}});
+ fireEvent.click(screen.getByRole('button',{name:'预览拆分'}));
+ expect(screen.getAllByText('product development',{selector:'mark'}).length).toBeGreaterThan(0);
+ fireEvent.click(screen.getByRole('button',{name:'AI 补齐全部'}));
+ await screen.findByText('已处理 1 / 1 份');
+ expect(enrich).toHaveBeenCalledTimes(3);
+ expect(enrich.mock.calls[2][0].sentences).toEqual([{en:'I flagged a risk.',zh:''}]);
 });
