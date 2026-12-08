@@ -21,3 +21,29 @@ it('offers a direct review action for the selected scene',async()=>{
  await waitFor(()=>expect(call).toHaveBeenCalledWith('/api/v1/practice/queue?scene_path='+encodeURIComponent('工作 / 项目讨论')));
  expect(JSON.parse(localStorage.getItem('ownwords:sentence-queue')!)[0].scene_path).toBe('工作 / 项目讨论');window.location.hash='';
 });
+
+it('keeps the unclassified entry visible with no saved scene categories',async()=>{
+ setup();
+ vi.mocked(api.names).mockResolvedValue({version:'empty',items:[],unclassified_count:1});
+ mount();
+ const rail=await screen.findByRole('navigation',{name:'一级场景'});
+ expect(rail.querySelector('a')?.getAttribute('href')).toBe('#library/scenes/unclassified');
+ expect(screen.getByRole('link',{name:'未归类 1 份表达'})).toBeTruthy();
+ expect(screen.queryByRole('link',{name:'词汇 / 词组'})).toBeNull();
+});
+
+it('lists and searches unclassified expressions without sending a scene or tag filter',async()=>{
+ setup();
+ const expression={id:'e',title:'调整会议',source:'custom' as const,task:'',original_text:'',revision:1,
+  scenes:[],words:[],sentences:[{id:'s',position:0,en:'I moved the meeting.',zh:'我调整了会议时间。'}],
+  created_at:'2026-01-01',updated_at:'2026-01-01',training_status:'not_started' as const,training_summary:[],learning_support:null,
+ };
+ vi.spyOn(api,'unclassified').mockResolvedValue({items:[expression],total:1});
+ mount('unclassified');
+ await screen.findByRole('link',{name:'调整会议'});
+ expect(api.unclassified).toHaveBeenCalledWith('',0);
+ fireEvent.change(screen.getByRole('searchbox',{name:'搜索关联材料'}),{target:{value:'会议'}});
+ await waitFor(()=>expect(api.unclassified).toHaveBeenCalledWith('会议',0));
+ expect(api.list).not.toHaveBeenCalled();
+ expect(screen.queryByRole('navigation',{name:'表达标签'})).toBeNull();
+});

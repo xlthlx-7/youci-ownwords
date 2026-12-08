@@ -34,7 +34,7 @@ def commit(db):
 def tags(db=Depends(session)):
     counts = dict(db.execute(select(ExpressionTag.tag_id, func.count(ExpressionTag.expression_id))
         .join(Expression, Expression.id == ExpressionTag.expression_id)
-        .where(Expression.owner_id == current_owner()).group_by(ExpressionTag.tag_id)).all())
+        .where(Expression.owner_id == current_owner(), Expression.deleted_at.is_(None)).group_by(ExpressionTag.tag_id)).all())
     rows = db.scalars(select(Tag).where(Tag.owner_id == current_owner()).order_by(Tag.normalized_name)).all()
     return {'items': [{'id': t.id, 'name': t.name, 'expression_count': counts.get(t.id, 0)} for t in rows]}
 
@@ -61,7 +61,7 @@ def rename_tag(tag_id: str, payload: TagRename, db=Depends(session)):
     if db.scalar(select(Tag.id).where(Tag.owner_id == current_owner(), Tag.id != tag.id, Tag.normalized_name == payload.name.casefold())):
         problem(409, 'TAG_EXISTS', '已有同名标签，请更换名称')
     if tag.name != payload.name:
-        for expression in db.scalars(select(Expression).where(Expression.owner_id == current_owner(), Expression.tags.any(Tag.id == tag.id))):
+        for expression in db.scalars(select(Expression).where(Expression.owner_id == current_owner(), Expression.deleted_at.is_(None), Expression.tags.any(Tag.id == tag.id))):
             expression.revision += 1
         tag.name = payload.name
         tag.normalized_name = payload.name.casefold()

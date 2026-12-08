@@ -1,5 +1,6 @@
-import {expect,it} from 'vitest';
+import {expect,it,vi} from 'vitest';
 import {parseWords} from './WordBanks';
+import {wordApi} from './word-api';
 it('previews quoted CSV, tabs and duplicates without altering existing words',()=>{
  const existing=[{text:'Clarify',meaning:'澄清'}];
  expect(parseWords('\ufeffclarify,说明\n"follow up","跟进,追踪"\nalign\t达成一致\nALIGN,一致',existing)).toEqual({duplicate:2,words:[{text:'follow up',meaning:'跟进,追踪'},{text:'align',meaning:'达成一致'}]});
@@ -9,4 +10,18 @@ it('rejects incomplete rows and oversized imports before saving',()=>{
  expect(()=>parseWords('word',[])).toThrow('第 1 行');
  expect(()=>parseWords('word,',[])).toThrow();
  expect(()=>parseWords('extra,额外',Array.from({length:500},(_,i)=>({text:String(i),meaning:'词'})))).toThrow('500');
+});
+
+it('only sends editable word data when updating or copying a bank',async()=>{
+ const words=[{text:'align',meaning:'达成一致',question:'Who do you align with?',saved_count:2}];
+ const bank={id:'bank',name:'词库',word_count:1,builtin:false,words,next_word:null};
+ const fetch=vi.spyOn(globalThis,'fetch').mockImplementation(async()=>new Response('{}'));
+ try{
+  await wordApi.update(bank,'重命名',words);
+  await wordApi.add('副本',words,'request-id');
+  for(const [,options] of fetch.mock.calls){
+   expect(JSON.parse(String(options?.body)).words).toEqual([{text:'align',meaning:'达成一致',question:'Who do you align with?'}]);
+  }
+  expect(fetch).toHaveBeenCalledTimes(2);
+ }finally{fetch.mockRestore()}
 });

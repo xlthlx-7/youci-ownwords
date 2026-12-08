@@ -87,16 +87,18 @@ def commit(db):
 @router.get('')
 def list_scenes(db=Depends(session)):
     rows = list(db.scalars(select(Scene).where(Scene.owner_id == current_owner()).order_by(Scene.name)))
+    active = (Expression.owner_id == current_owner(), Expression.deleted_at.is_(None))
     counts = dict(db.execute(select(ExpressionScene.scene_id, func.count(ExpressionScene.expression_id))
         .join(Expression, Expression.id == ExpressionScene.expression_id)
-        .where(Expression.owner_id == current_owner()).group_by(ExpressionScene.scene_id)).all())
+        .where(*active).group_by(ExpressionScene.scene_id)).all())
     pairs=db.execute(select(ExpressionScene.scene_id,Tag.id,Tag.name).join(Expression,Expression.id==ExpressionScene.expression_id)
         .join(ExpressionTag,ExpressionTag.expression_id==Expression.id).join(Tag,Tag.id==ExpressionTag.tag_id)
-        .where(Expression.owner_id==current_owner(),Tag.owner_id==current_owner())).all()
+        .where(*active,Tag.owner_id==current_owner())).all()
+    unclassified_count = db.scalar(select(func.count()).select_from(Expression).where(*active, ~Expression.scenes.any()))
     tags={}
     for sid,tid,name in pairs: tags.setdefault(sid,{})[tid]={'id':tid,'name':name}
     return {'items': [{'id': s.id, 'name': s.name, 'expression_count': counts.get(s.id, 0), 'tags':list(tags.get(s.id,{}).values())} for s in rows],
-            'version': version(rows)}
+            'version': version(rows), 'unclassified_count': unclassified_count}
 
 
 @router.post('', status_code=201)
@@ -130,7 +132,7 @@ def change_scene(payload: SceneMove, db=Depends(session)):
         return {'path': target}
     # Preserve implicit ancestors when their last child moves away.
     old_parents = prefixes(source)[:-1]
-    expressions = db.scalars(select(Expression).where(Expression.owner_id == current_owner(),
+    expressions = db.scalars(select(Expression).where(Expression.owner_id == current_owner(), Expression.deleted_at.is_(None),
         Expression.scenes.any(Scene.id.in_(changes)))).all()
     for expression in expressions:
         expression.revision += 1  # Prevent a stale material editor restoring the old paths.

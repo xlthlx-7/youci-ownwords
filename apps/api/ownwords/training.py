@@ -4,16 +4,17 @@ import hashlib
 import json
 import re
 from fastapi import APIRouter, Request, Query
-from sqlalchemy import select, update
+from sqlalchemy import select, update, text
 from sqlalchemy.exc import IntegrityError
 from ownwords.keyword_feedback import check_keywords, tokens
 from ownwords.practice_summary import practice_summary,explicit_hints,record_is_eligible
 
-from ownwords.models import TrainingUnit, TrainingAttempt, TrainingProgress, PracticeRecord, Job, AiRequest, now
+from ownwords.models import Expression, TrainingUnit, TrainingAttempt, TrainingProgress, PracticeRecord, Job, AiRequest, now
 from ownwords.services import find_expression, problem, iso
 from ownwords.training_schemas import AttemptCreate, AnswerCheck, Prepare, CueResult, DrillAnswer, Evaluation
 from ownwords.providers.text import CloudTextProvider
 from ownwords.providers.transcription import ProviderError
+from ownwords.word_learning import remember_expression_learning
 
 router = APIRouter(prefix='/api/v1')
 EVALUATION_PROMPT = '''你是有词的英语表达教练。只评价提供的英文转写，不评价发音或口音，不编造识别置信度。
@@ -36,14 +37,19 @@ from ownwords.training_units import sync_units
 
 
 def get_unit(db, unit_id, active=True):
-    unit = db.scalar(select(TrainingUnit).where(TrainingUnit.id==unit_id,TrainingUnit.owner_id==current_owner()))
+    unit = db.scalar(select(TrainingUnit).join(Expression, Expression.id==TrainingUnit.expression_id).where(
+        TrainingUnit.id==unit_id, TrainingUnit.owner_id==current_owner(),
+        Expression.owner_id==current_owner(), Expression.deleted_at.is_(None)))
     if not unit: problem(404,'NOT_FOUND','练习单位不存在')
     if active and not unit.active: problem(409,'MATERIAL_CHANGED','材料正文已修改，请回到材料重新开始；历史尝试仍保留')
     return unit
 
 
 def get_attempt(db, attempt_id):
-    attempt = db.scalar(select(TrainingAttempt).where(TrainingAttempt.id==attempt_id,TrainingAttempt.owner_id==current_owner()))
+    attempt = db.scalar(select(TrainingAttempt).join(TrainingUnit, TrainingUnit.id==TrainingAttempt.unit_id)
+        .join(Expression, Expression.id==TrainingUnit.expression_id).where(
+            TrainingAttempt.id==attempt_id, TrainingAttempt.owner_id==current_owner(),
+            Expression.owner_id==current_owner(), Expression.deleted_at.is_(None)))
     if not attempt: problem(404,'NOT_FOUND','练习记录不存在')
     return attempt
 
@@ -135,11 +141,11 @@ def prepare(expression_id:str,payload:Prepare,request:Request):
 
 @router.get('/practice/queue')
 def sentence_queue(request:Request,scene_path:str=Query(default='',max_length=40)):
-    from ownwords.models import Expression,Scene
+    from ownwords.models import Scene
     from ownwords.scenes import path_parts,prefixes
     from sqlalchemy import and_,or_
     with request.app.state.session_factory() as db:
-        statement=select(Expression).where(Expression.owner_id==current_owner())
+        statement=select(Expression).where(Expression.owner_id==current_owner(), Expression.deleted_at.is_(None))
         scope=''
         if scene_path:
             key=' / '.join(path_parts(scene_path)).casefold()
@@ -182,7 +188,7 @@ def create_attempt(payload:AttemptCreate,request:Request):
         previous=db.scalar(select(TrainingAttempt).where(TrainingAttempt.owner_id==current_owner(),TrainingAttempt.client_request_id==payload.client_request_id))
         if previous:
             if (previous.unit_id,previous.stage,previous.focus,previous.target)!=(payload.unit_id,payload.stage,payload.focus,payload.target): problem(409,'ATTEMPT_CONFLICT','练习请求内容变化，请重新开始')
-            return attempt_view(previous)
+            return attempt_view(get_attempt(db, previous.id))
         unit=get_unit(db,payload.unit_id)
         if unit.kind not in (('sentence',) if payload.stage==1 else ('sentence','paragraph') if payload.stage==4 else ('paragraph',)): problem(422,'INVALID_UNIT','当前阶段与练习单位不一致')
         expression=find_expression(db,unit.expression_id)
@@ -338,9 +344,14 @@ def save_evaluation(db,attempt,unit,result,mastery):
     if attempt.stage in (1,4):
         record=db.get(PracticeRecord,attempt.id)
         if mastery and record is None:
+            eligible=record_is_eligible(attempt,result)
             db.add(PracticeRecord(attempt_id=attempt.id,expression_id=unit.expression_id,unit_id=unit.id,stage=attempt.stage,
-                                  eligible=record_is_eligible(attempt,result),completed_at=attempt.completed_at))
-        elif record and attempt.answer_text.strip()!=attempt.raw_transcript.strip():
+                                  eligible=eligible,completed_at=attempt.completed_at))
+            if eligible and unit.kind=='sentence':
+                remember_expression_learning(db, find_expression(db, unit.expression_id), unit)
+        elif record and record.eligible and attempt.answer_text.strip()!=attempt.raw_transcript.strip():
+            if unit.kind=='sentence':
+                remember_expression_learning(db, find_expression(db, unit.expression_id), unit)
             record.eligible=False  # Corrected text cannot add evidence of independent speech.
 
     if mastery:
@@ -367,6 +378,7 @@ def process_evaluation(factory,job_id,provider):
     feedback=validate_evaluation(raw,context)
     mastery=mastery_for(feedback,context['focus'],hints)
     with factory() as db:
+        db.execute(text('BEGIN IMMEDIATE'))
         attempt=get_attempt(db,job.attempt_id)
         unit=get_unit(db,attempt.unit_id)
         result=feedback.model_dump()

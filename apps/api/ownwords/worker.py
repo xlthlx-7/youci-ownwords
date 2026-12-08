@@ -4,11 +4,11 @@ import json
 import signal
 import time
 from datetime import datetime, timedelta, timezone
-from sqlalchemy import select, update
+from sqlalchemy import select, update, text as sql_text
 from pydantic import ValidationError
 from ownwords.config import get_settings, Settings
 from ownwords.db import make_engine, sessions
-from ownwords.models import Job, AudioAsset, TrainingAttempt, now
+from ownwords.models import AudioAsset, Expression, Job, TrainingAttempt, TrainingUnit, now
 from ownwords.providers.transcription import transcription_provider, ProviderError, TranscriptionProvider
 from ownwords.service_settings import load_service_settings, ServiceConfigError
 
@@ -48,7 +48,6 @@ def _process_next(factory, settings, provider, text_provider, job_id):
             if not db.scalar(select(Account.id).where(Account.owner_id==job.owner_id,Account.active.is_(True))):
                 job.status='failed';job.error_code='ACCOUNT_UNAVAILABLE';job.error_message='账号暂不可用';db.commit();return True
         claimed = db.execute(update(Job).where(Job.id == job.id, Job.status == 'queued').values(status='running', started_at=now()))
-        db.commit()
         if claimed.rowcount != 1:
             return False
         job_id = job.id
@@ -60,9 +59,14 @@ def _process_next(factory, settings, provider, text_provider, job_id):
             path = settings.storage_root / audio.storage_key
             mime = audio.mime_type
         if job.attempt_id:
-            attempt=db.get(TrainingAttempt,job.attempt_id)
+            attempt=db.scalar(select(TrainingAttempt).join(TrainingUnit, TrainingUnit.id==TrainingAttempt.unit_id)
+                .join(Expression, Expression.id==TrainingUnit.expression_id).where(TrainingAttempt.id==job.attempt_id,
+                    Expression.owner_id==current_owner(), Expression.deleted_at.is_(None)))
+            if not attempt:
+                job.status='failed';job.error_code='MATERIAL_DELETED';job.error_message='这份表达已被删除'
+                job.completed_at=now();db.commit();return True
             if kind=='evaluation': attempt.status='evaluating'
-            db.commit()
+        db.commit()
     started = time.monotonic()
     text, code, message, result = '', '', '', None
     try:
@@ -80,7 +84,10 @@ def _process_next(factory, settings, provider, text_provider, job_id):
     except Exception:
         code, message = 'WORKER_ERROR', '任务处理失败或返回结构无效，请核对服务与材料后重试'
     with factory() as db:
+        db.execute(sql_text('BEGIN IMMEDIATE'))
         job = db.get(Job, job_id)
+        if job.status != 'running':
+            return True
         job.status = 'failed' if code else 'succeeded'
         job.result_text = text
         job.result_json = {**(job.result_json or {}),'result':result}

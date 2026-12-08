@@ -7,13 +7,13 @@ from typing import Literal
 from uuid import uuid4
 from fastapi import FastAPI, Depends, Request, UploadFile, File, Query, Form
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, FileResponse
-from sqlalchemy import select, func, or_, text
+from fastapi.responses import JSONResponse, FileResponse, Response
+from sqlalchemy import select, func, or_, text, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm.exc import StaleDataError
 from ownwords.config import Settings, get_settings, ROOT
 from ownwords.db import make_engine, sessions
-from ownwords.models import Expression, Scene, Word, Tag, Sentence, ExpressionScene, ExpressionWord, AudioAsset, Job, now
+from ownwords.models import Expression, Scene, Word, Tag, Sentence, ExpressionScene, ExpressionWord, AudioAsset, Job, TrainingAttempt, TrainingUnit, now
 from ownwords.schemas import ExpressionBatchCreate, ExpressionCreate, ExpressionUpdate
 from ownwords.services import problem, serialize, find_expression, payload_hash, apply_fields, iso
 from ownwords.worker import worker_alive
@@ -23,6 +23,7 @@ from ownwords.preview import router as preview_router
 from ownwords.scenes import router as scenes_router
 from ownwords.tags import router as tags_router
 from ownwords.wordbanks import router as wordbanks_router
+from ownwords.word_learning import remember_expression_learning
 from ownwords.questions import router as questions_router
 from ownwords.anchors import router as anchors_router
 from ownwords.service_settings import router as service_settings_router, load_service_settings, ServiceConfigError
@@ -161,14 +162,22 @@ def create_app(settings: Settings | None = None):
                 'text_ai': {'implemented': True, 'configured': settings.text_configured}, 'data_persistent': True}
 
     @app.get('/api/v1/expressions')
-    def list_expressions(q: str = Query('', max_length=100), scene_id: str = '', word_id: str = '', tag_id: str = '', scene_path: str = Query('', max_length=40),
+    def list_expressions(q: str = Query('', max_length=100), scene_id: str = '', word_id: str = '', tag_id: str = '', scene_path: str = Query('', max_length=40), unclassified: bool = False,
                          limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0), db=Depends(db_session)):
-        statement = select(Expression).where(Expression.owner_id == current_owner())
+        statement = select(Expression).where(Expression.owner_id == current_owner(), Expression.deleted_at.is_(None))
+        if unclassified:
+            statement = statement.where(~Expression.scenes.any())
         if q.strip():
             text = q.strip()
+            questions = select(TrainingUnit.expression_id).where(
+                TrainingUnit.owner_id == current_owner(), TrainingUnit.kind == 'sentence', TrainingUnit.active.is_(True),
+                TrainingUnit.cues['question_en'].as_string().icontains(text, autoescape=True),
+            )
             statement = statement.where(or_(Expression.title.icontains(text, autoescape=True),
                 Expression.task.icontains(text, autoescape=True),
                 Expression.memory_anchor.icontains(text, autoescape=True),
+                Expression.learning_support['question_en'].as_string().icontains(text, autoescape=True),
+                Expression.id.in_(questions),
                 Expression.sentences.any(or_(Sentence.en.icontains(text, autoescape=True), Sentence.zh.icontains(text, autoescape=True))),
                 Expression.scenes.any(Scene.name.icontains(text, autoescape=True)),
                 Expression.words.any(Word.text.icontains(text, autoescape=True)),
@@ -180,7 +189,7 @@ def create_app(settings: Settings | None = None):
         if word_id: statement = statement.where(Expression.words.any(Word.id == word_id))
         total = db.scalar(select(func.count()).select_from(statement.subquery()))
         rows = db.scalars(statement.order_by(Expression.updated_at.desc()).limit(limit).offset(offset)).all()
-        return {'items': [serialize(e) for e in rows], 'total': total, 'limit': limit, 'offset': offset}
+        return {'items': [serialize(e, include_questions=True) for e in rows], 'total': total, 'limit': limit, 'offset': offset}
 
     @app.get('/api/v1/expressions/{expression_id}')
     def read_expression(expression_id: str, db=Depends(db_session)):
@@ -204,6 +213,8 @@ def create_app(settings: Settings | None = None):
                 if existing:
                     if len(existing) != len(item_keys) or any(item.request_hash != digest for item in existing.values()):
                         problem(409, 'IDEMPOTENCY_CONFLICT', '同一保存请求的内容已变化，请重新发起保存')
+                    if any(item.deleted_at is not None for item in existing.values()):
+                        problem(409, 'MATERIAL_DELETED', '这批表达中已有材料被删除，请重新发起保存')
                     expressions = [existing[key] for key in item_keys]
                 else:
                     expressions = []
@@ -224,6 +235,8 @@ def create_app(settings: Settings | None = None):
             item = db.scalar(select(Expression).where(Expression.owner_id == current_owner(), Expression.client_request_id == payload.client_request_id))
             if item and item.request_hash != digest:
                 problem(409, 'IDEMPOTENCY_CONFLICT', '同一保存请求的内容已变化，请重新发起保存')
+            if item and item.deleted_at is not None:
+                problem(409, 'MATERIAL_DELETED', '这份表达已被删除，请重新发起保存')
             return item
         existing = existing_request()
         if existing: return serialize(existing)
@@ -242,9 +255,11 @@ def create_app(settings: Settings | None = None):
 
     @app.put('/api/v1/expressions/{expression_id}')
     def update_expression(expression_id: str, payload: ExpressionUpdate, db=Depends(db_session)):
+        db.execute(text('BEGIN IMMEDIATE'))
         expression = find_expression(db, expression_id)
         if expression.revision != payload.expected_revision:
             problem(409, 'REVISION_CONFLICT', '这份材料已被更新，请重新载入后再编辑；当前输入仍保留')
+        remember_expression_learning(db, expression)
         apply_fields(db, expression, payload)
         expression.updated_at = now()
         try:
@@ -256,6 +271,26 @@ def create_app(settings: Settings | None = None):
             db.rollback()
             problem(409, 'SAVE_CONFLICT', '关联内容发生变化，请重试')
         return serialize(expression)
+
+    @app.delete('/api/v1/expressions/{expression_id}', status_code=204)
+    def delete_expression(expression_id: str, db=Depends(db_session)):
+        with db.begin():
+            db.execute(text('BEGIN IMMEDIATE'))
+            expression = db.scalar(select(Expression).where(
+                Expression.id == expression_id, Expression.owner_id == current_owner(),
+            ))
+            if not expression:
+                problem(404, 'NOT_FOUND', '找不到这份表达')
+            if expression.deleted_at is None:
+                remember_expression_learning(db, expression)
+                expression.deleted_at = now()
+                attempts = select(TrainingAttempt.id).join(TrainingUnit, TrainingUnit.id == TrainingAttempt.unit_id).where(
+                    TrainingUnit.expression_id == expression.id, TrainingAttempt.owner_id == current_owner(),
+                )
+                db.execute(update(Job).where(Job.owner_id == current_owner(), Job.attempt_id.in_(attempts),
+                    Job.status.in_(('queued','running'))).values(status='failed', error_code='MATERIAL_DELETED',
+                    error_message='这份表达已被删除', completed_at=expression.deleted_at))
+        return Response(status_code=204)
 
     @app.get('/api/v1/words')
     def words(sort: Literal['newest', 'oldest', 'az', 'za'] = 'newest',
@@ -270,9 +305,10 @@ def create_app(settings: Settings | None = None):
 
     @app.get('/api/v1/library/stats')
     def stats(db=Depends(db_session)):
-        count = db.scalar(select(func.count()).select_from(Expression).where(Expression.owner_id == current_owner()))
-        scene_count = db.scalar(select(func.count(func.distinct(ExpressionScene.scene_id))).join(Expression, Expression.id == ExpressionScene.expression_id).where(Expression.owner_id == current_owner()))
-        word_count = db.scalar(select(func.count(func.distinct(ExpressionWord.word_id))).join(Expression, Expression.id == ExpressionWord.expression_id).where(Expression.owner_id == current_owner()))
+        active = (Expression.owner_id == current_owner(), Expression.deleted_at.is_(None))
+        count = db.scalar(select(func.count()).select_from(Expression).where(*active))
+        scene_count = db.scalar(select(func.count(func.distinct(ExpressionScene.scene_id))).join(Expression, Expression.id == ExpressionScene.expression_id).where(*active))
+        word_count = db.scalar(select(func.count(func.distinct(ExpressionWord.word_id))).join(Expression, Expression.id == ExpressionWord.expression_id).where(*active))
         return {'expressions': count, 'scenes': scene_count, 'words': word_count}
 
     @app.post('/api/v1/transcriptions', status_code=202)
@@ -326,6 +362,8 @@ def create_app(settings: Settings | None = None):
                 if previous:
                     await audio.close()
                     if previous.kind!='transcription' or previous.attempt_id!=(attempt_id or None): problem(409,'UPLOAD_CONFLICT','录音请求对应了其他练习')
+                    if previous.attempt_id:
+                        get_attempt(db, previous.attempt_id)
                     previous_result = (previous.result_json or {}).get('result') or {}
                     previously_used_device = previous_result.get('provider') == 'ios_on_device'
                     if previously_used_device != uses_device_transcript:
@@ -400,6 +438,8 @@ def create_app(settings: Settings | None = None):
     def job_status(job_id: str, db=Depends(db_session)):
         job = db.scalar(select(Job).where(Job.id == job_id, Job.owner_id == current_owner()))
         if not job: problem(404, 'NOT_FOUND', '任务不存在')
+        if job.attempt_id:
+            get_attempt(db, job.attempt_id)
         return {'id': job.id, 'status': job.status, 'text': job.result_text, 'elapsed_ms': job.elapsed_ms,
                 'audio_id':job.audio_id,'metadata':(job.result_json or {}).get('result'),'error_code': job.error_code, 'error_message': job.error_message, 'created_at': iso(job.created_at)}
 
@@ -407,6 +447,11 @@ def create_app(settings: Settings | None = None):
     def get_audio(audio_id: str, db=Depends(db_session)):
         audio = db.scalar(select(AudioAsset).where(AudioAsset.id == audio_id, AudioAsset.owner_id == current_owner()))
         if not audio: problem(404, 'NOT_FOUND', '音频不存在')
+        linked = db.scalars(select(Expression.deleted_at).join(TrainingUnit, TrainingUnit.expression_id == Expression.id)
+            .join(TrainingAttempt, TrainingAttempt.unit_id == TrainingUnit.id).join(Job, Job.attempt_id == TrainingAttempt.id)
+            .where(Job.audio_id == audio_id, Job.owner_id == current_owner(), Expression.owner_id == current_owner())).all()
+        if linked and all(deleted_at is not None for deleted_at in linked):
+            problem(404, 'NOT_FOUND', '音频不存在')
         path = (settings.storage_root / audio.storage_key).resolve()
         if not path.is_relative_to(settings.storage_root.resolve() / 'audio') or not path.is_file():
             problem(404, 'NOT_FOUND', '音频文件不可用')

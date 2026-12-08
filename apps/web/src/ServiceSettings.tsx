@@ -65,7 +65,7 @@ function ServiceForm({config,onNotice}:{config:ServiceConfiguration;onNotice:(me
 export function ServiceSettings(){
  const [notice,setNotice]=useState('');
  const config=useQuery({queryKey:['service-settings'],queryFn:servicesApi.read,retry:false});
- return <><a className="back-link" href="#settings">返回设置</a><PageTitle title="AI 与语音服务" description="选择服务，填写你自己的 API 配置。"/>
+ return <><PageTitle title="AI 与语音服务" backHref="#settings" backLabel="返回设置" description="选择服务，填写你自己的 API 配置。"/>
   <ErrorBox error={config.error}/>{notice&&<p className="notice" role="status">{notice}</p>}{config.isPending?<p className="muted">正在读取配置…</p>:config.data&&<ServiceForm key={config.data.revision} config={config.data} onNotice={setNotice}/>}
  </>;
 }

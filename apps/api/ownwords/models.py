@@ -42,6 +42,9 @@ class Word(Base):
     owner_id: Mapped[str] = mapped_column(ForeignKey('owners.id'))
     text: Mapped[str] = mapped_column(String(80))
     normalized_text: Mapped[str] = mapped_column(String(160))
+    learning_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    learned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    mastered: Mapped[bool] = mapped_column(default=False, server_default='0')
 
 class ExpressionTag(Base):
     __tablename__ = 'expression_tags'
@@ -84,6 +87,7 @@ class Expression(Base):
     revision: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     tags: Mapped[list[Tag]] = relationship(secondary='expression_tags', lazy='selectin')
     scenes: Mapped[list[Scene]] = relationship(secondary='expression_scenes', lazy='selectin')
     words: Mapped[list[Word]] = relationship(secondary='expression_words', lazy='selectin')

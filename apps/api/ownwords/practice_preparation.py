@@ -92,7 +92,7 @@ def _prepare(expression_id,payload,request):
         problem(502,code,message)
     with factory() as db:
         # Claim the unchanged revision before applying results. Text may be edited during AI work.
-        same=db.execute(update(Expression).where(Expression.id==expression_id,Expression.owner_id==current_owner(),Expression.revision==revision).values(revision=revision,updated_at=Expression.updated_at))
+        same=db.execute(update(Expression).where(Expression.id==expression_id,Expression.owner_id==current_owner(),Expression.deleted_at.is_(None),Expression.revision==revision).values(revision=revision,updated_at=Expression.updated_at))
         record=db.get(AiRequest,record_id)
         if same.rowcount!=1:
             record.status='failed';record.error_code='MATERIAL_CHANGED';record.error_message='材料已更新，请重新准备问题';db.commit()

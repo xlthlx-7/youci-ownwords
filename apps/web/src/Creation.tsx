@@ -7,8 +7,9 @@ import type { Form } from './editor';
 import { applyResult, changeScene, count, freshWorkflow, restoreWorkflow, inputFor, transcript } from './creation-state';
 import type { AiInput, Message, Operation, Workflow } from './creation-state';
 import { CustomImportModes } from './BatchImport';
+import { PageTitle } from './UI';
 
-interface Props {source:Source; renderReview:(form:Form,id:string,onBack:()=>void,onSaved:()=>void)=>React.ReactNode}
+interface Props {source:Source; renderReview:(form:Form,id:string,onBack:()=>void,onSaved:()=>void,notes:React.ReactNode)=>React.ReactNode}
 export function Creation({source,renderReview}:Props){
  const localStorage=useAccountStorage();
   const key=`ownwords:creation:v1:${source}`;
@@ -43,14 +44,13 @@ export function Creation({source,renderReview}:Props){
   function send(){const content=state.answer.trim();if(!content)return;const messages:Message[]=[...state.messages,{role:'user',content}];if(count(transcript(messages))>3990){setError(new Error('对话接近上限，请精简这次回答，或用已有信息直接生成。'));return}if(messages.length>=40){setError(new Error('本次对话已达到上限，请基于已有信息生成材料。'));return}run('chat',inputFor(state,source,messages))}
   const hasFacts=state.messages.some(m=>m.role==='user');
   function clearWorkflow(){try{localStorage.removeItem(key);localStorage.removeItem(`ownwords:draft:${state.id}:${state.reviewId}`)}catch{}}
-  if(state.step==='review'&&state.reviewForm)return <>
-    <div className="creation-context"><span className="tag">{source==='custom'?'自定义材料补齐':'聊天生成'}</span><span>核对原意与事实，编辑后保存</span></div>
-    {state.warnings.length>0&&<div className="notice"><strong>请留意</strong>{state.warnings.map((w,i)=><p key={i}>{w}</p>)}</div>}
-    {renderReview(state.reviewForm,`${state.id}:${state.reviewId}`,()=>update({step:source==='custom'?'import':'chat'}),clearWorkflow)}
-  </>;
+  if(state.step==='review'&&state.reviewForm)return renderReview(
+    state.reviewForm,`${state.id}:${state.reviewId}`,()=>update({step:source==='custom'?'import':'chat'}),clearWorkflow,
+    state.warnings.length>0&&<div className="notice"><strong>请留意</strong>{state.warnings.map((w,i)=><p key={i}>{w}</p>)}</div>,
+  );
   return <>
-    <a className="text-link" href="#home">返回首页</a>
-    <div className="page-heading"><div><h1>{source==='custom'?'自定义练习':source==='word'?'词汇 / 词组练习':'场景练习'}</h1><p>{source==='custom'?'粘贴自己的内容，整理成可以开口练习的英文。':'先确定这次想表达什么，再聊聊属于你的内容。'}</p></div></div>
+    <PageTitle title={source==='custom'?'自定义练习':source==='word'?'词汇 / 词组练习':'场景练习'} backHref="#home" backLabel="返回首页"
+      description={source==='custom'?'粘贴自己的内容，整理成可以开口练习的英文。':'先确定这次想表达什么，再聊聊属于你的内容。'}/>
     {source==='custom'&&<CustomImportModes active="ai"/>}
     {unavailable&&<div className="notice"><strong>文本 AI 尚未配置</strong><p>配置后即可推荐、聊天和补齐。现在仍可填写并保留草稿，或<a href={`#manual/${source}`}>手动录入材料</a>。</p></div>}
     {system.error&&<div className="error" role="alert">无法读取 AI 配置，请检查本地服务。</div>}

@@ -13,7 +13,7 @@ import {isIOSApp} from './native-session';
 import {RecordingPlayback} from './RecordingPlayback';
 import {trainingApi,chooseReview} from './training-api';
 import type {Attempt,Feedback,Selection,TrainingData} from './training-api';
-import {ErrorBox} from './UI';
+import {ErrorBox,PageTitle} from './UI';
 import {Icon} from './Icon';
 import {HighlightedText} from './HighlightedText';
 import {PracticeStatus} from './PracticeStatus';
@@ -21,8 +21,10 @@ import {wordApi,useWordPreferences} from './word-api';
 
 export function Training({id}:{id:string}){
  const data=useQuery({queryKey:['training',id],queryFn:()=>trainingApi.readPractice(id)});
- if(data.isPending)return <p className="muted">正在读取…</p>;
- if(data.error)return <ErrorBox error={data.error}/>;
+ if(data.isPending||data.error)return <>
+  <PageTitle title="单句复习" backHref={data.error?'#library/scenes':'#expression/'+id} backLabel="返回"/>
+  {data.isPending?<p className="muted">正在读取…</p>:<ErrorBox error={data.error}/>}
+ </>;
  return <Review key={id+':'+data.data?.revision+':'+window.location.hash.split('/')[2]} data={data.data!}/>;
 }
 interface RecordingFile {audio:Blob;name:string;attemptId:string;uploadKey:string;deviceTranscript?:DeviceRecording['transcript']}
@@ -160,6 +162,7 @@ function Review({data}:{data:TrainingData}){
  useEffect(()=>{if(evaluation.data?.status==='succeeded'||evaluation.data?.status==='failed')void cache.invalidateQueries({queryKey:['attempt',selection.attemptId]})},[evaluation.data?.status,cache,selection.attemptId]);
  useEffect(()=>{if(attempt?.status==='succeeded'||attempt?.status==='uncertain'){
   void cache.invalidateQueries({queryKey:['training',data.expression_id]});void cache.invalidateQueries({queryKey:['expressions']});void cache.invalidateQueries({queryKey:['expression',data.expression_id]});
+  void cache.invalidateQueries({queryKey:['bank-learning']});void cache.invalidateQueries({queryKey:['bank-word-learning']});
  }},[attempt?.status,cache,data.expression_id]);
  const processing=upload.isPending||evaluate.isPending||retrySpeech.isPending||['transcribing','queued','evaluating'].includes(attempt?.status||'');
  const locked=processing||recording||start.isPending||hint.isPending;
@@ -220,13 +223,15 @@ const units=[...data.units].sort((a,b)=>a.position-b.position),index=units.findI
   if(showText)return deviceAnswer?'手机端转写':'完整转写';
   return hasTake?'录音已保留':'实时字幕';
  }
- const fromBatch=window.location.hash.split('/')[3]==='batch';
- const backHref=fromBatch?'#new/custom/batch':'#expression/'+data.expression_id;
- const backLabel=fromBatch?'返回导入列表':'返回';
- return <><a className="text-link" href={backHref}><Icon name="back"/>{backLabel}</a><div className="page-heading review-title"><h1>{data.title}</h1><p className="small muted">{queueLabel||`第 ${(unit?.position||0)+1} / ${data.units.length} 句`}</p></div>
+ const [,,,origin,bank,word]=window.location.hash.split('/');
+ const fromWordBank=origin==='wordbank'&&bank&&word;
+ const backHref=fromWordBank?'#wordbanks/'+bank+'/'+word:origin==='batch'?'#new/custom/batch':'#expression/'+data.expression_id;
+ const backLabel=fromWordBank?'返回词条':origin==='batch'?'返回导入列表':'返回';
+ return <><PageTitle title={data.title} backHref={backHref} backLabel={backLabel}
+  description={queueLabel||`第 ${(unit?.position||0)+1} / ${data.units.length} 句`}
+  mobileAction={!ended&&<button className="toolbar-button toolbar-button-text" disabled={recording||start.isPending} onClick={()=>setEnded(true)}>结束练习</button>}/>
  {ended?<><h2>已结束</h2><PracticeStatus summary={unit?.practice_summary}/><div className="creation-actions"><a className="secondary" href={backHref}><Icon name="back"/>{backLabel}</a><button className="primary" onClick={()=>change()}><Icon name="refresh"/>重练</button></div>{nextAction}</>:<>
 
- <button className="text-link" disabled={recording||start.isPending} onClick={()=>setEnded(true)}>结束练习</button>
  <div className="review-method"><h2>{selection.stage===1?'看中文说英文':'看问题自由回答'}</h2>{!idRef.current&&!recording&&<button className="text-link" disabled={locked||(selection.stage===1&&!unit?.cues.question_en)} onClick={()=>change(selection.stage===1?4:1)}><Icon name="swap"/>换练法</button>}</div>
  {!ready?<p className="muted small">{prepare.isPending?'准备问题中…':'问题尚未准备好'}</p>:<section className="paper review-cue">
   {selection.stage===1?<p className="review-chinese">{unit?.zh}</p>:<p className="english"><HighlightedText text={unit?.cues.question_en||''} terms={[...(unit?.highlights||[]),...data.words]}/></p>}

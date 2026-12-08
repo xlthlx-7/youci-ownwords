@@ -7,6 +7,7 @@ import {parseBatchImport} from './batch-import';
 import type {BatchDraft} from './batch-import';
 import {count} from './creation-state';
 import {Icon} from './Icon';
+import {PageTitle} from './UI';
 
 const storageKey='ownwords:batch-import:v1';
 interface SavedSection {id:string;title:string;firstSentenceId:string;sentenceCount:number}
@@ -140,8 +141,7 @@ export function BatchImport(){
  }
 
  return <div className="batch-import">
-  <a className="text-link" href="#home">返回首页</a>
-  <div className="page-heading"><div><h1>自定义练习</h1><p>一次导入多份中英材料，按原顺序逐句练。</p></div></div>
+  <PageTitle title="自定义练习" description="一次导入多份中英材料，按原顺序逐句练。" backHref="#home" backLabel="返回首页"/>
   <CustomImportModes active="batch"/>
   {phase==='paste'&&<section className="paper batch-paste">
    <h2 ref={heading} tabIndex={-1}>粘贴材料</h2>

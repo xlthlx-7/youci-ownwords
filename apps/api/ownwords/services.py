@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
 
-from ownwords.models import Expression, Sentence, Scene, Word, Tag, WordBank, TrainingUnit, TrainingProgress
+from ownwords.models import Expression, Sentence, Scene, Word, Tag, WordBank, TrainingUnit, TrainingProgress, now
 from ownwords.schemas import ExpressionFields
 
 def problem(status: int, code: str, message: str):
@@ -17,7 +17,7 @@ def payload_hash(payload: ExpressionFields) -> str:
     return hashlib.sha256(json.dumps(data, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 def find_expression(db: Session, expression_id: str) -> Expression:
-    result = db.scalar(select(Expression).where(Expression.id == expression_id, Expression.owner_id == current_owner()))
+    result = db.scalar(select(Expression).where(Expression.id == expression_id, Expression.owner_id == current_owner(), Expression.deleted_at.is_(None)))
     if not result:
         problem(404, 'NOT_FOUND', '找不到这份表达')
     return result
@@ -54,6 +54,9 @@ def apply_fields(db: Session, expression: Expression, payload: ExpressionFields)
     expression.tags = attach_named(db, payload.tags, Tag)
     expression.scenes = attach_named(db, payload.scenes, Scene)
     expression.words = attach_named(db, payload.words, Word)
+    for word in expression.words:
+        if word.learning_started_at is None:
+            word.learning_started_at = expression.created_at or now()
     old = [(sentence.en, sentence.zh) for sentence in expression.sentences]
     incoming = [(sentence.en, sentence.zh) for sentence in payload.sentences]
     if old != incoming:
@@ -89,9 +92,23 @@ def training_summary(expression):
     return list(groups.values())
 
 
-def serialize(expression: Expression):
+def serialize(expression: Expression, *, include_questions=False):
     from ownwords.practice_summary import practice_summary
     expression_units=object_session(expression).scalars(select(TrainingUnit).where(TrainingUnit.expression_id==expression.id,TrainingUnit.kind=='sentence',TrainingUnit.active.is_(True))).all()
+    units_by_sentence={u.sentence_ids[0]:u for u in expression_units if len(u.sentence_ids)==1}
+    sentences=[]
+    for sentence in expression.sentences:
+        unit=units_by_sentence.get(sentence.id)
+        cues=unit.cues if unit else {}
+        item={'id':sentence.id,'position':sentence.position,'en':sentence.en,'zh':sentence.zh,
+            'practice_summary':practice_summary(expression,unit.id) if unit else None,
+            'highlights':[x['quote'] for x in cues.get('target_usages',[])]}
+        if include_questions:
+            question=cues.get('question_en','') if cues.get('question_revision',expression.revision)==expression.revision else ''
+            if not question and len(expression.sentences)==1:
+                question=(expression.learning_support or {}).get('question_en','')
+            item['question_en']=question
+        sentences.append(item)
     return {
         'practice_summary':practice_summary(expression),
         'id': expression.id, 'title': expression.title, 'source': expression.source,
@@ -101,7 +118,7 @@ def serialize(expression: Expression):
         'tags': [{'id': t.id, 'name': t.name} for t in expression.tags],
         'scenes': [{'id': s.id, 'name': s.name} for s in expression.scenes],
         'words': [{'id': w.id, 'text': w.text} for w in expression.words],
-        'sentences': [{'id': s.id, 'position': s.position, 'en': s.en, 'zh': s.zh,'practice_summary':next((practice_summary(expression,u.id) for u in expression_units if u.sentence_ids==[s.id]),None),'highlights':[x['quote'] for u in expression_units if u.sentence_ids==[s.id] for x in u.cues.get('target_usages',[])]} for s in expression.sentences],
+        'sentences': sentences,
         'training_status': 'not_started',
         'training_summary': training_summary(expression),
         'learning_support': expression.learning_support,
