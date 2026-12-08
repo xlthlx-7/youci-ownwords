@@ -1,5 +1,5 @@
 import type {BatchEnrichmentResult,ExpressionInput,LearningSupport} from './api';
-import {readBatchMarkdownLine,stripBatchMarkdown} from './batch-markdown';
+import {joinBatchMarkdownSoftLines,readBatchMarkdownInline,readBatchMarkdownLine,stripBatchMarkdown} from './batch-markdown';
 
 export interface BatchDraft {
   title: string;
@@ -30,6 +30,12 @@ const ENGLISH_SENTENCES = typeof Intl.Segmenter === 'function' ? new Intl.Segmen
 interface Heading {index: number; title: string; numbered: boolean; depth?: number; standaloneStrong: boolean}
 interface LanguageBlock {language: 'en'|'zh'; text: string; words: string[]}
 
+function strongTerms({text,strong}: ReturnType<typeof readBatchMarkdownInline>, start = 0) {
+  return strong.filter(span=>span.end>start)
+    .map(span=>text.slice(Math.max(start,span.start),span.end).trim())
+    .filter(word=>/[\p{L}\p{N}]/u.test(word));
+}
+
 function headingAt(line: string, index: number): Heading | undefined {
   const plain = line.trim();
   if (!plain || FINAL_NOTE.test(plain)) return;
@@ -46,7 +52,7 @@ function headingAt(line: string, index: number): Heading | undefined {
 function blocksFrom(lines: string[]): LanguageBlock[] {
   const blocks: LanguageBlock[] = [];
   let labeled: LanguageBlock['language']|undefined;
-  for (const line of lines) {
+  for (const line of joinBatchMarkdownSoftLines(lines)) {
     const formatted=readBatchMarkdownLine(line);
     const label=formatted.text.match(LANGUAGE_LABEL);
     const start=label?.[0].length??0;
@@ -59,9 +65,7 @@ function blocksFrom(lines: string[]): LanguageBlock[] {
     const latin = text.match(/[A-Za-z]/gu)?.length ?? 0;
     const language: LanguageBlock['language'] = labeled ?? (han > 0 && han * 4 >= latin ? 'zh' : 'en');
     labeled = undefined;
-    const words=language==='en'?formatted.strong.filter(span=>span.end>start)
-      .map(span=>formatted.text.slice(Math.max(start,span.start),span.end).trim())
-      .filter(word=>/[\p{L}\p{N}]/u.test(word)):[];
+    const words=language==='en'?strongTerms(formatted,start):[];
     const current = blocks.at(-1);
     if (current?.language === language) {
       current.text += '\n' + text;
@@ -275,7 +279,7 @@ export function mergeBatchEnrichment(item: BatchDraft, result: BatchEnrichmentRe
   if (!result || !Array.isArray(result.sentences) || result.sentences.length!==item.sentences.length) {
     throw new Error('AI 返回的句数和原稿不一致，请重试这份材料。');
   }
-  return {
+  return normalizeBatchDraftText({
     ...item,
     sentences: item.sentences.map(({en,zh},index)=>({
       en: en.trim()?en:result.sentences[index].en,
@@ -286,7 +290,7 @@ export function mergeBatchEnrichment(item: BatchDraft, result: BatchEnrichmentRe
     words: item.words ?? result.words,
     learning_support: result.learning_support,
     aiWarnings: result.warnings,
-  };
+  });
 }
 
 export function withBatchSentences(item: BatchDraft, sentences: BatchDraft['sentences']): BatchDraft {
@@ -323,6 +327,23 @@ export function withBatchSentences(item: BatchDraft, sentences: BatchDraft['sent
       ...support,outline_zh,paragraphs:[sentences.map((_,index)=>index)],
       chunks,target_usages:targetUsages,
     } : null,
+  };
+}
+
+export function normalizeBatchDraftText<T extends BatchDraft>(item: T): T {
+  const plainInline=(text:string)=>readBatchMarkdownInline(text).text.trim();
+  const words=(item.words??[]).map(plainInline);
+  const sentences=item.sentences.map(sentence=>{
+    const english=readBatchMarkdownInline(sentence.en);
+    words.push(...strongTerms(english));
+    const en=english.text.trim(),zh=plainInline(sentence.zh);
+    return en===sentence.en&&zh===sentence.zh?sentence:{en,zh};
+  });
+  return {
+    ...item,...withBatchSentences(item,sentences),
+    title:readBatchMarkdownLine(item.title,true).text.trim(),task:plainInline(item.task),
+    plain_original_text:stripBatchMarkdown(item.original_text),
+    ...(item.words!==undefined||words.length?{words:distinctNames(words)}:{}),
   };
 }
 

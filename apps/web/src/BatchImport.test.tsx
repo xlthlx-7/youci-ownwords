@@ -117,6 +117,42 @@ it('previews Markdown highlights before AI and saves them as editable vocabulary
  })],expect.any(String));
 });
 
+it('cleans a restored preview and edits pasted after parsing before saving',async()=>{
+ const source='## 协作\nWe **take ownership**.\n我们**主动担责**。';
+ localStorage.setItem('ownwords:batch-import:v1',JSON.stringify({
+  text:source,reviewing:true,preview:{items:[{key:'legacy',title:'协作',task:'协作',original_text:source,
+   sentences:[{en:'We **take ownership**.',zh:'我们**主动担责**。'}]}]},
+ }));
+ const save=vi.spyOn(api,'saveBatch').mockResolvedValue({items:[material('team','团队协作',['first-sentence'])]});
+ mount();
+ expect(screen.getAllByText('take ownership',{selector:'mark'}).length).toBeGreaterThan(0);
+ fireEvent.click(screen.getByText('协作',{selector:'strong'}));
+ const item=within(screen.getByRole('group',{name:'第 1 份材料'}));
+ fireEvent.change(item.getByLabelText('标题'),{target:{value:'**团队协作**'}});
+ fireEvent.change(item.getByLabelText('英文'),{target:{value:'We take ownership and **monitor\nprogress**.'}});
+ fireEvent.change(item.getByLabelText('中文'),{target:{value:'我们主动担责并**跟踪进度**。'}});
+ fireEvent.click(screen.getByRole('button',{name:'保存 1 份材料'}));
+ await screen.findByRole('heading',{name:'已保存 1 份材料'});
+ expect(save).toHaveBeenCalledWith([expect.objectContaining({
+  title:'团队协作',original_text:'协作\nWe take ownership.\n我们主动担责。',
+  sentences:[{en:'We take ownership and monitor progress.',zh:'我们主动担责并跟踪进度。'}],
+  words:['take ownership','monitor progress'],
+ })],expect.any(String));
+});
+
+it('replays the original request for a submitted legacy draft',async()=>{
+ const source='## 协作\nWe **take ownership**.\n我们主动担责。';
+ const sentences=[{en:'We **take ownership**.',zh:'我们主动担责。'}];
+ localStorage.setItem('ownwords:batch-import:v1',JSON.stringify({
+  text:source,reviewing:true,pendingId:'old-batch-id',preview:{items:[{key:'legacy',title:'协作',task:'协作',original_text:source,sentences}]},
+ }));
+ const save=vi.spyOn(api,'saveBatch').mockResolvedValue({items:[material('team','协作',['first-sentence'])]});
+ mount();
+ fireEvent.click(screen.getByRole('button',{name:'重试保存'}));
+ await screen.findByRole('heading',{name:'已保存 1 份材料'});
+ expect(save).toHaveBeenCalledWith([expect.objectContaining({original_text:source,sentences})],'old-batch-id');
+});
+
 it('enriches each item after the user taps AI, previews metadata, and saves the corrected batch in order',async()=>{
  const enrich=vi.spyOn(api,'enrichBatchItem')
   .mockResolvedValueOnce(filled([{en:'A rewritten answer.',zh:'改写后的中文。'},{en:'Another rewritten answer.',zh:'替代句。'}],['product development']))

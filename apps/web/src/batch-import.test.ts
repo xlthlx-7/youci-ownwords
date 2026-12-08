@@ -46,6 +46,20 @@ describe('batch material import',()=>{
     ].join('\n'));
   });
 
+  it('preserves bold phrases copied with escapes, spaces or a soft line break',()=>{
+    const source=String.raw`## 协作
+We \*\*take ownership\*\* and ** collect feedback ** to support **continuous
+improvement** in C#.
+我们主动担责并收集反馈，以持续改进 C# 项目。`;
+    const {items:[draft]}=parseBatchImport(source);
+    expect(draft.words).toEqual(['take ownership','collect feedback','continuous improvement']);
+    expect(draft.sentences).toEqual([{
+      en:'We take ownership and collect feedback to support continuous improvement in C#.',
+      zh:'我们主动担责并收集反馈，以持续改进 C# 项目。',
+    }]);
+    expect(batchExpressionInput(draft).original_text).not.toMatch(/\*\*|\\\*/);
+  });
+
   it('keeps a fully bold answer distinct from legacy bold section headings',()=>{
     const {items}=parseBatchImport('1. 复盘\n**We followed up.**\n我们跟进了。\n\n**行动计划**\nWe called the client.\n我们给客户打了电话。');
     expect(items.map(item=>item.title)).toEqual(['复盘','行动计划']);
@@ -98,6 +112,14 @@ describe('batch AI enrichment preview',()=>{
     expect(draft.aiWarnings).toEqual(enrichment.warnings);
     expect(batchHighlightTerms(draft,0)).toContain('took ownership');
     expect(()=>mergeBatchEnrichment(draft,{...enrichment,sentences:[]})).toThrow('句数');
+  });
+
+  it('cleans Markdown returned in a missing translation before previewing or saving it',()=>{
+    const draft=mergeBatchEnrichment(original(),{
+      ...enrichment,sentences:[enrichment.sentences[0],{...enrichment.sentences[1],zh:'我**核对了报告**。'}],
+    });
+    expect(draft.sentences[1].zh).toBe('我核对了报告。');
+    expect(batchExpressionInput(draft).sentences[1].zh).toBe('我核对了报告。');
   });
 
   it('updates highlight references after row removal and drops references to a removed word',()=>{

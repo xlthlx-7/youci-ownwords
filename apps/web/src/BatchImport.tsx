@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {useAccountStorage} from './account-context';
 import {api,ApiError} from './api';
-import {batchExpressionInput,batchHighlightTerms,batchMetadataError,batchParsingIssues,mergeBatchEnrichment,parseBatchImport,withBatchSentences} from './batch-import';
+import {batchExpressionInput,batchHighlightTerms,batchMetadataError,batchParsingIssues,mergeBatchEnrichment,normalizeBatchDraftText,parseBatchImport,withBatchSentences} from './batch-import';
 import type {BatchDraft} from './batch-import';
 import {count} from './creation-state';
 import {Icon} from './Icon';
@@ -147,7 +147,10 @@ export function BatchImport(){
   try{
    const saved=JSON.parse(storage.getItem(storageKey)||'null') as Draft|null;
    if(typeof saved?.text!=='string')return emptyDraft;
-   if(saved.preview)saved.preview={...saved.preview,items:saved.preview.items.map(item=>item.key?item:{...item,key:crypto.randomUUID()})};
+   if(saved.preview)saved.preview={...saved.preview,items:saved.preview.items.map(item=>{
+    const restored=saved.pendingId||item.enrichment?.requestId?item:normalizeBatchDraftText(item);
+    return restored.key?restored:{...restored,key:crypto.randomUUID()};
+   })};
    return saved;
   }
   catch{return emptyDraft}
@@ -218,8 +221,10 @@ export function BatchImport(){
   try{
    for(const key of keys){
     if(controller.signal.aborted)break;
-    const item=draftRef.current.preview?.items.find(item=>item.key===key);
-    if(!item||materialError(item,true)){finished++;continue}
+    const current=draftRef.current.preview?.items.find(item=>item.key===key);
+    if(!current){finished++;continue}
+    const item=current.enrichment?.requestId?current:normalizeBatchDraftText(current);
+    if(materialError(item,true)){finished++;continue}
     setProgress({total,finished,current:key});
     const requestId=item.enrichment?.requestId||crypto.randomUUID();
     const requested:ReviewItem={...item,enrichment:{status:'pending',requestId}};
@@ -251,8 +256,19 @@ export function BatchImport(){
 
  async function save(){
   if(inFlight.current||enrichmentRequest.current||!items.length||firstInvalid>=0||batchError)return;
-  const input=items.map(batchExpressionInput);
-  const pending={...draftRef.current,pendingId:draftRef.current.pendingId||crypto.randomUUID()};
+  const current=draftRef.current;
+  if(!current.preview)return;
+  // Reuse the submitted snapshot so a network retry keeps the same request body.
+  const prepared=current.pendingId?current.preview.items:current.preview.items.map(normalizeBatchDraftText);
+  const preview={...current.preview,items:prepared};
+  const invalid=prepared.find(item=>materialError(item));
+  if(invalid){
+   updateDraft({...current,preview});
+   setError(materialError(invalid));
+   return;
+  }
+  const input=prepared.map(batchExpressionInput);
+  const pending={...current,preview,pendingId:current.pendingId||crypto.randomUUID()};
   inFlight.current=true;setSaving(true);setError('');updateDraft(pending);
   try{
    const result=await api.saveBatch(input,pending.pendingId);
