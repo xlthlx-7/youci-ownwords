@@ -42,7 +42,7 @@ beforeEach(()=>{
   attempt={id:'a',unit_id:'s',stage:1,focus:'scene',target:'',status:'draft',hints_used:0,transcription_job_id:null,evaluation_job_id:null,raw_transcript:'',answer_text:'',feedback:null,mastery:null,drills:{}};
   vi.spyOn(trainingApi,'readPractice').mockResolvedValue({
     expression_id:'e',source:'custom',title:'交接',task:'',words:[],progress:[],attempts:[],
-    units:[{id:'s',kind:'sentence',position:0,zh:'我负责交接',targets:[],cues_ready:true,cues:{question_en:'What did you do?'}}],
+    units:[{id:'s',kind:'sentence',position:0,en:'I handled the project handover.',zh:'我负责交接',targets:[],cues_ready:true,cues:{question_en:'What did you do?'}}],
   });
   vi.spyOn(trainingApi,'startPractice').mockResolvedValue(attempt);
   vi.spyOn(trainingApi,'attempt').mockImplementation(async()=>attempt);
@@ -101,6 +101,10 @@ it('shows device text and audio while uploading, and sends corrected text only a
   expect(document.activeElement).toBe(textarea);
   expect(screen.queryByText('handover',{selector:'mark'})).toBeNull();
   expect((await screen.findByLabelText('录音回放')).getAttribute('src')).toBe('blob:device-recording');
+  const comparison=screen.getByText('原文对照').closest('details')!;
+  fireEvent.click(screen.getByText('原文对照'));
+  expect(comparison.open).toBe(true);
+  expect(comparison.querySelector('p')?.textContent).toBe('I handled the project handover.');
   expect(uploaded).toHaveLength(0);
   expect(trainingApi.evaluatePractice).not.toHaveBeenCalled();
   fireEvent.change(textarea,{target:{value:'I managed the handover.'}});

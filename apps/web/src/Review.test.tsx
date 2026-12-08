@@ -8,7 +8,8 @@ import {trainingApi,chooseReview} from './training-api';
 import type {Attempt,TrainingData} from './training-api';
 vi.mock('./api',async original=>({...await original<typeof import('./api')>(),request:vi.fn()}));
 vi.mock('./Recorder',()=>({Recorder:({beforeStart,onStarted,onCaption,onAudio,onBusy,disabled}:{beforeStart:()=>Promise<string>;onStarted?:(id:string)=>void;onCaption?:(text:string,id:string)=>void;onAudio:(b:Blob,n:string,id:string)=>void;onBusy:(b:boolean,active?:boolean)=>void;disabled:boolean})=><button disabled={disabled} onClick={async()=>{onBusy(true);const id=await beforeStart();onStarted?.(id);onBusy(true,true);onCaption?.('Last preview words.',id);onBusy(false);onAudio(new Blob(['recording']),'a.webm',id)}}>模拟录音</button>}));
-const data:TrainingData={expression_id:'e',title:'交接',source:'custom',task:'',words:[],units:[{id:'s',kind:'sentence',position:0,zh:'我负责交接',targets:[],practice_summary:{level:2,chinese_count:3,english_count:1},cues_ready:true,cues:{question_en:'What did you do?'}}],progress:[],attempts:[],practice_summary:{level:2,chinese_count:3,english_count:1}};
+const originalSentence='I handled the project handover.';
+const data:TrainingData={expression_id:'e',title:'交接',source:'custom',task:'',words:[],units:[{id:'s',kind:'sentence',position:0,en:originalSentence,zh:'我负责交接',targets:[],practice_summary:{level:2,chinese_count:3,english_count:1},cues_ready:true,cues:{question_en:'What did you do?'}}],progress:[],attempts:[],practice_summary:{level:2,chinese_count:3,english_count:1}};
 let attempt:Attempt;
 beforeEach(()=>{vi.spyOn(URL,'createObjectURL').mockReturnValue('blob:local-recording');vi.spyOn(URL,'revokeObjectURL').mockImplementation(()=>{});localStorage.clear();attempt={id:'a',unit_id:'s',stage:1,focus:'scene',target:'',status:'draft',hints_used:0,transcription_job_id:null,evaluation_job_id:null,raw_transcript:'',answer_text:'',feedback:null,mastery:null,drills:{}};
  vi.spyOn(api,'system').mockResolvedValue({text_ai:{configured:true},transcription:{configured:true,worker_running:true,preview_available:false}} as Awaited<ReturnType<typeof api.system>>);
@@ -24,20 +25,32 @@ it('randomly selects only the two supported methods',()=>{expect(chooseReview(da
 it('shows compact status without old stages, history or self-rating',async()=>{mount();await screen.findByText('交接');expect(screen.queryByRole('navigation',{name:'练习阶段'})).toBeNull();expect(screen.queryByText('查看练习历史')).toBeNull();expect(screen.getByText('中-英 3 次 · 英-英 1 次')).toBeTruthy();expect(screen.getByRole('img',{name:'熟练度 2 档，共 3 档'})).toBeTruthy()});
 it('automatically requests feedback after a completed transcription',async()=>{mount();const button=await screen.findByRole('button',{name:'模拟录音'});await waitFor(()=>expect((button as HTMLButtonElement).disabled).toBe(false));fireEvent.click(button);await waitFor(()=>expect(trainingApi.evaluatePractice).toHaveBeenCalledWith('a','I handled the handover.','stt',expect.any(String),true,''));expect(screen.queryByRole('button',{name:'确认文字并检查回答'})).toBeNull()});
 it('keeps preview and immediate playback through a failed transcription',async()=>{
+ const hint=vi.spyOn(trainingApi,'hint');
  const original=vi.mocked(request).getMockImplementation()!;
  vi.mocked(request).mockImplementation(async(path,options)=>path==='/api/v1/jobs/stt'?{status:'failed',text:'',error_message:'Speech service failed'} as never:original(path,options));
  mount();const button=await screen.findByRole('button',{name:'模拟录音'});await waitFor(()=>expect((button as HTMLButtonElement).disabled).toBe(false));fireEvent.click(button);
  await screen.findByText('Speech service failed');
  const panel=screen.getByRole('region',{name:'我的回答'});
  expect(within(panel).getByText('Last preview words.')).toBeTruthy();expect(within(panel).getByLabelText('录音回放').getAttribute('src')).toBe('blob:local-recording');expect(screen.getByRole('button',{name:'重试转写'})).toBeTruthy();expect(trainingApi.evaluatePractice).not.toHaveBeenCalled();
+ const comparison=within(panel).getByText('原文对照').closest('details')!;
+ expect(comparison.open).toBe(false);
+ fireEvent.click(within(comparison).getByText('原文对照'));
+ expect(comparison.open).toBe(true);
+ expect(within(comparison).getByText(originalSentence)).toBeTruthy();
+ expect(hint).not.toHaveBeenCalled();
 });
 it('retains the same answer panel and playback when feedback arrives',async()=>{
  const client=mount();const button=await screen.findByRole('button',{name:'模拟录音'});await waitFor(()=>expect((button as HTMLButtonElement).disabled).toBe(false));fireEvent.click(button);
  await waitFor(()=>expect(trainingApi.evaluatePractice).toHaveBeenCalled());
  const panel=screen.getByRole('region',{name:'我的回答'}),player=within(panel).getByLabelText('录音回放');
- act(()=>{attempt={...attempt,status:'succeeded',feedback:{content:'complete',summary_zh:'The meaning is clear.',points:[],target:{status:'not_applicable',quote:'',explanation_zh:''},recognition_note_zh:'',weak_spots:[],reference_sentences:[]}};client.setQueryData(['attempt','a'],attempt);client.setQueryData(['job','eval'],{status:'succeeded',text:''})});
+ const comparison=within(panel).getByText('原文对照').closest('details')!;
+ fireEvent.click(within(comparison).getByText('原文对照'));
+ act(()=>{attempt={...attempt,status:'succeeded',feedback:{content:'complete',summary_zh:'The meaning is clear.',points:[],target:{status:'not_applicable',quote:'',explanation_zh:''},recognition_note_zh:'',weak_spots:[],reference_sentences:[{en:'I handled the handover on Monday.',zh:'我周一完成了交接。'}]}};client.setQueryData(['attempt','a'],attempt);client.setQueryData(['job','eval'],{status:'succeeded',text:''})});
  await screen.findByRole('region',{name:'练习反馈'});
  expect(screen.getByRole('region',{name:'我的回答'})).toBe(panel);expect(within(panel).getByLabelText('录音回放')).toBe(player);expect(within(panel).getByText('I handled the handover.')).toBeTruthy();expect(screen.queryByText('识别文字')).toBeNull();
+ expect(within(panel).getByText('原文对照').closest('details')).toBe(comparison);
+ expect(comparison.open).toBe(true);
+ expect(within(comparison).getByText('I handled the handover on Monday.')).toBeTruthy();
 });
 
 it('shows the matched and missing keywords and prepares another take of the same sentence',async()=>{
@@ -58,7 +71,11 @@ it('shows the matched and missing keywords and prepares another take of the same
  expect(within(feedback).getByText('已说到')).toBeTruthy();
  expect(within(feedback).getByText('待补练')).toBeTruthy();
  expect(within(feedback).getByText('project handover').tagName).toBe('LI');
- expect(within(feedback).getByText('逐词对照').parentElement?.hasAttribute('open')).toBe(false);
+ const comparison=screen.getByText('原文对照').closest('details')!;
+ expect(comparison.open).toBe(false);
+ fireEvent.click(within(comparison).getByText('原文对照'));
+ expect(comparison.querySelector('.comparison-missing')?.textContent).toBe('未说到 project');
+ expect(comparison.querySelector('p')?.textContent?.endsWith('handover.')).toBe(true);
  fireEvent.click(screen.getByRole('button',{name:'再说一次'}));
  expect(screen.getByRole('button',{name:'模拟录音'})).toBeTruthy();
  expect(screen.getByRole('button',{name:'下一句'})).toBeTruthy();

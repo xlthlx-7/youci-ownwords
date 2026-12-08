@@ -12,7 +12,7 @@ import type {DeviceRecording,TranscriptRange} from './DeviceRecorder';
 import {isIOSApp} from './native-session';
 import {RecordingPlayback} from './RecordingPlayback';
 import {trainingApi,chooseReview} from './training-api';
-import type {Attempt,Feedback,Selection,TrainingData} from './training-api';
+import type {Attempt,Feedback,Selection,TrainingData,WordMatch} from './training-api';
 import {ErrorBox,PageTitle} from './UI';
 import {Icon} from './Icon';
 import {HighlightedText} from './HighlightedText';
@@ -48,9 +48,28 @@ function KeywordFeedback({feedback}:{feedback:Feedback}){
  return <>
   {spoken.length>0&&<div className="review-keywords"><strong><Icon name="check"/>已说到</strong><ul>{spoken.map(word=><li key={word.text}>{word.text}</li>)}</ul></div>}
   {missing.length>0&&<div className="review-keywords missing"><strong>待补练</strong><ul>{missing.map(word=><li key={word.text}>{word.text}</li>)}</ul></div>}
-  {!!feedback.reference_words?.length&&<details className="review-comparison"><summary>逐词对照</summary><p className="english">{feedback.reference_words.map((word,index)=><span key={index} className={word.spoken?undefined:'comparison-missing'}>{!word.spoken&&<span className="sr-only">未说到 </span>}{word.text} </span>)}</p></details>}
  </>;
 }
+
+function ReferenceComparison({text,words=[],terms}:{text:string;words?:WordMatch[];terms:string[]}){
+ if(!text&&!words.length)return null;
+ const original=text||words.map(word=>word.text).join(' ');
+ const tokens=Array.from(original.matchAll(/[\p{L}\p{N}]+(?:['’‘][\p{L}\p{N}]+)*/gu));
+ const aligned=tokens.length===words.length&&tokens.every(([token],i)=>token.normalize('NFKC')===words[i].text);
+ let cursor=0;
+ const parts:ReactNode[]=[];
+ if(aligned)for(const [index,match] of tokens.entries()){
+  if(words[index].spoken)continue;
+  const offset=match.index;
+  parts.push(original.slice(cursor,offset),<span key={offset} className="comparison-missing"><span className="sr-only">未说到 </span>{match[0]}</span>);
+  cursor=offset+match[0].length;
+ }
+ parts.push(original.slice(cursor));
+ return <details className="review-comparison"><summary>原文对照</summary><p className="english">
+  {cursor>0?parts:<HighlightedText text={original} terms={terms}/>}
+ </p></details>;
+}
+
 function Review({data}:{data:TrainingData}){
  const continuing=useStartReview();
  const localStorage=useAccountStorage();const {remember}=useWordPreferences();
@@ -194,6 +213,8 @@ const units=[...data.units].sort((a,b)=>a.position-b.position),index=units.findI
  const feedback=displayedAttempt?.feedback;
  const hasFeedback=!!feedback&&!started&&!unsubmitted&&!evaluate.isPending&&!['queued','evaluating'].includes(displayedAttempt?.status||'');
  const keywordFeedback=hasFeedback&&!!feedback?.keywords;
+ const referenceText=(hasFeedback?feedback?.reference_sentences?.[0]?.en:undefined)||unit?.en||'';
+ const referenceTerms=[...(unit?.highlights||[]),...data.words];
  const missedKeywords=keywordFeedback&&!!feedback?.keywords?.some(word=>!word.spoken);
  const failed=transcript.data?.status==='failed'||evaluation.data?.status==='failed';
  const needsCheck=transcript.data?.status==='succeeded'&&!processing&&(!hasFeedback||attempt?.status==='uncertain')&&(recognitionUncertain||!transcript.data.text.trim()||answer.trim()!==transcript.data.text.trim()||evaluate.isError||attempt?.status==='uncertain'||attempt?.status==='failed');
@@ -234,9 +255,9 @@ const units=[...data.units].sort((a,b)=>a.position-b.position),index=units.findI
 
  <div className="review-method"><h2>{selection.stage===1?'看中文说英文':'看问题自由回答'}</h2>{!idRef.current&&!recording&&<button className="text-link" disabled={locked||(selection.stage===1&&!unit?.cues.question_en)} onClick={()=>change(selection.stage===1?4:1)}><Icon name="swap"/>换练法</button>}</div>
  {!ready?<p className="muted small">{prepare.isPending?'准备问题中…':'问题尚未准备好'}</p>:<section className="paper review-cue">
-  {selection.stage===1?<p className="review-chinese">{unit?.zh}</p>:<p className="english"><HighlightedText text={unit?.cues.question_en||''} terms={[...(unit?.highlights||[]),...data.words]}/></p>}
+  {selection.stage===1?<p className="review-chinese">{unit?.zh}</p>:<p className="english"><HighlightedText text={unit?.cues.question_en||''} terms={referenceTerms}/></p>}
   {(retrying||!hasTake&&!feedbackId)&&!reference&&<button className="text-button" disabled={locked} onClick={()=>hint.mutate()}><Icon name="eye"/>看英文</button>}
-  {reference&&<p className="reference-box english"><HighlightedText text={reference} terms={[...(unit?.highlights||[]),...data.words]}/></p>}
+  {reference&&(retrying||!hasTake)&&<p className="reference-box english"><HighlightedText text={reference} terms={referenceTerms}/></p>}
  </section>}
  <section className="paper review-answer" aria-label="我的回答">
  <div className="row review-answer-heading"><h3>我的回答</h3><span className="small muted" role="status">{recordingStatus()}</span></div>
@@ -254,6 +275,7 @@ const units=[...data.units].sort((a,b)=>a.position-b.position),index=units.findI
   {editing&&(deviceAnswer||!needsCheck)&&<button className="secondary" onClick={()=>{setEditing(false);updateAnswer(displayedAttempt?.answer_text||originalText)}}>取消</button>}
  </div>}
  {showTextActions&&!editorOpen&&<button className="text-link review-answer-edit" onClick={()=>setEditing(true)}><Icon name="edit"/>修改文字</button>}
+ {hasTake&&!recording&&!retrying&&<ReferenceComparison text={referenceText} words={hasFeedback?feedback?.reference_words:undefined} terms={referenceTerms}/>}
  </section>
  {unsubmitted&&!processing&&!recording&&fileRef.current&&<button className="secondary" disabled={needsServer&&!serverSpeech} onClick={()=>{setError(null);upload.mutate(fileRef.current!)}}><Icon name="refresh"/>{needsServer?(upload.isError?'重试服务器转写':'用服务器转写'):'重试上传'}</button>}
  {needsServer&&!serverSpeech&&<p className="muted small">服务器转写暂不可用，仍可回听这段录音。</p>}
