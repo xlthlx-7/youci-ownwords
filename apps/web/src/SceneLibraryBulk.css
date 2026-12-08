@@ -1,0 +1,16 @@
+.scene-bulk-toolbar { position: sticky; top: 8px; z-index: 8; margin: 10px 0 3px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.scene-bulk-count-row, .scene-bulk-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; }
+.scene-bulk-count-row { justify-content: space-between; }
+.scene-bulk-count-row label { display: inline-flex; align-items: center; min-height: 36px; gap: 6px; font-size: 13px; cursor: pointer; }
+.scene-bulk-count-row button { min-height: 36px; }
+.scene-bulk-actions button { flex: 1 0 auto; min-height: 42px; padding: 5px 10px; font-size: 13px; }
+.scene-bulk-delete:not(:disabled) { color: #a63737; }
+.scene-bulk-entry { display: flex; align-items: flex-start; gap: 9px; cursor: pointer; }
+.scene-bulk-entry input, .scene-bulk-count-row input { width: 18px; height: 18px; flex: none; }
+.scene-bulk-entry input { margin-top: 3px; }
+.scene-bulk-entry-copy { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.scene-bulk-entry-copy strong { font-size: 16px; }
+.scene-bulk-entry-copy .scene-expression-preview { font-size: 15px; -webkit-line-clamp: 2; }
+@media (max-width:700px), (max-height:540px) and (orientation:landscape) and (pointer:coarse) {
+ .scene-bulk-toolbar { top: calc(56px + env(safe-area-inset-top)); }
+}

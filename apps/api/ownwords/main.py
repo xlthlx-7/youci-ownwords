@@ -8,13 +8,15 @@ from uuid import uuid4
 from fastapi import FastAPI, Depends, Request, UploadFile, File, Query, Form
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, FileResponse, Response
-from sqlalchemy import select, func, or_, text, update
+from sqlalchemy import select, func, or_, text
 from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.orm import defer, lazyload
 from sqlalchemy.orm.exc import StaleDataError
 from ownwords.config import Settings, get_settings, ROOT
 from ownwords.db import make_engine, sessions
 from ownwords.models import Expression, Scene, Word, Tag, Sentence, ExpressionScene, ExpressionWord, AudioAsset, Job, TrainingAttempt, TrainingUnit, now
-from ownwords.schemas import ExpressionBatchCreate, ExpressionCreate, ExpressionUpdate
+from ownwords.schemas import ExpressionBatchCreate, ExpressionBulkChange, ExpressionCreate, ExpressionUpdate
+from ownwords.expression_changes import adjust_expression_associations, soft_delete_expressions
 from ownwords.services import problem, serialize, find_expression, payload_hash, apply_fields, iso
 from ownwords.worker import worker_alive
 from ownwords.ai import router as ai_router
@@ -230,6 +232,39 @@ def create_app(settings: Settings | None = None):
             problem(409, 'SAVE_CONFLICT', '关联内容刚刚发生变化，请重试保存')
         return {'items': [serialize(expression) for expression in expressions]}
 
+    @app.post('/api/v1/expressions/bulk')
+    def change_expression_batch(payload: ExpressionBulkChange, db=Depends(db_session)):
+        revisions = {item.id: item.revision for item in payload.items}
+        statement = select(Expression).where(Expression.owner_id == current_owner(), Expression.id.in_(revisions)).options(
+            defer(Expression.learning_support),
+        )
+        if payload.operation == 'delete':
+            statement = statement.options(lazyload(Expression.scenes), lazyload(Expression.tags))
+        else:
+            other_relation = Expression.tags if payload.operation == 'scenes' else Expression.scenes
+            statement = statement.options(lazyload(other_relation), lazyload(Expression.words), lazyload(Expression.sentences))
+        try:
+            with db.begin():
+                db.execute(text('BEGIN IMMEDIATE'))
+                expressions = db.scalars(statement).all()
+                if len(expressions) != len(revisions) or (payload.operation != 'delete' and any(
+                    expression.deleted_at is not None for expression in expressions
+                )):
+                    problem(404, 'NOT_FOUND', '部分表达不可用，请刷新后重新选择')
+                if any(expression.deleted_at is None and expression.revision != revisions[expression.id]
+                       for expression in expressions):
+                    problem(409, 'REVISION_CONFLICT', '部分表达已更新，请刷新后重新选择')
+                if payload.operation == 'delete':
+                    soft_delete_expressions(db, expressions)
+                    count = len(expressions)
+                else:
+                    count = adjust_expression_associations(db, expressions, payload.operation, payload.mode, payload.names)
+        except StaleDataError:
+            problem(409, 'REVISION_CONFLICT', '部分表达已更新，请刷新后重新选择')
+        except IntegrityError:
+            problem(409, 'SAVE_CONFLICT', '关联内容发生变化，请重试')
+        return {'count': count}
+
     @app.post('/api/v1/expressions', status_code=201)
     def create_expression(payload: ExpressionCreate, db=Depends(db_session)):
         digest = payload_hash(payload)
@@ -283,15 +318,7 @@ def create_app(settings: Settings | None = None):
             ))
             if not expression:
                 problem(404, 'NOT_FOUND', '找不到这份表达')
-            if expression.deleted_at is None:
-                remember_expression_learning(db, expression)
-                expression.deleted_at = now()
-                attempts = select(TrainingAttempt.id).join(TrainingUnit, TrainingUnit.id == TrainingAttempt.unit_id).where(
-                    TrainingUnit.expression_id == expression.id, TrainingAttempt.owner_id == current_owner(),
-                )
-                db.execute(update(Job).where(Job.owner_id == current_owner(), Job.attempt_id.in_(attempts),
-                    Job.status.in_(('queued','running'))).values(status='failed', error_code='MATERIAL_DELETED',
-                    error_message='这份表达已被删除', completed_at=expression.deleted_at))
+            soft_delete_expressions(db, [expression])
         return Response(status_code=204)
 
     @app.get('/api/v1/words')

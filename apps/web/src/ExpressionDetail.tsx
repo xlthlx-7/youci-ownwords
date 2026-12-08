@@ -7,6 +7,7 @@ import {PracticeStatus} from './PracticeStatus';
 import {ErrorBox,PageTitle,StateTag} from './UI';
 import {useAccountStorage} from './account-context';
 import {UNCLASSIFIED_SCENE} from './SceneLibrary';
+import {forgetDeletedMaterials,refreshMaterialViews} from './expression-cache';
 
 const sceneLibrary = '#library/scenes';
 
@@ -60,16 +61,9 @@ export function ExpressionDetail({id,wordBankHref}:{id:string;wordBankHref?:stri
  const remove=useMutation({
   mutationFn:()=>api.deleteExpression(id),
   onSuccess:async()=>{
-   try{
-    const queue=JSON.parse(storage.getItem('ownwords:sentence-queue')||'[]') as {expression_id:string}[];
-    const remaining=queue.filter(item=>item.expression_id!==id);
-    if(remaining.length!==queue.length)storage.setItem('ownwords:sentence-queue',JSON.stringify(remaining));
-   }catch{/* Deletion already succeeded even if local storage is unavailable. */}
-   cache.removeQueries({queryKey:['expression',id],exact:true});
-   cache.removeQueries({queryKey:['training',id],exact:true});
+   forgetDeletedMaterials(cache,storage,[id]);
    window.location.replace(backHref);
-   await Promise.all(['expressions','names','words','wordbanks','bank','bank-learning','bank-word-learning','tags'].map(key=>
-    cache.invalidateQueries({queryKey:[key]})));
+   await refreshMaterialViews(cache);
   },
  });
 

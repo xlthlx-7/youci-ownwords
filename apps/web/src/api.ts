@@ -31,6 +31,12 @@ export interface Stats { expressions: number; scenes: number; words: number }
 export interface SystemStatus { mobile_access?:boolean; mobile_network?:'lan'|'tailscale'|'server'|null; app: string; stage: string; mode: string; data_persistent: boolean; transcription: {configured: boolean; provider:'local'|'cloud'; preview_available:boolean; worker_running: boolean;device_transcript_available?:boolean}; text_ai: {implemented: boolean; configured:boolean} }
 export interface CollectedWord {id:string;text:string;meaning:string;expression_count:number;collected_at:string;banks:{id:string;name:string}[];tags?:{id:string;name:string}[];learning_bank_id?:string}
 export interface NamedItem {id: string; name?: string; text?: string; expression_count: number;tags?:{id:string;name:string}[]}
+export interface SelectedMaterial {id:string;revision:number}
+export type BulkMaterialOperation = 'delete'|'scenes'|'tags';
+export type BulkMaterialMode = 'add'|'remove'|'replace';
+export type BulkMaterialInput =
+  | {items:SelectedMaterial[];operation:'delete'}
+  | {items:SelectedMaterial[];operation:'scenes'|'tags';mode:BulkMaterialMode;names:string[]};
 export interface Job {id: string; status: 'queued'|'running'|'succeeded'|'failed'; text: string; elapsed_ms: number|null; error_code: string; error_message: string;audio_id?:string;metadata?:unknown}
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) {super(message)}
@@ -80,6 +86,9 @@ export const api = {
   unclassified: (q='',offset=0)=>request<{items:Expression[];total:number}>(`/api/v1/expressions?${new URLSearchParams({unclassified:'true',q,offset:String(offset)})}`),
   read: (id:string)=>request<Expression>(`/api/v1/expressions/${encodeURIComponent(id)}`),
   deleteExpression: (id:string)=>request<void>(`/api/v1/expressions/${encodeURIComponent(id)}`,{method:'DELETE'}),
+  bulkMaterials: (input:BulkMaterialInput)=>request<{count:number}>('/api/v1/expressions/bulk',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input),
+  }),
   names: (kind:'scenes'|'words')=>request<{items:NamedItem[];version:string;unclassified_count?:number}>(`/api/v1/${kind}`),
   tags: ()=>request<{items:NamedItem[]}>('/api/v1/tags'),
   saveTag: (name:string,existing?:NamedItem)=>request('/api/v1/tags'+(existing?`/${existing.id}`:''),{method:existing?'PATCH':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,...(existing?{expected_name:existing.name}:{})})}),

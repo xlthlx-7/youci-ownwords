@@ -1,0 +1,15 @@
+.bulk-material-dialog > .row { gap: 10px; }
+.bulk-material-dialog h2 { min-width: 0; }
+.bulk-material-modes, .bulk-material-options { min-width: 0; padding: 0; margin: 10px 0; border: 0; }
+.bulk-material-modes { display: flex; flex-wrap: wrap; gap: 6px; }
+.bulk-material-modes label { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding-inline: 9px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.bulk-material-options input, .bulk-material-modes input { width: auto; flex: none; margin: 0; accent-color: var(--accent); }
+.bulk-material-modes label:has(input:checked) { border-color: #c4d7fb; background: #eef4ff; color: var(--accent); }
+.bulk-material-options { max-height: min(29dvh, 245px); overflow-y: auto; overscroll-behavior: contain; border-block: 1px solid var(--line); }
+.bulk-material-options label { display: flex; min-height: 44px; align-items: center; gap: 9px; padding: 6px; cursor: pointer; }
+.bulk-material-options label + label { border-top: 1px solid var(--line); }
+.bulk-material-options p { padding: 8px 6px; }
+.bulk-material-options span { overflow-wrap: anywhere; }
+.bulk-material-search { margin-block: 10px 0; }
+.bulk-create-option { min-height: 44px; text-align: left; overflow-wrap: anywhere; }
+.bulk-replace-note { color: var(--muted); margin: 4px 0 8px; font-size: 13px; }

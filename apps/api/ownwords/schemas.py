@@ -3,6 +3,26 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from ownwords.learning import LearningSupport, validate_support
 
+
+def clean_names(field, values):
+    limit = {'scenes': 40, 'words': 80, 'tags': 30}[field]
+    cleaned, seen = [], set()
+    for value in values:
+        value = value.strip()
+        if field == 'scenes':
+            parts = [part.strip() for part in value.replace('／', '/').split('/')]
+            if not all(parts) or len(parts) > 2:
+                raise ValueError('场景最多两层，每级名称不能为空')
+            value = ' / '.join(parts)
+        if not value or len(value) > limit:
+            raise ValueError(f'每项必须非空，且不超过 {limit} 字符')
+        key = value.casefold()
+        if key not in seen:
+            cleaned.append(value)
+            seen.add(key)
+    return cleaned
+
+
 class SentenceInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
     en: str = Field(min_length=1, max_length=4000)
@@ -31,23 +51,8 @@ class ExpressionFields(BaseModel):
 
     @field_validator('scenes', 'words', 'tags')
     @classmethod
-    def clean_names(cls, values, info):
-        limit = {'scenes': 40, 'words': 80, 'tags': 30}[info.field_name]
-        cleaned, seen = [], set()
-        for value in values:
-            value = value.strip()
-            if info.field_name == 'scenes':
-                parts = [part.strip() for part in value.replace('／', '/').split('/')]
-                if not all(parts) or len(parts) > 2:
-                    raise ValueError('场景最多两层，每级名称不能为空')
-                value = ' / '.join(parts)
-            if not value or len(value) > limit:
-                raise ValueError(f'每项必须非空，且不超过 {limit} 字符')
-            key = value.casefold()
-            if key not in seen:
-                cleaned.append(value)
-                seen.add(key)
-        return cleaned
+    def normalize_names(cls, values, info):
+        return clean_names(info.field_name, values)
 
 class ExpressionCreate(ExpressionFields):
     client_request_id: str = Field(min_length=8, max_length=80)
@@ -70,3 +75,30 @@ class ExpressionBatchCreate(BaseModel):
 
 class ExpressionUpdate(ExpressionFields):
     expected_revision: int = Field(ge=1)
+
+
+class ExpressionSelection(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
+    id: str = Field(min_length=1, max_length=36)
+    revision: int = Field(ge=1, strict=True)
+
+
+class ExpressionBulkChange(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    items: list[ExpressionSelection] = Field(min_length=1, max_length=100)
+    operation: Literal['delete', 'scenes', 'tags']
+    mode: Literal['add', 'remove', 'replace'] | None = None
+    names: list[str] | None = Field(default=None, max_length=100)
+
+    @model_validator(mode='after')
+    def check_selection(self):
+        if len({item.id for item in self.items}) != len(self.items):
+            raise ValueError('不能重复选择同一份表达')
+        if self.operation == 'delete':
+            if self.mode is not None or self.names is not None:
+                raise ValueError('批量删除只接受材料和版本')
+        else:
+            if self.mode is None or self.names is None or (self.mode != 'replace' and not self.names):
+                raise ValueError('请选择调整方式和名称。只有替换可以清空')
+            self.names = clean_names(self.operation, self.names)
+        return self

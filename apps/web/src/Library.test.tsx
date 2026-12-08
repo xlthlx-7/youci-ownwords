@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
 import {afterEach,it,expect,vi} from 'vitest';
-import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {Library} from './Library';
 import {api} from './api';
+import type {Expression} from './api';
+
+Object.defineProperties(HTMLDialogElement.prototype,{
+ showModal:{configurable:true,value(this:HTMLDialogElement){this.setAttribute('open','')}},
+ close:{configurable:true,value(this:HTMLDialogElement){this.removeAttribute('open')}},
+});
 afterEach(()=>{cleanup();vi.restoreAllMocks();localStorage.clear()});
 function setup(){
  vi.spyOn(api,'names').mockResolvedValue({version:'v'.repeat(64),items:[{id:'root',name:'工作',expression_count:1,tags:[{id:'t',name:'主动担责'}]},{id:'leaf',name:'工作 / 项目讨论',expression_count:1,tags:[{id:'t',name:'主动担责'}]},{id:'life',name:'生活',expression_count:1,tags:[{id:'daily',name:'日常交流'}]}]});
@@ -46,4 +52,67 @@ it('lists and searches unclassified expressions without sending a scene or tag f
  await waitFor(()=>expect(api.unclassified).toHaveBeenCalledWith('会议',0));
  expect(api.list).not.toHaveBeenCalled();
  expect(screen.queryByRole('navigation',{name:'表达标签'})).toBeNull();
+});
+
+function material(id:string,title:string,revision:number):Expression{
+ return {id,title,revision,source:'custom',task:'',original_text:'',created_at:'2026-01-01',updated_at:'2026-01-01',
+  learning_support:null,scenes:[],words:[],sentences:[{id:id+'-s',position:0,en:'I moved the meeting.',zh:'我调整了会议时间。'}],
+  training_status:'not_started',training_summary:[]};
+}
+
+function enterSelection(){
+ fireEvent.click(screen.getByRole('button',{name:'管理场景与标签'}));
+ fireEvent.click(screen.getByRole('button',{name:'批量选择'}));
+}
+
+it('confirms batch deletion with explicit material revisions and clears those review queue entries',async()=>{
+ setup();
+ let items=[material('first','交接清单',2),material('second','风险跟进',4)];
+ vi.mocked(api.list).mockImplementation(async()=>({items,total:items.length}));
+ const mutate=vi.spyOn(api,'bulkMaterials').mockImplementation(async()=>{
+  items=[];
+  return {count:2};
+ });
+ localStorage.setItem('ownwords:sentence-queue',JSON.stringify([
+  {expression_id:'first',unit_id:'u1'},{expression_id:'second',unit_id:'u2'},{expression_id:'other',unit_id:'u3'},
+ ]));
+ mount('leaf');
+ await screen.findByRole('link',{name:'交接清单'});
+ enterSelection();
+ fireEvent.click(screen.getByRole('checkbox',{name:'全选本页'}));
+ expect(screen.getByText('已选 2 份')).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'删除'}));
+ const confirm=screen.getByRole('dialog',{name:'批量删除材料？'});
+ expect(mutate).not.toHaveBeenCalled();
+ fireEvent.click(within(confirm).getByRole('button',{name:'删除 2 份'}));
+ await screen.findByText('已删除 2 份表达');
+ expect(mutate).toHaveBeenCalledWith({operation:'delete',items:[{id:'first',revision:2},{id:'second',revision:4}]});
+ expect(screen.queryByRole('link',{name:'交接清单'})).toBeNull();
+ expect(JSON.parse(localStorage.getItem('ownwords:sentence-queue')!)).toEqual([{expression_id:'other',unit_id:'u3'}]);
+});
+
+it('resets selection on tag filtering and applies an explicit tag removal to the newly selected rows only',async()=>{
+ setup();
+ const first=material('first','交接清单',2),second=material('second','风险跟进',4);
+ vi.mocked(api.list).mockImplementation(async(...args)=>{
+  const items=args[5]==='t'?[second]:[first,second];
+  return {items,total:items.length};
+ });
+ const mutate=vi.spyOn(api,'bulkMaterials').mockResolvedValue({count:1});
+ mount('leaf');
+ await screen.findByRole('link',{name:'交接清单'});
+ enterSelection();
+ fireEvent.click(screen.getByRole('checkbox',{name:'选择表达：交接清单'}));
+ fireEvent.click(screen.getByRole('button',{name:'主动担责'}));
+ await screen.findByRole('link',{name:'风险跟进'});
+ expect(screen.queryByRole('checkbox',{name:'选择表达：交接清单'})).toBeNull();
+ enterSelection();
+ fireEvent.click(screen.getByRole('checkbox',{name:'选择表达：风险跟进'}));
+ fireEvent.click(screen.getByRole('button',{name:'调整标签'}));
+ const dialog=within(screen.getByRole('dialog',{name:'批量调整标签'}));
+ fireEvent.click(dialog.getByRole('radio',{name:'移除'}));
+ fireEvent.click(dialog.getByRole('checkbox',{name:'主动担责'}));
+ fireEvent.click(dialog.getByRole('button',{name:'保存调整'}));
+ await screen.findByText('已调整 1 份表达的标签');
+ expect(mutate).toHaveBeenCalledWith({operation:'tags',items:[{id:'second',revision:4}],mode:'remove',names:['主动担责']});
 });
