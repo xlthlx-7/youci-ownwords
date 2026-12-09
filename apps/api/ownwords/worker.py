@@ -102,6 +102,10 @@ def _process_next(factory, settings, provider, text_provider, job_id):
                 elif kind=='transcription':
                     attempt.raw_transcript=text
                     attempt.status='awaiting_review'
+                    if job.result_json.get('replaces_device_transcription'):
+                        attempt.answer_text=''
+                        attempt.feedback=None
+                        attempt.mastery=None
         db.commit()
     return True
 

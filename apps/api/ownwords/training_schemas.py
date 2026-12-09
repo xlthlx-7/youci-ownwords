@@ -62,5 +62,9 @@ class Prepare(StrictModel):
     client_request_id: str = Field(min_length=8,max_length=80)
 
 
+class ServerTranscription(Prepare):
+    transcription_job_id: str = Field(min_length=1, max_length=36)
+
+
 class DrillAnswer(StrictModel):
     answer: str = Field(min_length=1,max_length=1000)

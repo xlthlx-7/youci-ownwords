@@ -96,23 +96,24 @@ it('shows device text and audio while uploading, and sends corrected text only a
 
   expect(await screen.findByText('handover',{selector:'mark'})).toBeTruthy();
   expect(screen.getByText('虚线处可能识别有误。')).toBeTruthy();
+  const comparison=screen.getByText('原文对照').closest('details')!;
+  expect(comparison.open).toBe(true);
+  expect(comparison.querySelector('.comparison-missing')?.textContent).toBe('未说到 project');
   fireEvent.click(screen.getByRole('button',{name:'修改文字'}));
   const textarea=await screen.findByLabelText<HTMLTextAreaElement>('识别文字');
   expect(textarea.value).toBe(text);
   expect(document.activeElement).toBe(textarea);
   expect(screen.queryByText('handover',{selector:'mark'})).toBeNull();
   expect((await screen.findByLabelText('录音回放')).getAttribute('src')).toBe('blob:device-recording');
-  const comparison=screen.getByText('原文对照').closest('details')!;
-  expect(comparison.open).toBe(true);
-  expect(comparison.querySelector('p')?.textContent).toBe('I handled the project handover.');
   expect(uploaded).toHaveLength(0);
   expect(trainingApi.evaluatePractice).not.toHaveBeenCalled();
-  fireEvent.change(textarea,{target:{value:'I managed the handover.'}});
+  fireEvent.change(textarea,{target:{value:'I handled the project handover.'}});
+  expect(comparison.querySelector('.comparison-missing')).toBeNull();
   const confirm=screen.getByRole<HTMLButtonElement>('button',{name:'确认并获取反馈'});
   expect(confirm.disabled).toBe(true);
   act(()=>resume());
   await waitFor(()=>expect(confirm.disabled).toBe(false));
-  expect(textarea.value).toBe('I managed the handover.');
+  expect(textarea.value).toBe('I handled the project handover.');
   expect(uploaded[0].get('device_transcript')).toBe(text);
   expect(uploaded[0].get('device_transcript_source')).toBe('ios_on_device');
   expect(uploaded[0].get('device_transcript_confidence')).toBe('0.61');
@@ -120,7 +121,7 @@ it('shows device text and audio while uploading, and sends corrected text only a
   expect(uploaded[0].get('device_transcript_uncertain_ranges')).toBe(JSON.stringify(uncertainRanges));
   expect(trainingApi.evaluatePractice).not.toHaveBeenCalled();
   fireEvent.click(confirm);
-  await waitFor(()=>expect(trainingApi.evaluatePractice).toHaveBeenCalledWith('a','I managed the handover.','record',expect.any(String),false,''));
+  await waitFor(()=>expect(trainingApi.evaluatePractice).toHaveBeenCalledWith('a','I handled the project handover.','record',expect.any(String),false,''));
 });
 
 it('automatically checks a reliable device result with uncertain words and lets the user correct it',async()=>{
@@ -178,6 +179,55 @@ it('restores persisted UTF-16 marks and still asks for whole-sentence confirmati
   expect(screen.getByRole('button',{name:'修改文字'})).toBeTruthy();
   expect(screen.queryByLabelText('识别文字')).toBeNull();
   expect(trainingApi.evaluatePractice).not.toHaveBeenCalled();
+});
+
+it('uses partial native text immediately and only re-transcribes saved audio after an explicit request',async()=>{
+  speech.stop.mockResolvedValueOnce({...clip,needsServer:true});
+  const serverRequest=vi.spyOn(trainingApi,'serverTranscription').mockImplementation(async()=>{
+    attempt={...attempt,status:'transcribing',transcription_job_id:'server-record',evaluation_job_id:null};
+    return {job_id:'server-record'};
+  });
+  const original=vi.mocked(request).getMockImplementation()!;
+  const serverText='I handled the project.';
+  let completeServer:()=>void=()=>{};
+  const serverResult=new Promise<void>(resolve=>{completeServer=resolve});
+  vi.mocked(request).mockImplementation(async(path,options)=>{
+    if(path==='/api/v1/jobs/server-record'){
+      await serverResult;
+      attempt={...attempt,status:'awaiting_review',raw_transcript:serverText,answer_text:''};
+      return {status:'succeeded',text:serverText,metadata:{provider:'local',confidence:null}} as never;
+    }
+    return original(path,options);
+  });
+  vi.mocked(trainingApi.evaluatePractice).mockImplementation(async(_id,answer,jobId)=>{
+    attempt={...attempt,status:'succeeded',evaluation_job_id:`evaluation-${jobId}`,answer_text:answer,
+      feedback:{content:'incomplete',summary_zh:'再试一次。',points:[],target:{status:'not_applicable',quote:'',explanation_zh:''},
+        recognition_note_zh:'',weak_spots:[],reference_sentences:[{en:'I handled the project handover.',zh:'我负责交接'}],keywords:[],
+        reference_words:['I','handled','the','project','handover'].map(word=>({text:word,spoken:word!==(jobId==='record'?'project':'handover')})),
+      }};
+    return {job_id:`evaluation-${jobId}`};
+  });
+  mount();fireEvent.click(await start());
+  const comparison=(await screen.findByText('原文对照')).closest('details')!;
+  expect(comparison.open).toBe(true);
+  expect(comparison.querySelector('.comparison-missing')?.textContent).toBe('未说到 project');
+  await waitFor(()=>expect(uploaded).toHaveLength(1));
+  expect(uploaded[0].get('device_transcript')).toBe(text);
+  expect(uploaded[0].get('device_transcript_uncertain')).toBe('true');
+  expect(serverRequest).not.toHaveBeenCalled();
+  expect(trainingApi.evaluatePractice).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole('button',{name:'确认并获取反馈'}));
+  await screen.findByRole('region',{name:'练习反馈'});
+  const fallback=await screen.findByRole('button',{name:'用服务器转写'});
+  fireEvent.click(fallback);
+  await waitFor(()=>expect(serverRequest).toHaveBeenCalledExactlyOnceWith('a','record',expect.any(String)));
+  expect(comparison.querySelector('.comparison-missing')?.textContent).toBe('未说到 project');
+  act(()=>completeServer());
+  await waitFor(()=>expect(comparison.querySelector('.comparison-missing')?.textContent).toBe('未说到 handover'));
+  expect(screen.getByText('原文对照').closest('details')).toBe(comparison);
+  expect(trainingApi.evaluatePractice).toHaveBeenCalledWith('a',serverText,'server-record',expect.any(String),true,'');
+  expect(uploaded).toHaveLength(1);
+  expect(screen.queryByRole('button',{name:'用服务器转写'})).toBeNull();
 });
 
 it('keeps cumulative captions through a pause and preserves the take for explicit server fallback',async()=>{

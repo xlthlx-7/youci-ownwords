@@ -30,6 +30,7 @@ export const trainingApi={
   captionViewed:(id:string)=>post<{hints_used:number}>(`/api/v1/training/attempts/${id}/caption-viewed`),
   hint:(id:string)=>post<{reference:string;hints_used:number}>(`/api/v1/training/attempts/${id}/hint`),
   retrySpeech:(id:string,clientId:string)=>post<{job_id:string}>(`/api/v1/training/attempts/${id}/retry-transcription`,{client_request_id:clientId}),
+  serverTranscription:(id:string,jobId:string,clientId:string)=>post<{job_id:string}>(`/api/v1/practice/attempts/${id}/server-transcription`,{transcription_job_id:jobId,client_request_id:clientId}),
   evaluate:(id:string,answer:string,jobId:string,clientId:string,automatic=false,replaceJobId='')=>post<{job_id:string}>(`/api/v1/training/attempts/${id}/evaluate`,{answer,transcription_job_id:jobId,client_request_id:clientId,automatic,replace_job_id:replaceJobId}),
   evaluatePractice:(id:string,answer:string,jobId:string,clientId:string,automatic=false,replaceJobId='')=>post<{job_id:string}>(`/api/v1/practice/attempts/${id}/evaluate`,{answer,transcription_job_id:jobId,client_request_id:clientId,automatic,replace_job_id:replaceJobId}),
   drillHint:(id:string,index:number)=>post<{quote:string;hints:number}>(`/api/v1/training/attempts/${id}/drills/${index}/hint`),

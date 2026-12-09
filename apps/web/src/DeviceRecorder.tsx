@@ -88,14 +88,14 @@ export function DeviceRecorder({disabled,again,beforeStart,onStarted,onStartErro
       const bytes=Uint8Array.from(atob(result.audioBase64),character=>character.charCodeAt(0));
       if(bytes.length<=44)throw new Error('录音太短，未录到有效声音。');
       const transcript=result.transcript;
-      const usable=!result.needsServer&&transcript.trim()&&Array.from(transcript).length<=10000;
+      const usable=transcript.trim()&&Array.from(transcript).length<=10000;
       if(!usable&&transcript)onCaption(transcript,recording.attemptId);
       onRecording({
         attemptId:recording.attemptId,
         audio:new Blob([bytes],{type:result.mimeType}),
         name:result.filename,
         transcript:usable?{
-          text:transcript,confidence:result.confidence,uncertain:result.uncertain,
+          text:transcript,confidence:result.confidence,uncertain:result.needsServer||result.uncertain,
           uncertainRanges:result.uncertainRanges?.slice(0,512),
         }:undefined,
       });
