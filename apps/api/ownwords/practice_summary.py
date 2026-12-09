@@ -47,7 +47,8 @@ def summarize_records(rows, active_units):
     required_sentences={sid for unit in active_units for sid in unit.sentence_ids}
     required_paragraphs={u.id for u in active_units if u.kind=='paragraph'}
     for record,unit in rows:
-        counts[record.stage]+=1
+        if record.counts_toward_practice:
+            counts[record.stage]+=1
         if unit.active and record.eligible:
             stable.append((record,unit))
             if record.stage==4:free.append((record,unit))

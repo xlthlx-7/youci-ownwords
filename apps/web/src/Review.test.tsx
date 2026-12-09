@@ -100,12 +100,13 @@ it('retains the same answer panel and playback when feedback arrives',async()=>{
 
 it('shows the matched and missing keywords and prepares another take of the same sentence',async()=>{
  vi.spyOn(Math,'random').mockReturnValue(.1);
- resolveFeedback();
+ resolveFeedback({...missingProject,counts_toward_practice:false});
  mount();await record();fireEvent.click(await confirmation());
  const feedback=await screen.findByRole('region',{name:'练习反馈'});
  expect(within(feedback).getByText('已说到')).toBeTruthy();
  expect(within(feedback).getByText('待补练')).toBeTruthy();
  expect(within(feedback).getByText('project handover').tagName).toBe('LI');
+ expect(within(feedback).getByText('本次未计次，重点词还没说齐。')).toBeTruthy();
  fireEvent.click(screen.getByRole('button',{name:'再说一次'}));
  expect(screen.getByRole('button',{name:'模拟录音'})).toBeTruthy();
  expectNoFeedback();
@@ -119,6 +120,17 @@ it('shows the matched and missing keywords and prepares another take of the same
  expectNoFeedback();
  expect(trainingApi.evaluatePractice).toHaveBeenCalledTimes(1);
  expect(vi.mocked(trainingApi.startPractice).mock.calls[1][0]).toMatchObject({unitId:'s',stage:1});
+});
+
+it('shows the saved count while still marking a missing non-keyword in the reference',async()=>{
+ resolveFeedback({...missingProject,content:'complete',counts_toward_practice:true,
+  keywords:[{text:'handover',spoken:true}]});
+ mount();await record();fireEvent.click(await confirmation());
+ const feedback=await screen.findByRole('region',{name:'练习反馈'});
+ expect(within(feedback).getByText('已计 1 次')).toBeTruthy();
+ expect(within(feedback).queryByText('待补练')).toBeNull();
+ const comparison=screen.getByText('原文对照').closest('details')!;
+ expect(comparison.querySelector('.comparison-missing')?.textContent).toBe('未说到 project');
 });
 
 it('starts Chinese practice while questions prepare, and preparation failure does not disable recording',async()=>{

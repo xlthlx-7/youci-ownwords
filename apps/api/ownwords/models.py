@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from uuid import uuid4
-from sqlalchemy import ForeignKey, String, Text, Integer, UniqueConstraint, DateTime, JSON
+from sqlalchemy import ForeignKey, String, Text, Integer, UniqueConstraint, DateTime, JSON, true
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 def uid() -> str:
@@ -192,6 +192,7 @@ class PracticeRecord(Base):
     expression_id: Mapped[str] = mapped_column(ForeignKey('expressions.id'), index=True)
     unit_id: Mapped[str] = mapped_column(ForeignKey('training_units.id'))
     stage: Mapped[int] = mapped_column(Integer)
+    counts_toward_practice: Mapped[bool] = mapped_column(default=True, server_default=true())
     eligible: Mapped[bool] = mapped_column(default=False)
     completed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

@@ -46,7 +46,9 @@ function TranscriptText({text,ranges}:{text:string;ranges?:TranscriptRange[]}){
 function KeywordFeedback({feedback}:{feedback:Feedback}){
  const spoken=feedback.keywords?.filter(word=>word.spoken)||[];
  const missing=feedback.keywords?.filter(word=>!word.spoken)||[];
+ const counted=feedback.counts_toward_practice;
  return <>
+  {counted!==undefined&&<p className="small muted">{counted?'已计 1 次':missing.length?'本次未计次，重点词还没说齐。':'本次未计次，录音转写缺少重点词。'}</p>}
   {spoken.length>0&&<div className="review-keywords"><strong><Icon name="check"/>已说到</strong><ul>{spoken.map(word=><li key={word.text}>{word.text}</li>)}</ul></div>}
   {missing.length>0&&<div className="review-keywords missing"><strong>待补练</strong><ul>{missing.map(word=><li key={word.text}>{word.text}</li>)}</ul></div>}
  </>;
@@ -185,7 +187,7 @@ function Review({data}:{data:TrainingData}){
  useEffect(()=>{if(attempt?.status==='succeeded'||attempt?.status==='uncertain'){
   void cache.invalidateQueries({queryKey:['training',data.expression_id]});void cache.invalidateQueries({queryKey:['expressions']});void cache.invalidateQueries({queryKey:['expression',data.expression_id]});
   void cache.invalidateQueries({queryKey:['bank-learning']});void cache.invalidateQueries({queryKey:['bank-word-learning']});
- }},[attempt?.status,cache,data.expression_id]);
+ }},[attempt?.status,attempt?.evaluation_job_id,cache,data.expression_id]);
  const serverProcessing=retrySpeech.isPending||serverTranscription.isPending||attempt?.status==='transcribing';
  const processing=upload.isPending||evaluate.isPending||serverProcessing||['queued','evaluating'].includes(attempt?.status||'');
  const locked=processing||recording||start.isPending;
@@ -235,7 +237,7 @@ const units=[...data.units].sort((a,b)=>a.position-b.position),index=units.findI
  const keywordFeedback=hasFeedback&&!!feedback?.keywords;
  const referenceText=(hasFeedback?feedback?.reference_sentences?.[0]?.en:undefined)||unit?.en||'';
  const referenceTerms=[...(unit?.highlights||[]),...data.words];
- const missedKeywords=keywordFeedback&&!!feedback?.keywords?.some(word=>!word.spoken);
+ const missedKeywords=keywordFeedback&&(feedback?.counts_toward_practice===false||!!feedback?.keywords?.some(word=>!word.spoken));
  const failed=transcript.data?.status==='failed'||evaluation.data?.status==='failed';
  const finalReady=displayedTranscript?.status==='succeeded';
  const displayedMeta=displayedTranscript?.metadata as SpeechMetadata|null|undefined;

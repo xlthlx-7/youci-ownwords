@@ -337,8 +337,10 @@ def sentence_feedback(db, attempt, unit, answer):
     expression = find_expression(db, unit.expression_id)
     support = expression.learning_support or {}
     usages = unit.cues.get('target_usages') or []
-    suggested = [*(unit.cues.get('keywords_en') or []), *(support.get('keywords_en') or [])]
-    keywords, word_checks = check_keywords(references[0]['en'], answer, usages, suggested)
+    suggested = [*(unit.cues.get('keywords_en') or []), *(support.get('keywords_en') or []),
+                 *(word.text for word in expression.words)]
+    reference = references[0]['en']
+    keywords, word_checks = check_keywords(reference, answer, usages, suggested)
     target_status = 'not_applicable'
     if attempt.target:
         target_phrases = {tokens(ref['quote']) for ref in usages if ref['word'] == attempt.target}
@@ -347,12 +349,17 @@ def sentence_feedback(db, attempt, unit, answer):
             target_status = 'used' if any(item['spoken'] for item in target_checks) else 'missing'
 
     complete = bool(keywords) and all(item['spoken'] for item in keywords) and target_status != 'missing'
+    counted = complete
+    if counted and answer.strip() != attempt.raw_transcript.strip():
+        spoken_keywords, _ = check_keywords(reference, attempt.raw_transcript, usages, suggested)
+        counted = all(item['spoken'] for item in spoken_keywords)
     result = {
         'content': 'complete' if complete else 'incomplete',
         'summary_zh': '关键词都说到了。' if complete else '再试一次，把漏掉的关键词一起说出来。',
         'points': [], 'weak_spots': [], 'recognition_note_zh': '按识别文字与原句比对。',
         'target': {'status': target_status, 'quote': '', 'explanation_zh': '按材料中的目标词用法比对。'},
         'reference_sentences': references, 'keywords': keywords, 'reference_words': word_checks,
+        'counts_toward_practice': counted,
     }
     mastery = 'needs_practice' if not complete else 'assisted' if explicit_hints(attempt.hint_events) else 'independent'
     return result, mastery
@@ -387,20 +394,25 @@ def save_evaluation(db,attempt,unit,result,mastery,*,fresh_server_result=False):
     attempt.completed_at=now()
     if attempt.stage in (1,4):
         record=db.get(PracticeRecord,attempt.id)
+        counted=result.get('counts_toward_practice')
         if mastery and record is None:
             eligible=record_is_eligible(attempt,result)
             db.add(PracticeRecord(attempt_id=attempt.id,expression_id=unit.expression_id,unit_id=unit.id,stage=attempt.stage,
-                                  eligible=eligible,completed_at=attempt.completed_at))
+                                  eligible=eligible,counts_toward_practice=counted if counted is not None else True,
+                                  completed_at=attempt.completed_at))
             if eligible and unit.kind=='sentence':
                 remember_expression_learning(db, find_expression(db, unit.expression_id), unit)
-        elif record and fresh_server_result:
-            record.eligible=record_is_eligible(attempt,result)
-            if record.eligible:
-                remember_expression_learning(db, find_expression(db, unit.expression_id), unit)
-        elif record and record.eligible and attempt.answer_text.strip()!=attempt.raw_transcript.strip():
-            if unit.kind=='sentence':
-                remember_expression_learning(db, find_expression(db, unit.expression_id), unit)
-            record.eligible=False  # Corrected text cannot add evidence of independent speech.
+        elif record:
+            if counted is not None:
+                record.counts_toward_practice=counted
+            if fresh_server_result:
+                record.eligible=record_is_eligible(attempt,result)
+                if record.eligible:
+                    remember_expression_learning(db, find_expression(db, unit.expression_id), unit)
+            elif record.eligible and attempt.answer_text.strip()!=attempt.raw_transcript.strip():
+                if unit.kind=='sentence':
+                    remember_expression_learning(db, find_expression(db, unit.expression_id), unit)
+                record.eligible=False  # Corrected text cannot add evidence of independent speech.
 
     if mastery:
         progress=db.scalar(select(TrainingProgress).where(TrainingProgress.unit_id==unit.id,TrainingProgress.stage==attempt.stage,TrainingProgress.focus==attempt.focus,TrainingProgress.target==attempt.target))
