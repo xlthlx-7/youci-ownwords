@@ -16,6 +16,7 @@ vi.mock('./api',async original=>({...await original<typeof import('./api')>(),re
 
 const audio='sample bytes'.repeat(10);
 const text='I handled the handover.';
+const reference='I handled the project handover.';
 const uncertainRanges=[{start:text.indexOf('handover'),length:'handover'.length}];
 const clip={audioBase64:btoa(audio),mimeType:'audio/wav',filename:'practice.wav',transcript:text,needsServer:false,confidence:.61,uncertain:true,uncertainRanges};
 let attempt:Attempt;
@@ -42,7 +43,7 @@ beforeEach(()=>{
   attempt={id:'a',unit_id:'s',stage:1,focus:'scene',target:'',status:'draft',hints_used:0,transcription_job_id:null,evaluation_job_id:null,raw_transcript:'',answer_text:'',feedback:null,mastery:null,drills:{}};
   vi.spyOn(trainingApi,'readPractice').mockResolvedValue({
     expression_id:'e',source:'custom',title:'交接',task:'',words:[],progress:[],attempts:[],
-    units:[{id:'s',kind:'sentence',position:0,en:'I handled the project handover.',zh:'我负责交接',targets:[],cues_ready:true,cues:{question_en:'What did you do?'}}],
+    units:[{id:'s',kind:'sentence',position:0,en:reference,zh:'我负责交接',targets:[],cues_ready:true,cues:{question_en:'What did you do?'}}],
   });
   vi.spyOn(trainingApi,'startPractice').mockResolvedValue(attempt);
   vi.spyOn(trainingApi,'attempt').mockImplementation(async()=>attempt);
@@ -78,7 +79,13 @@ async function start(){
   return screen.findByRole('button',{name:'结束录音'});
 }
 
+function expectFeedbackHidden(){
+  expect(screen.queryByText('原文对照')).toBeNull();
+  expect(screen.queryByRole('region',{name:'练习反馈'})).toBeNull();
+}
+
 it('shows device text and audio while uploading, and sends corrected text only after confirmation',async()=>{
+  vi.spyOn(Math,'random').mockReturnValue(.1);
   const implementation=vi.mocked(request).getMockImplementation()!;
   let resume:()=>void=()=>{};
   const hold=new Promise<void>(resolve=>{resume=resolve});
@@ -87,18 +94,17 @@ it('shows device text and audio while uploading, and sends corrected text only a
     return implementation(path,options);
   });
   mount();
+  await screen.findByRole('heading',{name:'看中文说英文'});
   const stop=await start();
   const {sessionId}=speech.start.mock.calls[0][0];
   act(()=>events.partialTranscript({sessionId,text:'I handled'}));
   expect(screen.getByText('I handled')).toBeTruthy();
-  expect(screen.queryByText('原文对照')).toBeNull();
+  expectFeedbackHidden();
   fireEvent.click(stop);
 
   expect(await screen.findByText('handover',{selector:'mark'})).toBeTruthy();
   expect(screen.getByText('虚线处可能识别有误。')).toBeTruthy();
-  const comparison=screen.getByText('原文对照').closest('details')!;
-  expect(comparison.open).toBe(true);
-  expect(comparison.querySelector('.comparison-missing')?.textContent).toBe('未说到 project');
+  expectFeedbackHidden();
   fireEvent.click(screen.getByRole('button',{name:'修改文字'}));
   const textarea=await screen.findByLabelText<HTMLTextAreaElement>('识别文字');
   expect(textarea.value).toBe(text);
@@ -107,24 +113,26 @@ it('shows device text and audio while uploading, and sends corrected text only a
   expect((await screen.findByLabelText('录音回放')).getAttribute('src')).toBe('blob:device-recording');
   expect(uploaded).toHaveLength(0);
   expect(trainingApi.evaluatePractice).not.toHaveBeenCalled();
-  fireEvent.change(textarea,{target:{value:'I handled the project handover.'}});
-  expect(comparison.querySelector('.comparison-missing')).toBeNull();
+  fireEvent.change(textarea,{target:{value:'I handled the handoff.'}});
+  expectFeedbackHidden();
   const confirm=screen.getByRole<HTMLButtonElement>('button',{name:'确认并获取反馈'});
   expect(confirm.disabled).toBe(true);
   act(()=>resume());
   await waitFor(()=>expect(confirm.disabled).toBe(false));
-  expect(textarea.value).toBe('I handled the project handover.');
+  expect(textarea.value).toBe('I handled the handoff.');
   expect(uploaded[0].get('device_transcript')).toBe(text);
   expect(uploaded[0].get('device_transcript_source')).toBe('ios_on_device');
   expect(uploaded[0].get('device_transcript_confidence')).toBe('0.61');
   expect(uploaded[0].get('device_transcript_uncertain')).toBe('true');
   expect(uploaded[0].get('device_transcript_uncertain_ranges')).toBe(JSON.stringify(uncertainRanges));
   expect(trainingApi.evaluatePractice).not.toHaveBeenCalled();
+  expectFeedbackHidden();
   fireEvent.click(confirm);
-  await waitFor(()=>expect(trainingApi.evaluatePractice).toHaveBeenCalledWith('a','I handled the project handover.','record',expect.any(String),false,''));
+  await waitFor(()=>expect(trainingApi.evaluatePractice).toHaveBeenCalledWith('a','I handled the handoff.','record',expect.any(String),false,''));
 });
 
-it('automatically checks a reliable device result with uncertain words and lets the user correct it',async()=>{
+it('requires confirmation for reliable English-question answers and lets the user correct a scored take',async()=>{
+  vi.spyOn(Math,'random').mockReturnValue(.9);
   speech.stop.mockResolvedValueOnce({...clip,confidence:.91,uncertain:false});
   vi.mocked(api.system).mockResolvedValue({
     text_ai:{configured:false},
@@ -133,6 +141,8 @@ it('automatically checks a reliable device result with uncertain words and lets 
   const implementation=vi.mocked(request).getMockImplementation()!;
   let confirmReliability:()=>void=()=>{};
   const hold=new Promise<void>(resolve=>{confirmReliability=resolve});
+  let releaseFeedback:()=>void=()=>{};
+  const holdFeedback=new Promise<void>(resolve=>{releaseFeedback=resolve});
   vi.mocked(request).mockImplementation(async(path,options)=>{
     if(path==='/api/v1/jobs/record'){
       await hold;
@@ -142,28 +152,49 @@ it('automatically checks a reliable device result with uncertain words and lets 
     return implementation(path,options);
   });
   vi.mocked(trainingApi.evaluatePractice).mockImplementation(async(_id,answer)=>{
-    attempt={...attempt,status:'succeeded',evaluation_job_id:'evaluation',answer_text:answer,feedback:{content:'complete',summary_zh:'关键词都说到了。',points:[],target:{status:'not_applicable',quote:'',explanation_zh:''},recognition_note_zh:'',weak_spots:[],reference_sentences:[],keywords:[{text:'handover',spoken:true}]}};
+    if(answer===text)await holdFeedback;
+    const heard: string[]=answer.match(/[a-z]+/gi)??[];
+    attempt={...attempt,status:'succeeded',evaluation_job_id:'evaluation',answer_text:answer,
+      feedback:{content:'incomplete',summary_zh:'再试一次。',points:[],target:{status:'not_applicable',quote:'',explanation_zh:''},
+        recognition_note_zh:'',weak_spots:[],reference_sentences:[{en:reference,zh:'我负责交接'}],keywords:[{text:'handover',spoken:true}],
+        reference_words:['I','handled','the','project','handover'].map(word=>({text:word,spoken:heard.includes(word)})),
+      }};
     return {job_id:'evaluation'};
   });
-  mount();fireEvent.click(await start());
+  mount();
+  await screen.findByRole('heading',{name:'看问题自由回答'});
+  fireEvent.click(await start());
   await screen.findByText('handover',{selector:'mark'});
   await waitFor(()=>expect(uploaded).toHaveLength(1));
   expect(uploaded[0].get('device_transcript_confidence')).toBe('0.91');
   expect(uploaded[0].get('device_transcript_uncertain')).toBe('false');
   expect(trainingApi.evaluatePractice).not.toHaveBeenCalled();
   act(()=>confirmReliability());
+  const confirm=await screen.findByRole<HTMLButtonElement>('button',{name:'确认并获取反馈'});
+  await waitFor(()=>expect(confirm.disabled).toBe(false));
+  expect(trainingApi.evaluatePractice).not.toHaveBeenCalled();
+  expectFeedbackHidden();
+  fireEvent.click(confirm);
+  await waitFor(()=>expect(trainingApi.evaluatePractice).toHaveBeenCalledExactlyOnceWith('a',text,'record',expect.any(String),false,''));
+  expectFeedbackHidden();
+  act(()=>releaseFeedback());
   await screen.findByRole('region',{name:'练习反馈'});
-  expect(trainingApi.evaluatePractice).toHaveBeenCalledWith('a',text,'record',expect.any(String),true,'');
+  const comparison=screen.getByText('原文对照').closest('details')!;
+  expect(comparison.open).toBe(true);
+  expect(comparison.querySelector('.comparison-missing')?.textContent).toBe('未说到 project');
   expect(screen.queryByRole('button',{name:'确认并获取反馈'})).toBeNull();
   expect(screen.getByText('handled',{selector:'mark'})).toBeTruthy();
   expect(screen.queryByText('handover',{selector:'mark'})).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'修改文字'}));
   expect(screen.queryByText('handled',{selector:'mark'})).toBeNull();
+  expectFeedbackHidden();
   fireEvent.change(screen.getByLabelText('识别文字'),{target:{value:'I took over the handover.'}});
   fireEvent.click(screen.getByRole('button',{name:'更新反馈'}));
   await waitFor(()=>expect(trainingApi.evaluatePractice).toHaveBeenCalledWith('a','I took over the handover.','record',expect.any(String),false,'evaluation'));
   expect(await screen.findByText('I took over the handover.')).toBeTruthy();
   expect(screen.queryByText('虚线处可能识别有误。')).toBeNull();
+  const updated=await screen.findByText('原文对照');
+  expect(updated.closest('details')?.querySelector('.comparison-missing')?.textContent).toBe('未说到 handled');
 });
 
 it('restores persisted UTF-16 marks and still asks for whole-sentence confirmation when required',async()=>{
@@ -179,9 +210,10 @@ it('restores persisted UTF-16 marks and still asks for whole-sentence confirmati
   expect(screen.getByRole('button',{name:'修改文字'})).toBeTruthy();
   expect(screen.queryByLabelText('识别文字')).toBeNull();
   expect(trainingApi.evaluatePractice).not.toHaveBeenCalled();
+  expectFeedbackHidden();
 });
 
-it('uses partial native text immediately and only re-transcribes saved audio after an explicit request',async()=>{
+it('lets the user switch partial native text to server text before confirming any feedback',async()=>{
   speech.stop.mockResolvedValueOnce({...clip,needsServer:true});
   const serverRequest=vi.spyOn(trainingApi,'serverTranscription').mockImplementation(async()=>{
     attempt={...attempt,status:'transcribing',transcription_job_id:'server-record',evaluation_job_id:null};
@@ -202,30 +234,36 @@ it('uses partial native text immediately and only re-transcribes saved audio aft
   vi.mocked(trainingApi.evaluatePractice).mockImplementation(async(_id,answer,jobId)=>{
     attempt={...attempt,status:'succeeded',evaluation_job_id:`evaluation-${jobId}`,answer_text:answer,
       feedback:{content:'incomplete',summary_zh:'再试一次。',points:[],target:{status:'not_applicable',quote:'',explanation_zh:''},
-        recognition_note_zh:'',weak_spots:[],reference_sentences:[{en:'I handled the project handover.',zh:'我负责交接'}],keywords:[],
+        recognition_note_zh:'',weak_spots:[],reference_sentences:[{en:reference,zh:'我负责交接'}],keywords:[],
         reference_words:['I','handled','the','project','handover'].map(word=>({text:word,spoken:word!==(jobId==='record'?'project':'handover')})),
       }};
     return {job_id:`evaluation-${jobId}`};
   });
   mount();fireEvent.click(await start());
-  const comparison=(await screen.findByText('原文对照')).closest('details')!;
-  expect(comparison.open).toBe(true);
-  expect(comparison.querySelector('.comparison-missing')?.textContent).toBe('未说到 project');
   await waitFor(()=>expect(uploaded).toHaveLength(1));
   expect(uploaded[0].get('device_transcript')).toBe(text);
   expect(uploaded[0].get('device_transcript_uncertain')).toBe('true');
   expect(serverRequest).not.toHaveBeenCalled();
   expect(trainingApi.evaluatePractice).not.toHaveBeenCalled();
-  fireEvent.click(await screen.findByRole('button',{name:'确认并获取反馈'}));
-  await screen.findByRole('region',{name:'练习反馈'});
-  const fallback=await screen.findByRole('button',{name:'用服务器转写'});
+  expectFeedbackHidden();
+  const fallback=await screen.findByRole<HTMLButtonElement>('button',{name:'用服务器转写'});
+  await waitFor(()=>expect(fallback.disabled).toBe(false));
   fireEvent.click(fallback);
   await waitFor(()=>expect(serverRequest).toHaveBeenCalledExactlyOnceWith('a','record',expect.any(String)));
-  expect(comparison.querySelector('.comparison-missing')?.textContent).toBe('未说到 project');
+  expectFeedbackHidden();
+  expect(trainingApi.evaluatePractice).not.toHaveBeenCalled();
   act(()=>completeServer());
-  await waitFor(()=>expect(comparison.querySelector('.comparison-missing')?.textContent).toBe('未说到 handover'));
-  expect(screen.getByText('原文对照').closest('details')).toBe(comparison);
-  expect(trainingApi.evaluatePractice).toHaveBeenCalledWith('a',serverText,'server-record',expect.any(String),true,'');
+  await screen.findByText(serverText);
+  const confirm=await screen.findByRole<HTMLButtonElement>('button',{name:'确认并获取反馈'});
+  await waitFor(()=>expect(confirm.disabled).toBe(false));
+  expect(trainingApi.evaluatePractice).not.toHaveBeenCalled();
+  expectFeedbackHidden();
+  fireEvent.click(confirm);
+  await screen.findByRole('region',{name:'练习反馈'});
+  const comparison=screen.getByText('原文对照').closest('details')!;
+  expect(comparison.open).toBe(true);
+  expect(comparison.querySelector('.comparison-missing')?.textContent).toBe('未说到 handover');
+  expect(trainingApi.evaluatePractice).toHaveBeenCalledExactlyOnceWith('a',serverText,'server-record',expect.any(String),false,'');
   expect(uploaded).toHaveLength(1);
   expect(screen.queryByRole('button',{name:'用服务器转写'})).toBeNull();
 });
