@@ -1,0 +1,38 @@
+export interface LearningSupport {
+  outline_zh:string[]; keywords_en:string[]; question_en:string; paragraphs:number[][];
+  chunks:{sentence_index:number;text:string;meaning_zh:string}[];
+  target_usages:{word:string;sentence_index:number;quote:string}[];
+}
+export type Source = 'word' | 'scene' | 'custom';
+export interface Sentence {practice_summary?:PracticeSummary;highlights?:string[]; id: string; position: number; en: string; zh: string }
+export interface PracticeSummary {level:1|2|3;chinese_count:number;english_count:number}
+export interface Expression {
+  practice_summary?:PracticeSummary;
+  id: string; title: string; source: Source; memory_anchor?:string;word_bank_id?:string;bank_word?:string; task: string; original_text: string; revision: number;
+  tags?: {id:string;name:string}[]; scenes: { id: string; name: string }[]; words: { id: string; text: string }[];
+  sentences: Sentence[]; created_at: string; updated_at: string; training_status: 'not_started'; training_summary:{stage:number;focus:string;target:string;total:number;independent:number;assisted:number;needs_practice:number}[]; learning_support:LearningSupport|null;
+}
+export interface ExpressionInput {
+  title: string; source: Source; memory_anchor?:string;word_bank_id?:string;bank_word?:string; task: string; original_text: string; tags?:string[]; scenes: string[]; words: string[];
+  sentences: { en: string; zh: string }[]; learning_support?:LearningSupport|null;
+}
+export type BatchEnrichmentInput = Pick<ExpressionInput,'title'|'task'|'original_text'|'sentences'>;
+export interface BatchEnrichmentResult {
+  sentences: BatchEnrichmentInput['sentences'];
+  scenes: string[];
+  tags: string[];
+  words: string[];
+  learning_support: LearningSupport|null;
+  warnings: string[];
+}
+export interface Stats { expressions: number; scenes: number; words: number }
+export interface SystemStatus { mobile_access?:boolean; mobile_network?:'lan'|'tailscale'|'server'|null; app: string; stage: string; mode: string; data_persistent: boolean; transcription: {configured: boolean; provider:'local'|'cloud'; preview_available:boolean; worker_running: boolean;device_transcript_available?:boolean}; text_ai: {implemented: boolean; configured:boolean} }
+export interface CollectedWord {id:string;text:string;meaning:string;expression_count:number;collected_at:string;banks:{id:string;name:string}[];tags?:{id:string;name:string}[];learning_bank_id?:string}
+export interface NamedItem {id: string; name?: string; text?: string; expression_count: number;tags?:{id:string;name:string}[]}
+export interface SelectedMaterial {id:string;revision:number}
+export type BulkMaterialOperation = 'delete'|'scenes'|'tags';
+export type BulkMaterialMode = 'add'|'remove'|'replace';
+export type BulkMaterialInput =
+  | {items:SelectedMaterial[];operation:'delete'}
+  | {items:SelectedMaterial[];operation:'scenes'|'tags';mode:BulkMaterialMode;names:string[]};
+export interface Job {id: string; status: 'queued'|'running'|'succeeded'|'failed'; text: string; elapsed_ms: number|null; error_code: string; error_message: string;audio_id?:string;metadata?:unknown}

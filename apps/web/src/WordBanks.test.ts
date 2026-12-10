@@ -1,5 +1,5 @@
 import {expect,it,vi} from 'vitest';
-import {parseWords} from './WordBanks';
+import {parseWords,wordBankCsv} from './wordbanks/wordbank-files';
 import {wordApi} from './word-api';
 it('previews quoted CSV, tabs and duplicates without altering existing words',()=>{
  const existing=[{text:'Clarify',meaning:'澄清'}];
@@ -24,4 +24,12 @@ it('only sends editable word data when updating or copying a bank',async()=>{
   }
   expect(fetch).toHaveBeenCalledTimes(2);
  }finally{fetch.mockRestore()}
+});
+
+
+it('exports UTF-8 BOM CSV with escaped quotes that can be imported again',()=>{
+ const words=[{text:'follow up',meaning:'跟进,追踪'},{text:'say "hello"',meaning:'说“你好”'}];
+ const csv=wordBankCsv(words);
+ expect(csv).toBe('\ufeff"follow up","跟进,追踪"\r\n"say ""hello""","说“你好”"');
+ expect(parseWords(csv,[])).toEqual({words,duplicate:0});
 });
