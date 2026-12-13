@@ -71,7 +71,7 @@ def _process_next(factory, settings, provider, text_provider, job_id):
     text, code, message, result = '', '', '', None
     try:
         if kind=='evaluation':
-            from ownwords.training import process_evaluation
+            from ownwords.training_evaluation import process_evaluation
             from ownwords.providers.text import CloudTextProvider
             result=process_evaluation(factory,job_id,text_provider or CloudTextProvider(settings))
         else:

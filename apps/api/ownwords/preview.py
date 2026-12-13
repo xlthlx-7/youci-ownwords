@@ -7,7 +7,7 @@ from fastapi import APIRouter, File, Request, UploadFile
 from sqlalchemy import select, update
 from ownwords.models import Job, TrainingAttempt, now
 from ownwords.services import problem
-from ownwords.training import get_attempt, get_unit
+from ownwords.training_queries import get_attempt, get_unit
 from ownwords.providers.transcription import LocalTranscriptionProvider, ProviderError
 
 router=APIRouter(prefix='/api/v1/training/attempts')

@@ -7,7 +7,7 @@ from ownwords.dependencies import db_session
 from ownwords.ownership import current_owner, account_operation
 from ownwords.models import Expression, AudioAsset, Job, TrainingAttempt, TrainingUnit, now
 from ownwords.services import problem, iso
-from ownwords.training import get_attempt, get_unit
+from ownwords.training_queries import get_attempt, get_unit
 from ownwords.audio_validation import (
     DEVICE_TRANSCRIPT_CONFIDENCE_THRESHOLD, MAX_DEVICE_TRANSCRIPT_RANGES_JSON,
     parse_device_transcript_ranges, detect_audio,
