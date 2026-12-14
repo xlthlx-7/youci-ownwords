@@ -74,3 +74,33 @@ def check_keywords(sentence, answer, target_usages, suggested_keywords):
         keywords.append({'text': text, 'spoken': any(phrase_position(spoken, variant) >= 0
                                                        for variant in (phrase, *aliases))})
     return keywords, reference_words
+
+
+IRREGULAR_FORMS = {
+    'be': {'am', 'are', 'is', 'was', 'were', 'been'}, 'do': {'did', 'done', 'does', 'doing'}, 'get': {'got', 'gotten'},
+    'give': {'gave', 'given'}, 'go': {'went', 'gone', 'goes', 'going'}, 'have': {'has', 'had'}, 'keep': {'kept'},
+    'make': {'made'}, 'meet': {'met'}, 'put': {'put'}, 'run': {'ran'}, 'set': {'set'},
+    'unwind': {'unwound'}, 'take': {'took', 'taken'}, 'tell': {'told'}, 'think': {'thought'}, 'write': {'wrote', 'written'},
+}
+
+
+def related_form(base, form):
+    if base == form or form in IRREGULAR_FORMS.get(base, ()):
+        return True
+    if len(base) < 3:
+        return False
+    stem = base[:-1] if base.endswith('e') else base
+    regular = {base+'s', base+'es', stem+'ed', stem+'ing'}
+    if base.endswith('y') and base[-2] not in 'aeiou':
+        regular.update((base[:-1]+'ies', base[:-1]+'ied'))
+    if base[-1] not in 'aeiouwxy' and base[-2] in 'aeiou':
+        regular.update((base+base[-1]+'ed', base+base[-1]+'ing'))
+    return form in regular
+
+
+def grounded_quote(word, quote, sentence):
+    if not quote or quote not in sentence:
+        return False
+    standard, actual = tokens(word), tokens(quote)
+    return bool(standard and len(standard)==len(actual) and phrase_position(tokens(sentence), actual)>=0
+                and all(related_form(base, form) for base, form in zip(standard, actual)))

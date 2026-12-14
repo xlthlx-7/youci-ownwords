@@ -1,14 +1,19 @@
 """Persist feedback, practice records and progress inside the caller transaction."""
 from sqlalchemy import select
+from ownwords.db import uses_links
 from ownwords.practice_summary import record_is_eligible
 from ownwords.models import TrainingProgress, PracticeRecord, now
 from ownwords.services import find_expression
 from ownwords.word_learning import remember_expression_learning
 
-def save_evaluation(db,attempt,unit,result,mastery,*,fresh_server_result=False):
+def save_evaluation(db,attempt,unit,result,mastery):
     attempt.feedback,attempt.mastery=result,mastery
     attempt.status='uncertain' if mastery is None else 'succeeded'
     attempt.completed_at=now()
+    if uses_links(db, attempt.owner_id):
+        result.pop('counts_toward_practice', None)
+        attempt.mastery = None
+        return
     if attempt.stage in (1,4):
         record=db.get(PracticeRecord,attempt.id)
         counted=result.get('counts_toward_practice')
@@ -22,11 +27,7 @@ def save_evaluation(db,attempt,unit,result,mastery,*,fresh_server_result=False):
         elif record:
             if counted is not None:
                 record.counts_toward_practice=counted
-            if fresh_server_result:
-                record.eligible=record_is_eligible(attempt,result)
-                if record.eligible:
-                    remember_expression_learning(db, find_expression(db, unit.expression_id), unit)
-            elif record.eligible and attempt.answer_text.strip()!=attempt.raw_transcript.strip():
+            if record.eligible and attempt.answer_text.strip()!=attempt.raw_transcript.strip():
                 if unit.kind=='sentence':
                     remember_expression_learning(db, find_expression(db, unit.expression_id), unit)
                 record.eligible=False  # Corrected text cannot add evidence of independent speech.

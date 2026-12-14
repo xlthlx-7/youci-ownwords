@@ -9,7 +9,7 @@ interface SpeechResult {
   mimeType:string;
   filename:string;
   transcript:string;
-  needsServer:boolean;
+  recognitionIncomplete:boolean;
   confidence?:number;
   uncertain?:boolean;
   uncertainRanges?:TranscriptRange[];
@@ -95,7 +95,7 @@ export function DeviceRecorder({disabled,again,beforeStart,onStarted,onStartErro
         audio:new Blob([bytes],{type:result.mimeType}),
         name:result.filename,
         transcript:usable?{
-          text:transcript,confidence:result.confidence,uncertain:result.needsServer||result.uncertain,
+          text:transcript,confidence:result.confidence,uncertain:result.recognitionIncomplete||result.uncertain,
           uncertainRanges:result.uncertainRanges?.slice(0,512),
         }:undefined,
       });

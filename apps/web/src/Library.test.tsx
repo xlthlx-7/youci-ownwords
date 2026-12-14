@@ -13,12 +13,12 @@ Object.defineProperties(HTMLDialogElement.prototype,{
 afterEach(()=>{cleanup();vi.restoreAllMocks();localStorage.clear()});
 function setup(){
  vi.spyOn(api,'names').mockResolvedValue({version:'v'.repeat(64),items:[{id:'root',name:'工作',expression_count:1,tags:[{id:'t',name:'主动担责'}]},{id:'leaf',name:'工作 / 项目讨论',expression_count:1,tags:[{id:'t',name:'主动担责'}]},{id:'life',name:'生活',expression_count:1,tags:[{id:'daily',name:'日常交流'}]}]});
- vi.spyOn(api,'tags').mockResolvedValue({items:[{id:'t',name:'主动担责',expression_count:1}]});vi.spyOn(api,'list').mockResolvedValue({items:[],total:0});
+ vi.spyOn(api,'tags').mockResolvedValue({items:[{id:'t',name:'主动担责',expression_count:1}]});vi.spyOn(api,'previews').mockResolvedValue({items:[],total:0});
 }
 function mount(filterId?:string,direct=false){return render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><Library tab="scenes" filterId={filterId} direct={direct}/></QueryClientProvider>)}
-it('shows first-level categories and second-level scene cards without parent tags',async()=>{setup();mount();await screen.findByRole('button',{name:'工作'});expect(screen.getByRole('link',{name:/项目讨论/}).getAttribute('href')).toBe('#library/scenes/leaf');expect(screen.queryByRole('button',{name:'主动担责'})).toBeNull();expect(screen.getByRole('link',{name:/未归入子场景/}).getAttribute('href')).toBe('#library/scenes/root/direct');expect(screen.queryByRole('button',{name:'展开全部'})).toBeNull();fireEvent.click(screen.getByRole('button',{name:'生活'}));await screen.findByRole('button',{name:'日常交流'});await waitFor(()=>expect(api.list).toHaveBeenCalledWith('','',undefined,0,'生活',''))});
-it('shows leaf tags and combines the scene path and tag filter',async()=>{setup();mount('leaf');fireEvent.click(await screen.findByRole('button',{name:'主动担责'}));await waitFor(()=>expect(api.list).toHaveBeenCalledWith('','',undefined,0,'工作 / 项目讨论','t'));expect(screen.queryByRole('link',{name:'全部表达'})).toBeNull();expect(screen.getByRole('link',{name:'工作场景'})).toBeTruthy()});
-it('keeps legacy parent expressions accessible without showing parent tags',async()=>{setup();mount('root',true);await waitFor(()=>expect(api.list).toHaveBeenCalledWith('','root',undefined,0,'',''));expect(screen.queryByRole('button',{name:'主动担责'})).toBeNull()});
+it('shows first-level categories and second-level scene cards without parent tags',async()=>{setup();mount();await screen.findByRole('button',{name:'工作'});expect(screen.getByRole('link',{name:/项目讨论/}).getAttribute('href')).toBe('#library/scenes/leaf');expect(screen.queryByRole('button',{name:'主动担责'})).toBeNull();expect(screen.getByRole('link',{name:/未归入子场景/}).getAttribute('href')).toBe('#library/scenes/root/direct');expect(screen.queryByRole('button',{name:'展开全部'})).toBeNull();fireEvent.click(screen.getByRole('button',{name:'生活'}));await screen.findByRole('button',{name:'日常交流'});await waitFor(()=>expect(api.previews).toHaveBeenCalledWith('','',0,'生活',''))});
+it('shows leaf tags and combines the scene path and tag filter',async()=>{setup();mount('leaf');fireEvent.click(await screen.findByRole('button',{name:'主动担责'}));await waitFor(()=>expect(api.previews).toHaveBeenCalledWith('','',0,'工作 / 项目讨论','t'));expect(screen.queryByRole('link',{name:'全部表达'})).toBeNull();expect(screen.getByRole('link',{name:'工作场景'})).toBeTruthy()});
+it('keeps legacy parent expressions accessible without showing parent tags',async()=>{setup();mount('root',true);await waitFor(()=>expect(api.previews).toHaveBeenCalledWith('','root',0,'',''));expect(screen.queryByRole('button',{name:'主动担责'})).toBeNull()});
 it('searches leaf scenes by tag without expanding a tree',async()=>{setup();mount();await screen.findByRole('button',{name:'工作'});fireEvent.change(screen.getByRole('searchbox',{name:'搜索场景或标签'}),{target:{value:'主动担责'}});expect(screen.getByRole('link',{name:/项目讨论/})).toBeTruthy();expect(screen.queryByRole('navigation',{name:'一级场景'})).toBeNull()});
 
 it('offers a direct review action for the selected scene',async()=>{
@@ -50,7 +50,7 @@ it('lists and searches unclassified expressions without sending a scene or tag f
  expect(api.unclassified).toHaveBeenCalledWith('',0);
  fireEvent.change(screen.getByRole('searchbox',{name:'搜索关联材料'}),{target:{value:'会议'}});
  await waitFor(()=>expect(api.unclassified).toHaveBeenCalledWith('会议',0));
- expect(api.list).not.toHaveBeenCalled();
+ expect(api.previews).not.toHaveBeenCalled();
  expect(screen.queryByRole('navigation',{name:'表达标签'})).toBeNull();
 });
 
@@ -68,7 +68,7 @@ function enterSelection(){
 it('confirms batch deletion with explicit material revisions and clears those review queue entries',async()=>{
  setup();
  let items=[material('first','交接清单',2),material('second','风险跟进',4)];
- vi.mocked(api.list).mockImplementation(async()=>({items,total:items.length}));
+ vi.mocked(api.previews).mockImplementation(async()=>({items,total:items.length}));
  const mutate=vi.spyOn(api,'bulkMaterials').mockImplementation(async()=>{
   items=[];
   return {count:2};
@@ -94,8 +94,8 @@ it('confirms batch deletion with explicit material revisions and clears those re
 it('resets selection on tag filtering and applies an explicit tag removal to the newly selected rows only',async()=>{
  setup();
  const first=material('first','交接清单',2),second=material('second','风险跟进',4);
- vi.mocked(api.list).mockImplementation(async(...args)=>{
-  const items=args[5]==='t'?[second]:[first,second];
+ vi.mocked(api.previews).mockImplementation(async(...args)=>{
+  const items=args[4]==='t'?[second]:[first,second];
   return {items,total:items.length};
  });
  const mutate=vi.spyOn(api,'bulkMaterials').mockResolvedValue({count:1});
@@ -115,4 +115,19 @@ it('resets selection on tag filtering and applies an explicit tag removal to the
  fireEvent.click(dialog.getByRole('button',{name:'保存调整'}));
  await screen.findByText('已调整 1 份表达的标签');
  expect(mutate).toHaveBeenCalledWith({operation:'tags',items:[{id:'second',revision:4}],mode:'remove',names:['主动担责']});
+});
+
+it('pages previews by 20 and clears the offset for a new filter',async()=>{
+ setup();
+ vi.mocked(api.previews).mockImplementation(async(_q,_id,offset)=>({
+  items:[material('first',offset?'末页材料':'首页材料',1)],total:21,
+ }));
+ mount('leaf');
+ await screen.findByRole('link',{name:'首页材料'});
+ fireEvent.click(screen.getByRole('button',{name:'下一页'}));
+ await screen.findByRole('link',{name:'末页材料'});
+ expect(api.previews).toHaveBeenCalledWith('','',20,'工作 / 项目讨论','');
+ fireEvent.click(screen.getByRole('button',{name:'主动担责'}));
+ await screen.findByRole('link',{name:'首页材料'});
+ expect(api.previews).toHaveBeenCalledWith('','',0,'工作 / 项目讨论','t');
 });

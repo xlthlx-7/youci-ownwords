@@ -1,0 +1,35 @@
+{
+  "create": {
+    "client_request_id": "walk-example-01",
+    "source": "word",
+    "title": "下班散步",
+    "memory_anchor": "小区",
+    "words": ["unwind", "take a walk"],
+    "scenes": ["下班 / 闲聊", "周末"],
+    "sentences": [{"en": "🌇 I unwind when I take a walk.", "zh": "我散步时会放松下来。"}],
+    "confirmed_links": [{
+      "scene": "下班 / 闲聊", "word": "unwind", "gloss_zh": "放松", "intent_zh": "说说怎样放松",
+      "sentence_index": 0, "quote": "unwind", "start_char": 4, "end_char": 10
+    }]
+  },
+  "first_summary": {"created": 1, "reused": 0, "examples_added": 1},
+  "new_example_summary": {"created": 0, "reused": 1, "examples_added": 1},
+  "same_word_other_sense": {
+    "scene": "周末", "word": "unwind", "gloss_zh": "解开缠绕的线", "intent_zh": "整理风筝线",
+    "en": "I unwind the kite string.", "zh": "我把风筝线解开。"
+  },
+  "future": {
+    "free_prompt": {"practice_id": "P1", "mode": "free", "scene": "下班 / 闲聊", "question": "What helps you feel less stressed after work?"},
+    "group": {"id": "G1", "scene_id": "S1", "group_size": 5, "total": 1, "processed": 0, "spoken": 0, "current_practice_id": "P1"},
+    "empty": {"group": null, "reason": "no_candidates", "next_due_on": null},
+    "settlement": {"link_id": "L1", "study_day": "2026-12-15", "outcome": "independent", "independent_streak": 1, "due_on": "2026-12-18", "can_archive": false},
+    "assessment_cases": [
+      {"answer": "A walk helps me unwind.", "hints": [], "expected": "independent"},
+      {"answer": "I unwind by walking.", "hints": ["target"], "expected": "assisted"},
+      {"answer": "I take a walk to relax.", "hints": [], "expected": "ask_alternative_reason"},
+      {"answer": "I never unwind by walking.", "hints": [], "expected": "check_intent"},
+      {"answer": "Unwind.", "hints": [], "expected": "recall_only"},
+      {"answer": "I unwind by walking.", "hints": [], "source": "manual_correction", "expected": "feedback_only"}
+    ]
+  }
+}

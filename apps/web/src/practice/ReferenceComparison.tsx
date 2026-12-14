@@ -1,8 +1,9 @@
 import type {ReactNode} from 'react';
 import type {WordMatch} from '../training-api';
+import {VisibleTarget} from '../review/VisibleTarget';
 import {HighlightedText} from '../HighlightedText';
 
-export function ReferenceComparison({text,words=[],terms}:{text:string;words?:WordMatch[];terms:string[]}){
+export function ReferenceComparison({text,words=[],terms,links=[]}:{text:string;words?:WordMatch[];terms:string[];links?:string[]}){
  if(!text&&!words.length)return null;
  const original=text||words.map(word=>word.text).join(' ');
  const tokens=Array.from(original.matchAll(/[\p{L}\p{N}]+(?:['’‘][\p{L}\p{N}]+)*/gu));
@@ -17,6 +18,6 @@ export function ReferenceComparison({text,words=[],terms}:{text:string;words?:Wo
  }
  parts.push(original.slice(cursor));
  return <details className="review-comparison" open><summary>原文对照</summary><p className="english">
-  {cursor>0?parts:<HighlightedText text={original} terms={terms}/>}
+  <VisibleTarget ids={links} source="sentence">{cursor>0?parts:<HighlightedText text={original} terms={terms}/>}</VisibleTarget>
  </p></details>;
 }

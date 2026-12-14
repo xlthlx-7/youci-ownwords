@@ -32,6 +32,7 @@
     "server:backup": "node scripts/server-admin.mjs backup",
     "server:revoke": "node scripts/server-admin.mjs revoke",
     "preview:accounts": "node scripts/accounts-preview.mjs",
+    "preview:learning": "npm run build && apps/api/.venv/bin/python scripts/preview-learning.py",
     "ios:sync": "node scripts/ios.mjs sync",
     "ios:open": "node scripts/ios.mjs open",
     "ios:build": "node scripts/ios.mjs build"

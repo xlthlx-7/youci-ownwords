@@ -30,7 +30,7 @@ def stream_anchor(payload:AiInput,request:Request):
     settings=request.state.settings;provider=request.app.state.text_provider;factory=request.app.state.session_factory
     if provider is None and not settings.text_configured:problem(503,'TEXT_NOT_CONFIGURED','尚未配置文本 AI 服务')
     context=anchor_context(payload)
-    digest=hashlib.sha256(json.dumps(['anchor',payload.model_dump(exclude={'client_request_id'})],sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+    digest=hashlib.sha256(json.dumps(['anchor',payload.request_data()],sort_keys=True,ensure_ascii=False).encode()).hexdigest()
     with factory() as db:
         previous=db.scalar(select(AiRequest).where(AiRequest.owner_id==current_owner(),AiRequest.client_request_id==payload.client_request_id))
         if previous:

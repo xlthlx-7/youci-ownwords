@@ -18,9 +18,13 @@ EDITABLE=('draft','awaiting_review','failed','uncertain')
 def preview(attempt_id:str,request:Request,audio:UploadFile=File(...)):
     settings=request.state.settings
     try:
+        if request.state.ios_app: problem(403,'DEVICE_ONLY','请使用手机端识别')
         if not settings.preview_available: problem(503,'PREVIEW_UNAVAILABLE','实时字幕需要本地 base.en 预览模型；最终转写仍可正常使用')
         with request.app.state.session_factory() as db:
-            attempt=get_attempt(db,attempt_id);get_unit(db,attempt.unit_id)
+            attempt=get_attempt(db,attempt_id,media=True);get_unit(db,attempt.unit_id)
+            if attempt.practice_scope=='link':
+                from ownwords.review_routes import validate_media
+                validate_media(db,attempt)
             if attempt.status not in EDITABLE or attempt.evaluation_job_id: problem(409,'ATTEMPT_FROZEN','本轮已提交，请停止字幕预览')
             if db.scalar(select(Job.id).where(Job.kind=='transcription',Job.status.in_(['queued','running'])).limit(1)):
                 return {'text':'','skipped':True}
@@ -50,7 +54,12 @@ def preview(attempt_id:str,request:Request,audio:UploadFile=File(...)):
 @router.post('/{attempt_id}/caption-viewed')
 def caption_viewed(attempt_id:str,request:Request):
     with request.app.state.session_factory() as db:
-        attempt=get_attempt(db,attempt_id);get_unit(db,attempt.unit_id)
+        attempt=get_attempt(db,attempt_id,media=True);get_unit(db,attempt.unit_id)
+        if request.state.ios_app: problem(403,'DEVICE_ONLY','请使用手机端识别')
+        if attempt.practice_scope=='link':
+            from ownwords.review_routes import validate_media
+            validate_media(db,attempt)
+            return {'hints_used':0}
         if attempt.status not in EDITABLE or attempt.evaluation_job_id: problem(409,'ATTEMPT_FROZEN','本轮已提交，不能追加字幕提示')
         if not any(e['kind']=='live_caption' for e in attempt.hint_events):
             events=[*attempt.hint_events,{'kind':'live_caption','at':now().isoformat()}]

@@ -9,7 +9,14 @@ class Message(StrictModel):
     content: str = Field(min_length=1, max_length=2000)
 
 
+class Focus(StrictModel):
+    text: str = Field(min_length=1, max_length=80)
+    meaning: str = Field(min_length=1, max_length=200)
+
+
 class AiInput(StrictModel):
+    focus: list[Focus] | None = Field(default=None, max_length=3)
+    avoid: list[str] | None = Field(default=None, max_length=12)
     client_request_id: str = Field(min_length=8, max_length=80)
     source: Literal['word', 'scene', 'custom']
     scene: str = Field(default='', max_length=40)
@@ -22,12 +29,18 @@ class AiInput(StrictModel):
     @model_validator(mode='after')
     def bounded_conversation(self):
         # Includes role prefixes in the source text that will be saved with a proposal.
+        if any(len(term)>80 for term in self.avoid or []):
+            raise ValueError('语块过长')
         if len(self.transcript()) > 5000:
             raise ValueError('对话依据超过 5000 字符，请基于已有信息生成或精简')
         for i, message in enumerate(self.messages):
             if message.role != ('assistant' if i % 2 == 0 else 'user'):
                 raise ValueError('对话必须从 Agent 提问开始并交替进行')
         return self
+
+    def request_data(self):
+        # The streaming and JSON endpoints share receipts, including pre-v3.1 requests.
+        return self.model_dump(exclude={'client_request_id'}, exclude_none=True)
 
     def transcript(self):
         return '\n'.join(('我：' if m.role == 'user' else 'Agent：') + m.content for m in self.messages)
@@ -54,9 +67,13 @@ class Words(StrictModel):
 
     @model_validator(mode='after')
     def distinct_words(self):
-        if len({w.text.casefold() for w in self.words}) != 3:
+        if len({w.text.casefold() for w in self.words}) != len(self.words):
             raise ValueError('词组推荐不能重复')
         return self
+
+
+class Suggestions(Words):
+    words: list[WordRecommendation] = Field(max_length=3)
 
 
 class ChatReply(StrictModel):
@@ -107,4 +124,4 @@ class Proposal(StrictModel):
         return self
 
 
-OUTPUTS = {'tasks': Tasks, 'words': Words, 'chat': ChatReply, 'generate': Proposal, 'complete': Proposal, 'anchor': Proposal}
+OUTPUTS = {'suggest': Suggestions, 'tasks': Tasks, 'words': Words, 'chat': ChatReply, 'generate': Proposal, 'complete': Proposal, 'anchor': Proposal}

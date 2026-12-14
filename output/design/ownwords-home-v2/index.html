@@ -1,0 +1,312 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>有词 · 词汇与场景 · 首页方案二</title>
+<style>
+*{box-sizing:border-box} :root{--ink:#112647;--grey:#62748b;--blue:#205df1;--edge:#e9edf4}
+body{margin:0;background:#eaf0f7;font:15px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+p,h1,h2,h3{margin:0}svg{display:block;flex-shrink:0} button{color:inherit;font:inherit;cursor:pointer;border:0;background:none}button:focus-visible{outline:3px solid #4e74ee}#definitions{position:absolute;width:0;height:0;overflow:hidden}
+#variants{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin:24px auto 18px}#variants button{font-size:15px;padding:10px 16px;border-radius:24px}#variants button[aria-pressed=true]{background:#162c4f;color:#fff}
+.stage{display:flex;justify-content:center;gap:40px;padding:38px 40px 48px;width:max-content;margin:auto}
+.frame{flex:none;width:390px}.label{display:flex;align-items:center;justify-content:space-between;padding:0 3px;margin:0 0 16px;font-weight:600;font-size:20px;letter-spacing:-.5px}.label small{font-size:14px;color:#5a708a;font-weight:450;letter-spacing:0}
+.phone{height:844px;position:relative;width:390px;overflow:hidden;background:white;border-radius:36px;box-shadow:0 9px 24px #243f620d,0 0 0 1px #1939630b}
+.single .label,.export #variants{display:none}.single .stage{padding:0}.single .phone{border-radius:0;box-shadow:none}
+body:not(.export) .stage{padding-top:8px}
+.row, .pair, .status,.bar,.act,.brand,.tag,.nav,.foot,.create-link,.input-link,.draft,.mini,.scope,.recent,.example,.more{display:flex;align-items:center}
+.pair,.status,.bar,.foot,.recent,.input-link{justify-content:space-between}
+.status{height:45px;padding:0 26px 0 31px;color:#111c32;line-height:1;font-weight:650;font-size:16px;letter-spacing:-.35px}
+.bar{height:55px;margin:0 22px}
+.brand{gap:7px;font-size:23px;font-weight:750;letter-spacing:-1px}
+.draft{color:#39526f;gap:5px;line-height:22px;font-size:14px;font-weight:500}
+.draft .dot{margin-left:1px;font-size:12px;line-height:18px;width:18px;text-align:center;border-radius:9px;background:#e8efff;color:var(--blue);font-weight:600}
+h2{font-size:20px;font-weight:680;letter-spacing:-.45px;line-height:28px}
+.more{color:#65788e;font-size:14px;gap:2px}
+.recents{margin:4px 22px 0}.recents>.pair{margin-bottom:7px}
+.recent{height:65px}.recent+.recent{border-top:1px solid var(--edge)}.recent .row{gap:12px}
+.preview{height:44px;width:47px;border-radius:12px;overflow:hidden}
+.recent b{display:block;font-size:15.5px;font-weight:560;line-height:23px;letter-spacing:-.26px}
+.recent small{display:block;color:#75869d;font-size:12.5px;line-height:19px;margin-top:1px}
+.nav{position:absolute;left:0;right:0;bottom:0;height:84px;background:white;justify-content:space-around;border-top:1px solid var(--edge);padding:8px 8px 26px;color:#637891}
+.nav div{width:72px;display:grid;justify-items:center;gap:4px;font-size:11.5px;line-height:16px;font-weight:500}
+.nav div:first-child{color:var(--blue);font-weight:600}
+.nav:after{content:"";width:132px;height:5px;background:#101821;border-radius:9px;position:absolute;bottom:8px}
+@media(max-width:1320px){body:not(.export) .stage{max-width:100%;justify-content:flex-start;overflow-x:auto;scroll-snap-type:x mandatory}body:not(.export) .frame{scroll-snap-align:center}}
+@media(max-width:510px){body:not(.export) .stage{padding:0 10px 16px;gap:12px}body:not(.export) .frame{width:calc(100vw - 20px)}body:not(.export) .phone{zoom:calc((100vw - 20px)/390px)}.label{font-size:16px}#variants{margin:10px 0}#variants button{font-size:13px;padding:8px}}
+</style></head>
+<body>
+<svg id="definitions" xmlns="http://www.w3.org/2000/svg"><defs>
+<g id="clouds"><path d="M0 10Q2 4 11 5Q17 -6 28 5Q37 3 40 10Z" fill="white"/></g>
+<g id="spark"><path d="M0 -9Q1 -1 7 0Q1 1 0 9Q-1 1 -7 0Q-1 -1 0 -9" fill="#ffad30"/></g>
+<g id="bush"><path d="M0 0Q-15 -11 -11 -15T2 -5Q-3 -33 4 -30T9 -10Q18 -24 20 -17T7 0Z" fill="#58b7ad"/><path d="M3 -2L-3 -11M6 -3L6 -21M9 -4L16 -14" stroke="#258789" stroke-width="1.25" fill="none"/></g>
+<g id="bubble"><path d="M12 0H50A12 12 0 0 1 62 12V27A12 12 0 0 1 50 39H28L16 49V39H12A12 12 0 0 1 0 27V12A12 12 0 0 1 12 0Z" fill="#fff"/>
+<path d="M15 18v5m6-10v14m6-19v23m6-17v11m6-14v17m6-13v8" stroke="#235bf4" stroke-width="3.8" stroke-linecap="round"/></g>
+<g id="town">
+<use href="#clouds" x="5" y="78"/><use href="#clouds" x="166" y="52"/>
+<circle cx="163" cy="85" r="29" fill="#ffcf65"/>
+<path d="M0 164V123H14V107H30V117H54V93H77V124H91V158H133V112H151V100H170V117H187V74H205V92H220V166" fill="#c2ddfc"/>
+<path d="M0 164L20 126H31V141H52V154H155V132H178V121H206V135H220V166" fill="#9fc8f6"/>
+<path d="M19 113v3m6-3v3M158 107v3m6-3v3m30-29v4m6-4v4m-6 5v4m6-4v4" stroke="#ecf7ff" stroke-width="3"/>
+<path d="M11 164Q18 142 30 146Q42 129 55 153L166 151Q174 131 189 136Q208 108 222 129V164" fill="#7fc3c5"/>
+<path d="M12 80q5-1 7 3q0-5 5-6M186 30q5-1 7 3q0-5 5-6" stroke="#6ba0dc" stroke-width="1.7" fill="none" stroke-linecap="round"/></g>
+
+<g id="woman">
+<!-- hair and profile -->
+<path d="M103 55Q90 31 64 49Q55 51 49 75Q46 89 34 94Q24 98 20 95Q23 110 41 111Q33 118 19 115Q37 132 71 115L86 95Z" fill="#122c62"/>
+<path d="M49 68C44 79 48 90 28 91M25 109Q42 112 50 100" fill="none" stroke="#122c62" stroke-width="2.3" stroke-linecap="round"/>
+<path d="M97 100Q90 112 104 118L83 135L60 115Q79 106 73 84L89 76Z" fill="#fa9461"/>
+<path d="M76 92L92 107L97 101L85 86Z" fill="#e57051"/>
+<path d="M84 51Q101 45 108 62L111 69L120 75Q121 78 114 80C115 96 108 103 95 101L79 96L72 73Z" fill="#ffb481"/>
+<path d="M93 55Q98 71 78 79L80 93Q60 81 61 61Q68 33 94 42Q109 40 115 56Q104 60 93 55" fill="#122c62"/>
+<path d="M89 47Q93 63 83 69M70 55Q78 40 93 47" stroke="#24478d" fill="none" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="79" cy="80" r="7.5" fill="#ffb481"/><path d="M76 81Q76 76 81 80" stroke="#d97550" stroke-width="1.4" stroke-linecap="round" fill="none"/>
+<path d="M99 63Q101 60 105 61" fill="none" stroke="#12274f" stroke-linecap="round" stroke-width="2.2"/>
+<ellipse cx="105.5" cy="69" rx="1.7" ry="2.6" fill="#142d50"/>
+<ellipse cx="99" cy="79" rx="5.8" ry="3.2" fill="#f98b6b"/>
+<path d="M106 85Q110 88 114 84" stroke="#9c4837" fill="none" stroke-linecap="round" stroke-width="1.9"/>
+<circle cx="78" cy="87" r="3" fill="#ffde64"/>
+<!-- blue jacket -->
+<path d="M64 110Q93 126 97 110C112 117 120 134 122 148L143 165L34 165C36 144 39 126 64 110" fill="#235ff4"/>
+<path d="M66 106L62 112Q74 132 97 121L98 112Q77 121 66 106" fill="#113eac"/>
+<path d="M42 165Q54 155 57 136Q60 149 53 165M94 128L104 142L108 132L106 161L88 146Z" fill="#1749c8"/>
+<path d="M52 118L72 165H84L61 113Z" fill="#f8b22e"/><path d="M57 116L77 164" stroke="#ffda7e" stroke-width="1.6"/>
+<path d="M125 102L154 99L154 139L135 141Z" fill="#fff"/>
+<path d="M128 115L154 112L154 132L133 134Z" fill="#ffb134"/>
+<path d="M122 106L157 102L156 96L121 100Z" fill="#15366c"/><path d="M125 101L154 98L152 94L126 97Z" fill="#173971"/>
+<path d="M135 87Q130 83 135 78M144 86Q140 80 144 77" stroke="white" stroke-width="2" stroke-linecap="round" fill="none"/>
+<path d="M113 143L125 127Q124 114 127 114Q131 115 131 124L144 118Q151 116 149 122Q156 120 154 125Q159 127 153 131Q154 138 139 142L131 154Z" fill="#ffae77"/>
+<path d="M149 122L140 126M153 127L145 131" stroke="#df7950" stroke-width="1.3" stroke-linecap="round"/>
+<path d="M64 138Q76 121 94 142L108 152L119 134L140 151L131 165H74Z" fill="#417eff"/>
+<path d="M67 155L79 165M101 147L108 152L104 157" fill="none" stroke="#1b4cc8" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M113 140L134 157" stroke="#1746b5" stroke-width="2"/>
+</g>
+<symbol id="walk" viewBox="0 0 220 180">
+<use href="#town"/><use href="#bush" transform="translate(27,165) scale(.75)"/>
+<use href="#woman"/>
+<use href="#bubble" transform="translate(120,11) rotate(-7 30 22)"/>
+<use href="#spark" x="43" y="53"/><use href="#spark" transform="translate(56,36) scale(.56)"/>
+<use href="#bush" transform="translate(181,165) scale(1.3)"/>
+<path d="M8 165H220" stroke="#8abbec" stroke-width="1.2" stroke-linecap="round"/>
+</symbol>
+<symbol id="meeting" viewBox="0 0 220 180">
+<use href="#clouds" x="30" y="52"/><circle cx="161" cy="76" r="49" fill="#c9e3ff"/>
+<g transform="rotate(6 156 89)">
+<path d="M111 164L130 88M190 164L153 88" stroke="#698cc9" stroke-width="5"/>
+<rect x="91" y="41" width="111" height="83" rx="7" fill="#7ba7e3"/><rect x="95" y="45" width="103" height="75" rx="4" fill="#fff"/>
+<path d="M109 60h44m-44 8h26" stroke="#a1c7f3" stroke-width="4" stroke-linecap="round"/>
+<path d="M111 108V89H123V108M130 108V82H142V108M149 108V74H161V108" fill="#5c92ff"/>
+<rect x="169" y="54" width="21" height="19" fill="#ffcd55" transform="rotate(8 179 64)"/>
+<rect x="168" y="82" width="20" height="22" fill="#5bc7ac" transform="rotate(-7 178 93)"/>
+</g>
+<use href="#woman" transform="translate(4,19) scale(.885)"/>
+<use href="#bubble" transform="translate(78,8) scale(.87) rotate(-4)"/>
+<use href="#bush" transform="translate(188,165) scale(1.18)"/>
+<use href="#spark" x="47" y="48"/><path d="M25 165H214" stroke="#8abbec" stroke-width="1.2" stroke-linecap="round"/>
+</symbol>
+<symbol id="scene" viewBox="0 0 64 64">
+<path d="M5 20L21 13L40 20L57 14V49L40 56L21 49L5 56Z" fill="#a5cdff"/>
+<path d="M21 13L40 20V56L21 49Z" fill="#fff"/>
+<path d="M5 40L21 29V49L5 56ZM40 39L57 27V49L40 56Z" fill="#689bfa"/>
+<path d="M8 43L25 33L37 42L55 34" stroke="#fff" stroke-width="3" fill="none"/>
+<ellipse cx="31" cy="43" rx="8" ry="3" fill="#a9c9ff"/>
+<path d="M31 42Q15 26 15 18a16 16 0 1 1 32 0Q47 27 31 42" fill="#205df1"/>
+<circle cx="31" cy="18" r="6" fill="white"/><use href="#spark" transform="translate(54,8) scale(.7)"/>
+</symbol>
+<symbol id="words" viewBox="0 0 64 64">
+<g transform="rotate(-12 23 24)"><rect x="4" y="9" width="41" height="33" rx="8" fill="#75cfbb"/><path d="M13 19h18m-18 8h11" stroke="#eafdf8" stroke-width="3" stroke-linecap="round"/></g>
+<g transform="rotate(6 40 38)"><path d="M24 19H52Q61 19 61 28V45Q61 52 52 52H40L29 60V52H24Q17 52 17 45V28Q17 19 24 19" fill="#149c89"/>
+<path d="M26 41l5-12 5 12m-8-4h6M40 41h10m-10-6h13" fill="none" stroke="white" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.7"/></g>
+<use href="#spark" transform="translate(53,9) scale(.83)"/></symbol>
+<symbol id="park" viewBox="0 0 48 44"><rect width="48" height="44" fill="#ffebc2"/>
+<circle cx="32" cy="15" r="7" fill="#ffab31"/><path d="M0 28Q11 24 28 30Q43 19 48 21V44H0Z" fill="#83c7ba"/><path d="M0 27L48 39V44H0" fill="#39a893"/><path d="M19 44Q39 34 27 30Q48 34 30 44" fill="#fff4d7"/>
+<ellipse cx="12" cy="18" rx="6.5" ry="11" fill="#188f81"/><path d="M12 17v19m0-13l3-4" stroke="#095968" stroke-linecap="round" stroke-width="1.5"/></symbol>
+<symbol id="desk" viewBox="0 0 48 44"><rect width="48" height="44" fill="#ddeaff"/><path d="M0 33H48V44H0" fill="#afccf6"/><rect x="7" y="12" rx="2" width="26" height="19" fill="#5883d5"/><path d="M9 14H31V28H9Z" fill="white"/><path d="M13 25V21M18 25V18M23 25V16" stroke="#3278f2" stroke-width="3"/><path d="M3 30H37L34 33H6Z" fill="#2555aa"/>
+<use href="#bush" transform="translate(39,24) scale(.43)"/><path d="M35 24H45L43 33H37Z" fill="#ffb341"/></symbol>
+<symbol id="finished" viewBox="0 0 220 180">
+<use href="#clouds" x="4" y="83"/><use href="#clouds" x="149" y="19"/>
+<circle cx="116" cy="84" r="77" fill="#cce5ff"/>
+<path d="M12 163Q12 122 49 135Q49 104 97 146L145 143Q148 112 176 130Q197 103 220 118V163Z" fill="#8dd5c7"/>
+<use href="#bush" transform="translate(186,164) scale(1.4)"/>
+<use href="#bush" transform="translate(37,164) scale(.88)"/>
+<path d="M48 82Q42 46 77 37L141 28Q174 21 178 57L182 93Q185 122 157 126L108 133L81 155L79 136Q55 140 52 109Z" fill="#225be9"/>
+<path d="M48 76Q42 40 77 31L141 22Q174 15 178 51L182 87Q185 116 157 120L108 127L81 149L79 130Q55 134 52 103Z" fill="#3679ff"/>
+<path d="M87 81l20 16 35-46" fill="none" stroke="white" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<use href="#spark" transform="translate(34 40) scale(1.6)"/><use href="#spark" transform="translate(188 90) scale(1.25)"/><use href="#spark" transform="translate(152 145) scale(1.3)"/>
+<path d="M191 51l10-9M20 105l8 7M72 11l4 7" stroke="#19b399" stroke-width="5" stroke-linecap="round"/><path d="M5 164H220" stroke="#76b4da" stroke-width="1.5"/>
+</symbol>
+</defs></svg>
+<nav id="variants"></nav><main class="stage"></main>
+
+<script>
+const paths={
+  plus:'M12 4v16M4 12h16', close:'M6 6l12 12M6 18L18 6',swap:'M3 8h17l-5-5M21 16H4l5 5',down:'M6 9l6 6 6-6',chev:'M9 5l7 7-7 7',arrow:'M4 12h16m-7-7 7 7-7 7',
+  draft:'M13 4H6Q3 4 3 7V18Q3 21 6 21H17Q20 21 20 18V12M17 4l3 3M19 2l3 3-11 11-4 1 1-4Z',
+  paste:'M9 5H6Q4 5 4 7V19Q4 21 6 21H18Q20 21 20 19V7Q20 5 18 5H15M9 3H15V7H9ZM8 12h8m-8 4h5',
+  home:'M2.8 10.2Q2.8 9 4 8L10 3Q12 1.3 14 3L20 8Q21.2 9 21.2 10.2V19Q21.2 21 19 21H15V15Q15 13.5 13.5 13.5H10.5Q9 13.5 9 15V21H5Q2.8 21 2.8 19Z',
+  cards:'M4 18 2.1 6.5Q2 5 3.4 4.7L15.1 2.6Q17 2.2 17.5 4.6M8 9Q8 7 10 7H20Q22 7 22 9V19Q22 21 20 21H10Q8 21 8 19ZM12 12h6m-6 4h4',
+  chat:'M12 3C6.5 3 2 6.8 2 11.6C2 14.2 3.2 16 5 17.6L4.4 21L9 19.6Q10.5 20 12 20C17.5 20 22 16.2 22 11.6S17.5 3 12 3ZM7.7 11.5h.1m4.1 0h.1m4.1 0h.1',
+  cog:'M10 2h4l.7 2.5 2.1 1.2 2.6-.6 2 3.6-1.9 2.1v2.4l1.9 2.1-2 3.6-2.6-.6-2.1 1.2L14 22h-4l-.7-2.5-2.1-1.2-2.6.6-2-3.6 1.9-2.1v-2.4L2.6 8.7l2-3.6 2.6.6 2.1-1.2ZM15.6 12a3.6 3.6 0 1 1-7.2 0 3.6 3.6 0 0 1 7.2 0Z',
+  layers:'M2 7l10-5 10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5',
+  voice:'M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 10v4',
+  check:'M22 12A10 10 0 1 1 12 2 10 10 0 0 1 22 12M7 12l3.4 3.5L17 9',
+  pin:'M20 10Q20 15 12 22Q4 15 4 10A8 8 0 0 1 20 10ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z'
+}
+function icon(name,s=18,w=1.9){
+  return '<svg aria-hidden="true" class="'+name+'" width="'+s+'" height="'+s+'" viewBox="0 0 24 24" stroke="currentColor" fill="'+(name==='home'?'currentColor':'none')+'" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[name]+'"/></svg>'
+}
+function art(name,w,h,c=''){return '<svg class="'+c+'" width="'+w+'" height="'+h+'"><use href="#'+name+'"/></svg>'}
+const status='<div class="status">9:41<svg width="76" height="15" viewBox="0 0 76 15" fill="currentColor"><path d="M0 13V9h3v4zm5 0V7h3v6zm5 0V5h3v8zm5 0V2h3v11z"/><path d="M25 5q8-7 16 0l-1.7 1.9q-6.3-5.4-12.6 0zm3.2 3.4q4.8-4.3 9.6 0L36 10.2q-3-2.7-6 0zm3.1 3.2q1.7-1.5 3.4 0L33 13.5Z"/><rect x="48.5" y="2" width="24" height="11.5" rx="3.5" fill="none" opacity=".5" stroke="currentColor"/><rect x="50" y="3.5" width="21" height="8.5" rx="2"/><path opacity=".6" d="M74 5.4Q77.5 7.5 74 10Z"/></svg></div>'
+const mark='<svg width="34" height="33" viewBox="0 0 34 33"><path fill="#15b4a0" d="M12 11H26Q34 11 34 19V21Q34 27 30 28V32L24 29H16Q12 29 12 25Z"/><path d="M9 1H18Q27 1 27 10V15Q27 24 18 24H12L5 29V23Q0 21 0 15V10Q0 1 9 1Z" fill="#205df1"/><path d="M7 11v4m4-8v11m4-13v14m4-10v7" stroke="#fff" stroke-width="2.3" stroke-linecap="round"/></svg>'
+const nav='<div class="nav">'+[['home','首页'],['cards','语块库'],['chat','表达库'],['cog','设置']].map(([n,t])=>'<div>'+icon(n,23,1.8)+t+'</div>').join('')+'</div>'
+function recent(n,title,info){
+  return '<div class="recent"><div class="row"><div class="preview">'+art(n,47,44)+'</div><div><b>'+title+'</b><small>'+info+'</small></div></div>'+icon('chev',16)+'</div>'
+}
+const recents='<div class="recents"><div class="pair"><h2>最近表达</h2><div class="more">全部'+icon('chev',15)+'</div></div>'+recent('park','下班后散步放松','生活 / 下班后　·　昨天')+recent('desk','把周会推迟半小时','工作 / 周会　·　12 月 12 日')+'</div>'
+</script>
+<style>
+.phone{background:linear-gradient(162deg,#f4faff 1%,#d9ecff 27%,#d0e6ff 39%,#f6faff 64%,#fff 73%)}
+.banner{height:302px;position:relative;isolation:isolate}
+.art{position:absolute;right:-1px;bottom:-12px;width:211px;height:189px;z-index:-1}
+.greeting{padding:28px 0 0 23px}
+.greeting h1{font-size:26px;line-height:1.43;letter-spacing:-.7px;font-weight:670}
+.record{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600;color:#174fc8;line-height:38px;padding:0 15px 0 11px;border-radius:22px;background:#fff;box-shadow:0 4px 14px #4366a214;margin-top:17px}
+.pane{margin:0 16px;filter:drop-shadow(0 7px 14px #184fa412)}
+.switches{display:flex;align-items:end;border-radius:21px 21px 0 0;background:#f6fbff83;overflow:hidden}
+.switches button{position:relative;display:flex;gap:7px;align-items:center;justify-content:center;flex:1;height:47px;color:#506e93;font-size:15px;font-weight:520}
+.switches button[aria-pressed=true]{border-radius:21px 21px 0 0;color:var(--blue);font-weight:660;background:#fff}
+.switches button[aria-pressed=true]:before,.switches button[aria-pressed=true]:after{content:"";position:absolute;bottom:0;width:17px;height:17px;pointer-events:none}
+.switches button[aria-pressed=true]:before{right:100%;border-bottom-right-radius:17px;box-shadow:6px 5px 0 5px white}
+.switches button[aria-pressed=true]:after{left:100%;border-bottom-left-radius:17px;box-shadow:-6px 5px 0 5px white}
+.task{background:#fff;padding:19px 17px 18px;border-radius:0 0 24px 24px}
+.task .pair{height:34px;gap:4px}
+.title{display:flex;align-items:center;gap:9px;padding:0;font-size:22px;font-weight:670;letter-spacing:-.5px}
+.title svg{color:#6582a5}
+.pref{display:flex;align-items:center;gap:3px;font-size:13px;font-weight:500;color:#385675;padding:6px 9px 6px 12px;background:#f1f5fa;border-radius:20px}
+.progress{margin:17px 0 20px}
+.progress .pair{height:21px;color:#546c89;font-size:13px}
+.progress b{font-size:14px;font-weight:600;color:var(--blue)}
+.progress i{display:block;height:6px;background:#e9eff9;border-radius:10px;margin-top:9px}
+.progress i:before{display:block;background:linear-gradient(90deg,#4b8dff,#2459ef);border-radius:10px;width:var(--amount);height:100%;content:""}
+.actions{display:flex;gap:12px}
+.actions button,.solid{display:flex;flex:1;align-items:center;justify-content:center;gap:13px;padding:0;font-size:17px;font-weight:630;background:var(--blue);color:#fff;border-radius:27px;height:52px}
+.actions button:first-child{background:#eaf1ff;color:#154fd8}
+.actions button:only-child{background:var(--blue);color:white}.actions span{font-size:14px;font-weight:480;opacity:.9}
+.recents{margin:25px 23px 0}.recents>.pair{margin-bottom:8px}.recent{height:66px}.recent .chev{color:#8398af}
+.active .switches{background:white;display:flex;justify-content:space-between;padding:0 18px;height:47px;border-bottom:1px solid #edf1f7;align-items:center;font-size:14px;color:#536b88}
+.active .switches .row{gap:6px;color:var(--blue);font-weight:600}
+.active .actions button:first-child{flex:1.85;background:var(--blue);color:white}
+.active .actions button:last-child{background:#f0f4fa;color:#445a78;font-size:15px}
+.active .title{font-size:21px}
+.overlay{position:absolute;inset:0;background:#0a25465c;z-index:3;display:flex;align-items:end}
+.sheet{width:100%;padding:14px 22px 43px;background:white;border-radius:28px 28px 0 0;position:relative}
+.sheet:after{content:"";width:132px;height:5px;background:#101821;border-radius:9px;position:absolute;bottom:8px;left:calc(50% - 66px)}
+.sheet:before{content:"";display:block;margin:0 auto 16px;background:#d9e2ed;width:40px;height:5px;border-radius:5px}
+.sheet h2{font-size:21px}.sheet>.pair{margin-bottom:14px}.close{display:grid;place-items:center;border-radius:50%;width:31px;height:31px;background:#f2f6fb;color:#536e90}
+.option{display:flex;align-items:center;width:100%;padding:13px 0;gap:13px;font-weight:600;font-size:16px;text-align:left}
+.option+.option{border-top:1px solid #edf1f7}
+.option>span{flex:1}.option.selected{color:var(--blue)}
+.sheet small,.sheet p{display:block;font-size:13.5px;font-weight:400;color:#5e7491;line-height:1.55;margin-top:4px}
+.sheet p{font-size:15px;margin:0 0 22px}
+.choices{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:7px}
+.choices button{background:#f0f5fc;border-radius:16px;padding:12px;font-weight:600}.choices [aria-pressed=true],.solid{background:var(--blue);color:white}.solid{width:100%;font-size:16px}
+button:active{transform:scale(.985)}
+</style>
+<script>
+const data={
+ scene:['工作 / 周会',3,4,5,'pin','场景'],
+ life:['生活 / 下班后',2,2,3,'pin','场景'],
+ trip:['旅行 / 问路',1,3,0,'pin','场景'],
+ bank:['职场英语',5,7,8,'cards','词汇'],
+ daily:['日常口语',2,5,3,'cards','词汇'],
+ blank:['旅行常用语',0,0,0,'cards','词汇']
+}
+const opts={overview:'首页总览',more:'操作示例',bank:'按词汇',scene:'按场景',resume:'继续本组'}
+const labels={scene:['按场景练','只练周会中的表达'],bank:['按词汇练','用同一本词库跨场景练习'],resume:['继续本组','保留练习范围和进度'],pick:['切换词库','查看各词库的可练用法'],study:['词库新学','先练已有用法或给词配场景']}
+const groups={overview:['bank','scene'],more:['pick','study','resume']}
+const qs=new URLSearchParams(location.search),printing=qs.has('export')
+document.body.classList.toggle('export',printing)
+let size=5
+const tab=v=>data[v][4]==='cards'?'bank':'scene'
+function banner(v){
+ return '<div class="banner">'+status+'<div class="bar"><div class="brand">'+mark+'有词</div><div class="draft">'+icon('draft',17)+'草稿<span class="dot">1</span></div></div><div class="greeting"><h1>今天，想用英语<br>说点什么？</h1><button class="record" data-a="create">'+icon('plus',18,2.5)+'记录表达</button></div>'+art(['scene','bank'].includes(v)?'meeting':'walk',220,180,'art')+'</div>'
+}
+const btn=(a,label,c='')=>'<button class="'+c+'" data-a="'+a+'">'+label+'</button>'
+function panel(v,active=false){
+ const [title,n,first,due]=data[v],total=first+due+n,t=tab(v)
+ const switches=['bank','scene'].map(x=>'<button data-a="tab-'+x+'" aria-pressed="'+(t===x)+'">'+icon(data[x][4],17,2.1)+data[x][5]+'</button>').join('')
+ const bar=active?'<div class="row">'+icon('voice',18)+'复习中</div><span>本组 5 项用法</span>':switches
+ const head=active?'<div class="title">'+title+'</div>':btn('select',title+icon('swap',19,2),'title')+btn('size','每组 '+size+' 项'+icon('down',15,2.2),'pref')
+ const ratio=active?40:total?100*n/total:0
+ const text=active?'本组已练':total?'今日已练':'还没有关联的场景'
+ const detail=active?'<b>2</b> / 5 项用法':total?'<b>'+n+'</b> / '+total+' 项用法':''
+ const actions=!total?btn('word','选词，添加场景 '+icon('arrow',18)):active?btn('resume','继续本组 '+icon('arrow',19))+btn('end','结束本组'):btn('learn','新学 <span>'+first+' 项</span>')+btn('review','复习 <span>'+due+' 项</span>')
+ return '<div class="pane '+(active?'active':'')+'"><div class="switches">'+bar+'</div><div class="task"><div class="pair">'+head+'</div><div class="progress"><div class="pair">'+text+'<span>'+detail+'</span></div><i style="--amount:'+ratio+'%"></i></div><div class="actions">'+actions+'</div></div></div>'
+}
+function option(a,title,sub,pic,sel=false){
+ return btn(a,pic+'<span>'+title+'<small>'+sub+'</small></span>'+icon(sel?'check':'chev',sel?21:16),'option'+(sel?' selected':''))
+}
+function sheet(v,a){
+ const [name,n,f,r]=data[v],book=tab(v)==='bank'
+ let title,content
+ if(a==='select'){
+ title=book?'切换词库':'切换场景'
+ content=(book?['bank','daily','blank']:['scene','life','trip']).map(x=>{
+ const [label,done,l,d]=data[x]
+ return option('go-'+x,label,l+d?'新学 '+l+' 项 · 复习 '+d+' 项':'选词，添加自己的场景',book?art('words',42,42):art(x==='scene'?'desk':'park',43,42),v===x)
+ }).join('')
+ }else if(a==='size'){
+ title='每组练几项？'
+ content='<p>从下一组生效，剩余用法不足时按实际数量练习。</p><div class="choices">'+Array.from({length:8},(_,i)=>'<button data-a="n-'+(i+3)+'" aria-pressed="'+(size===i+3)+'">'+(i+3)+'</button>').join('')+'</div>'
+ }else if(a==='create'){
+ title='记录表达'
+ content=option('dismiss','我有个场景','说说你在什么场合想表达什么',art('scene',44,44))+option('dismiss','我有个词或短语','把它用在自己的经历里',art('words',44,44))+option('dismiss','贴一段自己的材料','从已有内容中选出想练的说法',icon('paste',32))
+ }else if(a==='learn'&&book){
+ title=name+' · 新学'
+ content=(f?option('first','练习已选的用法','还有 '+f+' 项没练过，本组练 '+Math.min(size,f)+' 项',art('scene',46,46)):'')+option('word','从词库选词','给一个词或短语配上自己的场景',art('words',46,46))
+ }else{
+ const review=a==='review',count=Math.min(size,review?r:f)
+ title=name+' · '+(review?'复习':'新学')
+ content='<p>'+(count?'本组 '+count+' 项。'+(review?'先看场景，试着用英语说出自己的意思。':'用自己的话，练习已确认但还未练过的说法。'):'当前范围没有到期用法。可以切换范围或记录一条新表达。')+'</p>'
+ if(a==='end'){title='结束本组？';content='<p>已练的 2 项会保留，剩下的 3 项回到待复习列表。</p>'}
+ if(a==='resume'){title='工作 / 周会 · 复习';content='<p>上次已练 2 项。继续时从第 3 项开始。</p>'}
+ if(a==='word'){title='从词库选词';content='<p>选择一个语块，补充场景和自己想说的话，确认后再开始首练。</p>'}
+ content+=btn('dismiss','返回首页预览','solid')
+ }
+ return '<div class="overlay"><div class="sheet"><div class="pair"><h2>'+title+'</h2>'+btn('dismiss',icon('close',18),'close')+'</div>'+content+'</div></div>'
+}
+function screen(k){
+ const v=k==='resume'?'scene':['pick','study'].includes(k)?'bank':k
+ const extra=k==='pick'?sheet(v,'select'):k==='study'?sheet(v,'learn'):''
+ return '<div class="frame"><div class="label">'+labels[k][0]+'<small>'+labels[k][1]+'</small></div><div class="phone" data-key="'+v+'">'+banner(v)+panel(v,k==='resume')+recents+nav+extra+'</div></div>'
+}
+function render(){
+ let k=location.hash.slice(1)||qs.get('view')
+ if(k==='all')k='bank'
+ if(!Object.hasOwn(opts,k))k='overview'
+ document.body.classList.toggle('single',printing&&!groups[k])
+ document.querySelector('#variants').innerHTML=Object.entries(opts).map(([id,t])=>'<button data-view="'+id+'" aria-pressed="'+(id===k)+'">'+t+'</button>').join('')
+ const stage=document.querySelector('.stage')
+ stage.innerHTML=(groups[k]||[k]).map(screen).join('')
+ stage.scrollLeft=0
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button'),phone=e.target.closest('.phone')
+ if(b?.dataset.view){location.hash=b.dataset.view;render();return}
+ if(!phone)return
+ if(e.target.classList.contains('overlay')){e.target.remove();return}
+ const a=b?.dataset.a
+ if(!a)return
+ phone.querySelector('.overlay')?.remove()
+ let v=phone.dataset.key
+ if(a==='dismiss')return
+ if(a.startsWith('n-')){
+ size=Number(a.slice(2))
+ document.querySelectorAll('.pref').forEach(p=>p.innerHTML='每组 '+size+' 项'+icon('down',15,2.2))
+ }else if(a.startsWith('go-')||a.startsWith('tab-')){
+ const id=a.split('-')[1]
+ if(a.startsWith('tab')&&id===tab(v)){phone.insertAdjacentHTML('beforeend',sheet(v,'select'));return}
+ phone.dataset.key=id
+ phone.querySelector('.pane').outerHTML=panel(id)
+ phone.querySelector('.banner').outerHTML=banner(id)
+ }else phone.insertAdjacentHTML('beforeend',sheet(v,a))
+})
+window.onhashchange=render
+render()
+</script></body></html>

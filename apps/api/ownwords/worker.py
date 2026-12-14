@@ -52,6 +52,12 @@ def _process_next(factory, settings, provider, text_provider, job_id):
             return False
         job_id = job.id
         kind = job.kind
+        link_evaluation = False
+        if kind not in ('transcription','evaluation') or (kind=='evaluation' and not job.attempt_id):
+            job.status='failed';job.error_code='UNKNOWN_JOB';job.completed_at=now();db.commit();return True
+        if kind=='transcription' and (job.result_json or {}).get('replaces_device_transcription'):
+            job.status='failed';job.error_code='DEVICE_ONLY';job.error_message='请在手机上重新录音'
+            job.completed_at=now();db.commit();return True
         if kind=='transcription':
             audio = db.get(AudioAsset, job.audio_id)
             if not audio or audio.owner_id!=job.owner_id:
@@ -62,18 +68,24 @@ def _process_next(factory, settings, provider, text_provider, job_id):
             attempt=db.scalar(select(TrainingAttempt).join(TrainingUnit, TrainingUnit.id==TrainingAttempt.unit_id)
                 .join(Expression, Expression.id==TrainingUnit.expression_id).where(TrainingAttempt.id==job.attempt_id,
                     Expression.owner_id==current_owner(), Expression.deleted_at.is_(None)))
-            if not attempt:
+            link_evaluation = bool(attempt and attempt.practice_scope=='link' and kind=='evaluation')
+            if not attempt or (attempt.practice_scope=='link' and not link_evaluation and not settings.links_enabled(job.owner_id)):
                 job.status='failed';job.error_code='MATERIAL_DELETED';job.error_message='这份表达已被删除'
                 job.completed_at=now();db.commit();return True
-            if kind=='evaluation': attempt.status='evaluating'
+            if kind=='evaluation' and not link_evaluation: attempt.status='evaluating'
         db.commit()
     started = time.monotonic()
     text, code, message, result = '', '', '', None
     try:
         if kind=='evaluation':
-            from ownwords.training_evaluation import process_evaluation
             from ownwords.providers.text import CloudTextProvider
-            result=process_evaluation(factory,job_id,text_provider or CloudTextProvider(settings))
+            judge=text_provider or CloudTextProvider(settings)
+            if link_evaluation:
+                from ownwords.link_assessment import evaluate
+                result=evaluate(factory,settings,job_id,judge)
+            else:
+                from ownwords.training_evaluation import process_evaluation
+                result=process_evaluation(factory,job_id,judge)
         else:
             transcript=provider.transcribe(path,mime)
             text,result=transcript.text,transcript.metadata
@@ -88,13 +100,17 @@ def _process_next(factory, settings, provider, text_provider, job_id):
         job = db.get(Job, job_id)
         if job.status != 'running':
             return True
+        if link_evaluation:
+            from ownwords.link_assessment import complete
+            complete(db,settings,job,result,code)
+            result=None  # Only the version-checked practice response may reveal feedback.
         job.status = 'failed' if code else 'succeeded'
         job.result_text = text
         job.result_json = {**(job.result_json or {}),'result':result}
         job.error_code, job.error_message = code, message
         job.elapsed_ms = int((time.monotonic() - started) * 1000)
         job.completed_at = now()
-        if job.attempt_id:
+        if job.attempt_id and not link_evaluation:
             attempt=db.get(TrainingAttempt,job.attempt_id)
             current=(attempt.evaluation_job_id if kind=='evaluation' else attempt.transcription_job_id)==job.id
             if current:
@@ -102,10 +118,6 @@ def _process_next(factory, settings, provider, text_provider, job_id):
                 elif kind=='transcription':
                     attempt.raw_transcript=text
                     attempt.status='awaiting_review'
-                    if job.result_json.get('replaces_device_transcription'):
-                        attempt.answer_text=''
-                        attempt.feedback=None
-                        attempt.mastery=None
         db.commit()
     return True
 
@@ -117,9 +129,16 @@ def recover_interrupted(factory, settings: Settings):
         for job in interrupted:
             if job.attempt_id:
                 attempt=db.get(TrainingAttempt,job.attempt_id)
-                if attempt: attempt.status='failed'
-        db.execute(update(Job).where(Job.status == 'running', Job.started_at < cutoff).values(
-            status='failed', error_code='INTERRUPTED', error_message='任务执行中断，请核对后手动重试', completed_at=now()))
+                if attempt and attempt.practice_scope=='link' and job.kind=='evaluation':
+                    from ownwords.link_assessment import complete
+                    from ownwords.ownership import owner_context
+                    with owner_context(job.owner_id):
+                        complete(db,settings,job,error='INTERRUPTED')
+                elif attempt: attempt.status='failed'
+            job.status='failed'
+            job.error_code='INTERRUPTED'
+            job.error_message='任务执行中断，请核对后手动重试'
+            job.completed_at=now()
         db.commit()
 
 
@@ -129,7 +148,7 @@ def main():
         raise SystemExit('M1 尚未实现服务器身份校验，不能以非本地模式启动。')
     settings.storage_root.mkdir(parents=True, exist_ok=True)
     engine = make_engine(settings)
-    factory = sessions(engine)
+    factory = sessions(engine, settings)
     running = True
     def stop(*_):
         nonlocal running

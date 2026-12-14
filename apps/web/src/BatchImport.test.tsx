@@ -232,3 +232,22 @@ it('keeps enrichment for unchanged items when part of the original paste is edit
  expect(enrich).toHaveBeenCalledTimes(3);
  expect(enrich.mock.calls[2][0].sentences).toEqual([{en:'I flagged a risk.',zh:''}]);
 });
+
+it('only attaches the selected usage to its own batch item and preserves the original draft',async()=>{
+ vi.mocked(api.system).mockResolvedValue({...await api.system(),capabilities:{link_confirmation:true,link_training:false,review_groups:false}});
+ const save=vi.spyOn(api,'saveBatch').mockResolvedValue({items:[material('first','自我介绍',['a','b']),material('second','项目转向',['c'])]});
+ mount();preview();fixSecondSection();
+ const second=within(screen.getByRole('group',{name:'第 2 份材料'}));
+ fireEvent.change(second.getByLabelText('场景分类'),{target:{value:'工作 / 项目讨论'}});
+ fireEvent.change(second.getByLabelText('重点词汇 / 词组'),{target:{value:'changed direction'}});
+ fireEvent.click(await second.findByRole('button',{name:/＋ changed direction/}));
+ fireEvent.change(second.getByLabelText('我想说什么'),{target:{value:'说明方向调整'}});
+ fireEvent.change(second.getByLabelText('这个语块的意思'),{target:{value:'改变方向'}});
+ fireEvent.click(screen.getByRole('button',{name:'保存 2 份材料'}));
+ await waitFor(()=>expect(save).toHaveBeenCalledTimes(1));
+ const [first,last]=save.mock.calls[0][0];
+ expect(first.confirmed_links).toBeUndefined();
+ expect(first.original_text).toContain('> I work');
+ expect(last.confirmed_links).toEqual([{scene:'工作 / 项目讨论',word:'changed direction',intent_zh:'说明方向调整',
+  gloss_zh:'改变方向',sentence_index:0,quote:'changed direction',start_char:12,end_char:29}]);
+});

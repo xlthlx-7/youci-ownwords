@@ -1,4 +1,5 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from sqlalchemy import CheckConstraint, Date, ForeignKeyConstraint, Index, text as sql_text
 from uuid import uuid4
 from sqlalchemy import ForeignKey, String, Text, Integer, UniqueConstraint, DateTime, JSON, true
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -24,6 +25,7 @@ class ExpressionScene(Base):
 
 class ExpressionWord(Base):
     __tablename__ = 'expression_words'
+    __table_args__ = (Index('ix_expression_words_word_expression', 'word_id', 'expression_id'),)
     expression_id: Mapped[str] = mapped_column(ForeignKey('expressions.id', ondelete='CASCADE'), primary_key=True)
     word_id: Mapped[str] = mapped_column(ForeignKey('words.id', ondelete='CASCADE'), primary_key=True)
 
@@ -61,7 +63,8 @@ class Tag(Base):
 
 class WordBank(Base):
     __tablename__ = 'word_banks'
-    __table_args__ = (UniqueConstraint('owner_id','name'),UniqueConstraint('owner_id','client_request_id'))
+    __table_args__ = (UniqueConstraint('owner_id','name'),UniqueConstraint('owner_id','client_request_id'),
+                      Index('ux_bank_owner_id', 'owner_id', 'id', unique=True))
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     owner_id: Mapped[str] = mapped_column(ForeignKey('owners.id'))
     name: Mapped[str] = mapped_column(String(40))
@@ -69,9 +72,28 @@ class WordBank(Base):
     builtin: Mapped[bool] = mapped_column(default=False)
     client_request_id: Mapped[str] = mapped_column(String(80))
 
+class BookTarget(Base):
+    """A projection of WordBank.words. No word, sense or link is invented by an import."""
+    __tablename__ = "book_targets"
+    __table_args__ = (
+        ForeignKeyConstraint(["owner_id", "bank_id"], ["word_banks.owner_id", "word_banks.id"], ondelete="CASCADE"),
+        UniqueConstraint("bank_id", "position"),
+        Index("ix_targets_sense", "owner_id", "term_key", "gloss_key"),
+    )
+    owner_id: Mapped[str] = mapped_column(String(36))
+    bank_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    term_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    gloss_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    term: Mapped[str] = mapped_column(String(80))
+    meaning: Mapped[str] = mapped_column(String(100))
+    question: Mapped[str] = mapped_column(String(300))
+    position: Mapped[int]
+
+
 class Expression(Base):
     __tablename__ = 'expressions'
-    __table_args__ = (UniqueConstraint('owner_id', 'client_request_id'),)
+    __table_args__ = (UniqueConstraint('owner_id', 'client_request_id'),
+                      Index('ix_expressions_library_order', 'owner_id', 'deleted_at', 'updated_at', 'id'))
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     owner_id: Mapped[str] = mapped_column(ForeignKey('owners.id'), index=True)
     client_request_id: Mapped[str] = mapped_column(String(80))
@@ -165,7 +187,10 @@ class TrainingUnit(Base):
 
 class TrainingAttempt(Base):
     __tablename__ = 'training_attempts'
-    __table_args__ = (UniqueConstraint('owner_id', 'client_request_id'),)
+    __table_args__ = (UniqueConstraint('owner_id', 'client_request_id'),
+        Index('ux_attempt_media_scope', 'owner_id', 'id', 'unit_id', 'practice_scope', unique=True))
+    practice_scope: Mapped[str] = mapped_column(String(12), CheckConstraint("practice_scope IN ('sentence','link')"),
+                                              default='sentence', server_default='sentence')
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     owner_id: Mapped[str] = mapped_column(ForeignKey('owners.id'), index=True)
     client_request_id: Mapped[str] = mapped_column(String(80))
@@ -188,6 +213,7 @@ class TrainingAttempt(Base):
 
 class PracticeRecord(Base):
     __tablename__ = 'practice_records'
+    __table_args__ = (Index('ix_practice_records_unit_eligible', 'unit_id', 'eligible'),)
     attempt_id: Mapped[str] = mapped_column(ForeignKey('training_attempts.id'), primary_key=True)
     expression_id: Mapped[str] = mapped_column(ForeignKey('expressions.id'), index=True)
     unit_id: Mapped[str] = mapped_column(ForeignKey('training_units.id'))
@@ -262,3 +288,355 @@ class TextUsage(Base):
     charged:Mapped[int]=mapped_column(Integer)
     status:Mapped[str]=mapped_column(String(16),default='reserved')
     created_at:Mapped[int]=mapped_column(Integer)
+
+
+# Composite parent keys keep references inside the same account, even for direct SQL writes.
+Index('ux_words_owner_ref', Word.owner_id, Word.id, unique=True)
+Index('ux_scenes_owner_ref', Scene.owner_id, Scene.id, unique=True)
+Index('ux_units_owner_ref', TrainingUnit.owner_id, TrainingUnit.id, unique=True)
+
+
+class ChunkSense(Base):
+    __tablename__ = 'chunk_senses'
+    __table_args__ = (
+        UniqueConstraint('owner_id', 'id'),
+        UniqueConstraint('owner_id', 'word_id', 'normalized_gloss'),
+        ForeignKeyConstraint(['owner_id', 'word_id'], ['words.owner_id', 'words.id']),
+        CheckConstraint('length(trim(gloss_zh)) > 0 AND length(trim(normalized_gloss)) > 0'),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    owner_id: Mapped[str] = mapped_column(ForeignKey('owners.id'))
+    word_id: Mapped[str] = mapped_column(String(36))
+    gloss_zh: Mapped[str] = mapped_column(Text)
+    normalized_gloss: Mapped[str] = mapped_column(Text)
+    accepted_forms: Mapped[list[str]] = mapped_column(JSON, default=list, server_default='[]')
+
+
+class SceneIntent(Base):
+    __tablename__ = 'scene_intents'
+    __table_args__ = (
+        UniqueConstraint('owner_id', 'scene_id', 'id'),
+        UniqueConstraint('owner_id', 'scene_id', 'normalized_label'),
+        ForeignKeyConstraint(['owner_id', 'scene_id'], ['scenes.owner_id', 'scenes.id']),
+        CheckConstraint('length(trim(label_zh)) > 0 AND length(trim(normalized_label)) > 0'),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    owner_id: Mapped[str] = mapped_column(ForeignKey('owners.id'))
+    scene_id: Mapped[str] = mapped_column(String(36))
+    label_zh: Mapped[str] = mapped_column(Text)
+    normalized_label: Mapped[str] = mapped_column(Text)
+
+
+class SceneChunkLink(Base):
+    __tablename__ = 'scene_chunk_links'
+    __table_args__ = (
+        UniqueConstraint('owner_id', 'id'),
+        UniqueConstraint('owner_id', 'scene_id', 'intent_id', 'sense_id'),
+        ForeignKeyConstraint(['owner_id', 'scene_id', 'intent_id'],
+                             ['scene_intents.owner_id', 'scene_intents.scene_id', 'scene_intents.id']),
+        ForeignKeyConstraint(['owner_id', 'sense_id'], ['chunk_senses.owner_id', 'chunk_senses.id']),
+        CheckConstraint("status IN ('pending','active','paused','archived')"),
+        CheckConstraint("status <> 'active' OR due_on IS NOT NULL"),
+        CheckConstraint("status <> 'pending' OR due_on IS NULL"),
+        CheckConstraint("(status = 'archived' AND due_on IS NULL AND archived_at IS NOT NULL) OR "
+                        "(status <> 'archived' AND archived_at IS NULL)"),
+        CheckConstraint('independent_streak >= 0 AND (interval_days IS NULL OR interval_days > 0)'),
+        Index('ix_links_due', 'owner_id', 'status', 'due_on'),
+        Index('ix_links_sense', 'owner_id', 'sense_id', 'scene_id'),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    owner_id: Mapped[str] = mapped_column(ForeignKey('owners.id'))
+    scene_id: Mapped[str] = mapped_column(String(36))
+    intent_id: Mapped[str] = mapped_column(String(36))
+    sense_id: Mapped[str] = mapped_column(String(36))
+    status: Mapped[str] = mapped_column(String(12), default='pending', server_default='pending')
+    confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    last_settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_outcome: Mapped[str | None] = mapped_column(Text)
+    independent_streak: Mapped[int] = mapped_column(default=0, server_default='0')
+    due_on: Mapped[date | None] = mapped_column(Date)
+    interval_days: Mapped[int | None]
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    policy_version: Mapped[int] = mapped_column(default=1, server_default='1')
+    revision: Mapped[int] = mapped_column(default=1, server_default='1')
+    __mapper_args__ = {'version_id_col': revision}
+
+
+class LinkExample(Base):
+    __tablename__ = 'link_examples'
+    __table_args__ = (
+        UniqueConstraint('owner_id', 'link_id', 'unit_id', 'start_char', 'end_char'),
+        ForeignKeyConstraint(['owner_id', 'link_id'], ['scene_chunk_links.owner_id', 'scene_chunk_links.id']),
+        ForeignKeyConstraint(['owner_id', 'unit_id'], ['training_units.owner_id', 'training_units.id']),
+        CheckConstraint('verified_revision > 0 AND length(trim(quote)) > 0'),
+        CheckConstraint('start_char >= 0 AND end_char > start_char AND active IN (0,1)'),
+        Index('ux_link_example_ref', 'owner_id', 'link_id', 'id', 'unit_id', unique=True),
+        Index('ix_examples_unit', 'owner_id', 'unit_id', 'active'),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    owner_id: Mapped[str] = mapped_column(ForeignKey('owners.id'))
+    link_id: Mapped[str] = mapped_column(String(36))
+    unit_id: Mapped[str] = mapped_column(String(36))
+    verified_revision: Mapped[int]
+    quote: Mapped[str] = mapped_column(Text)
+    start_char: Mapped[int]
+    end_char: Mapped[int]
+    active: Mapped[bool] = mapped_column(default=True, server_default=true())
+
+
+class ProgressInitialization(Base):
+    __tablename__ = 'progress_initializations'
+    owner_id: Mapped[str] = mapped_column(ForeignKey('owners.id'), primary_key=True)
+    release: Mapped[str] = mapped_column(String(20), primary_key=True)
+    initialized_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class OperationReceipt(Base):
+    __tablename__ = 'operation_receipts'
+    owner_id: Mapped[str] = mapped_column(ForeignKey('owners.id'), primary_key=True)
+    operation: Mapped[str] = mapped_column(String(32), primary_key=True)
+    client_request_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    request_hash: Mapped[str] = mapped_column(String(64))
+    result: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class LinkPractice(Base):
+    __tablename__ = 'link_practices'
+    __table_args__ = (
+        UniqueConstraint('owner_id', 'client_request_id'),
+        UniqueConstraint('owner_id', 'link_id', 'id'),
+        UniqueConstraint('attempt_id'),
+        ForeignKeyConstraint(['owner_id','link_id','example_id','unit_id'],
+            ['link_examples.owner_id','link_examples.link_id','link_examples.id','link_examples.unit_id']),
+        ForeignKeyConstraint(['owner_id','attempt_id','unit_id','practice_scope'],
+            ['training_attempts.owner_id','training_attempts.id','training_attempts.unit_id','training_attempts.practice_scope']),
+        CheckConstraint("practice_scope='link' AND mode IN ('recall','guided','free')"),
+        CheckConstraint("(answer_at IS NULL) = (study_day IS NULL)"),
+        Index('ix_link_answers','owner_id','link_id','study_day','answer_at'),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    owner_id: Mapped[str] = mapped_column(String(36))
+    link_id: Mapped[str] = mapped_column(String(36))
+    example_id: Mapped[str] = mapped_column(String(36))
+    unit_id: Mapped[str] = mapped_column(String(36))
+    practice_scope: Mapped[str] = mapped_column(String(12), default='link')
+    attempt_id: Mapped[str | None] = mapped_column(String(36))
+    client_request_id: Mapped[str] = mapped_column(String(80))
+    mode: Mapped[str] = mapped_column(String(12))
+    practice_kind: Mapped[str] = mapped_column(String(16), default='direct')
+    prompt_snapshot: Mapped[dict] = mapped_column(JSON)
+    content_version: Mapped[str] = mapped_column(String(64))
+    hint_flags: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    answer_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    study_day: Mapped[date | None] = mapped_column(Date)
+
+
+class LinkAssessment(Base):
+    __tablename__ = 'link_assessments'
+    __table_args__ = (
+        ForeignKeyConstraint(['owner_id','link_id','practice_id'],
+            ['link_practices.owner_id','link_practices.link_id','link_practices.id']),
+        UniqueConstraint('owner_id','link_id','practice_id','version'),
+        CheckConstraint('version > 0'),
+    )
+    practice_id: Mapped[str] = mapped_column(String(36),primary_key=True)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(36))
+    link_id: Mapped[str] = mapped_column(String(36))
+    meaning_result: Mapped[str] = mapped_column(String(32))
+    chunk_result: Mapped[str] = mapped_column(String(32))
+    evidence_source: Mapped[str] = mapped_column(String(32))
+    outcome: Mapped[str] = mapped_column(String(32))
+    evidence: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class LinkDailyResult(Base):
+    __tablename__ = 'link_daily_results'
+    __table_args__ = (
+        ForeignKeyConstraint(['owner_id','link_id','practice_id','assessment_version'],
+            ['link_assessments.owner_id','link_assessments.link_id','link_assessments.practice_id','link_assessments.version']),
+    )
+    owner_id: Mapped[str] = mapped_column(String(36),primary_key=True)
+    link_id: Mapped[str] = mapped_column(String(36),primary_key=True)
+    study_day: Mapped[date] = mapped_column(Date,primary_key=True)
+    practice_id: Mapped[str] = mapped_column(String(36))
+    assessment_version: Mapped[int]
+    policy_version: Mapped[int]
+    before: Mapped[dict] = mapped_column(JSON)
+    after: Mapped[dict] = mapped_column(JSON)
+
+
+class SenseExposure(Base):
+    __tablename__ = 'sense_exposures'
+    __table_args__ = (
+        ForeignKeyConstraint(['owner_id','sense_id'],['chunk_senses.owner_id','chunk_senses.id']),
+        UniqueConstraint('owner_id','client_request_id','sense_id'),
+        Index('ix_sense_day','owner_id','sense_id','study_day','shown_at'),
+    )
+    id: Mapped[str] = mapped_column(String(36),primary_key=True,default=uid)
+    owner_id: Mapped[str] = mapped_column(String(36))
+    sense_id: Mapped[str] = mapped_column(String(36))
+    client_request_id: Mapped[str] = mapped_column(String(100))
+    source: Mapped[str] = mapped_column(String(32))
+    shown_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),default=now)
+    study_day: Mapped[date] = mapped_column(Date)
+
+
+class LinkQuestion(Base):
+    __tablename__ = 'link_questions'
+    __table_args__ = (
+        ForeignKeyConstraint(['owner_id','link_id','example_id','unit_id'],
+            ['link_examples.owner_id','link_examples.link_id','link_examples.id','link_examples.unit_id']),
+    )
+    owner_id: Mapped[str] = mapped_column(String(36),primary_key=True)
+    link_id: Mapped[str] = mapped_column(String(36),primary_key=True)
+    example_id: Mapped[str] = mapped_column(String(36),primary_key=True)
+    content_version: Mapped[str] = mapped_column(String(64),primary_key=True)
+    prompt_version: Mapped[int] = mapped_column(primary_key=True)
+    unit_id: Mapped[str] = mapped_column(String(36))
+    question: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),default=now)
+
+
+class LinkEvent(Base):
+    """Append-only practice and manual lifecycle facts for future policy replay."""
+    __tablename__ = 'link_events'
+    __table_args__ = (
+        ForeignKeyConstraint(['owner_id','link_id'],['scene_chunk_links.owner_id','scene_chunk_links.id']),
+        ForeignKeyConstraint(['owner_id','link_id','practice_id'],
+            ['link_practices.owner_id','link_practices.link_id','link_practices.id']),
+        UniqueConstraint('owner_id','kind','client_request_id'),
+        Index('ix_link_event_time','owner_id','link_id','created_at'),
+    )
+    id: Mapped[str] = mapped_column(String(36),primary_key=True,default=uid)
+    owner_id: Mapped[str] = mapped_column(String(36))
+    link_id: Mapped[str] = mapped_column(String(36))
+    practice_id: Mapped[str | None] = mapped_column(String(36))
+    kind: Mapped[str] = mapped_column(String(32))
+    client_request_id: Mapped[str] = mapped_column(String(80))
+    data: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),default=now)
+
+class ReviewPreference(Base):
+    __tablename__ = 'review_preferences'
+    owner_id: Mapped[str] = mapped_column(ForeignKey('owners.id'), primary_key=True)
+    semantic_enabled: Mapped[bool] = mapped_column(default=False)
+    group_size: Mapped[int] = mapped_column(Integer, CheckConstraint("typeof(group_size)='integer' AND group_size BETWEEN 3 AND 10"), default=5, server_default='5')
+    revision: Mapped[int] = mapped_column(default=1)
+    __mapper_args__ = {'version_id_col': revision}
+
+
+class ReviewGroup(Base):
+    __tablename__ = 'review_groups'
+    __table_args__ = (
+        UniqueConstraint('owner_id', 'id'),
+        UniqueConstraint('owner_id', 'client_request_id'),
+        ForeignKeyConstraint(['owner_id','scene_id'],['scenes.owner_id','scenes.id']),
+        ForeignKeyConstraint(['owner_id','previous_group_id'],['review_groups.owner_id','review_groups.id']),
+        CheckConstraint("typeof(group_size)='integer' AND group_size BETWEEN 3 AND 10"),
+        CheckConstraint("status IN ('active','completed','ended','expired')"),
+        CheckConstraint("previous_group_id IS NULL OR previous_group_id<>id"),
+        Index('ux_review_active', 'owner_id', unique=True, sqlite_where=sql_text("status='active'")),
+        Index('ux_review_successor','previous_group_id',unique=True,sqlite_where=sql_text('previous_group_id IS NOT NULL')),
+        Index('ix_review_day','owner_id','study_day'),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    owner_id: Mapped[str] = mapped_column(ForeignKey('owners.id'))
+    client_request_id: Mapped[str] = mapped_column(String(80))
+    scene_id: Mapped[str | None] = mapped_column(String(36))
+    bank_id: Mapped[str | None] = mapped_column(String(36))
+    mode: Mapped[str] = mapped_column(String(8), default='mixed', server_default='mixed')
+    previous_group_id: Mapped[str | None] = mapped_column(String(36))
+    study_day: Mapped[date] = mapped_column(Date)
+    group_size: Mapped[int]
+    status: Mapped[str] = mapped_column(String(12), default='active')
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),default=now)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ReviewGroupItem(Base):
+    __tablename__ = 'review_group_items'
+    __table_args__ = (
+        UniqueConstraint('group_id','position'),
+        UniqueConstraint('group_id','link_id'),
+        UniqueConstraint('group_id','unit_id'),
+        UniqueConstraint('practice_id'),
+        ForeignKeyConstraint(['owner_id','group_id'],['review_groups.owner_id','review_groups.id']),
+        ForeignKeyConstraint(['owner_id','link_id','example_id','unit_id'],
+            ['link_examples.owner_id','link_examples.link_id','link_examples.id','link_examples.unit_id']),
+        ForeignKeyConstraint(['owner_id','link_id','practice_id'],
+            ['link_practices.owner_id','link_practices.link_id','link_practices.id']),
+        CheckConstraint("reason IN ('due','first','early')"),
+        CheckConstraint("state IN ('pending','spoken','forgot','invalid')"),
+        CheckConstraint("position BETWEEN 1 AND 10 AND skips>=0"),
+        Index('ix_review_item_link','owner_id','link_id','state'),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    owner_id: Mapped[str] = mapped_column(String(36))
+    group_id: Mapped[str] = mapped_column(String(36))
+    link_id: Mapped[str] = mapped_column(String(36))
+    example_id: Mapped[str] = mapped_column(String(36))
+    unit_id: Mapped[str] = mapped_column(String(36))
+    practice_id: Mapped[str | None] = mapped_column(String(36))
+    position: Mapped[int]
+    reason: Mapped[str] = mapped_column(String(12))
+    state: Mapped[str] = mapped_column(String(12),default='pending')
+    skips: Mapped[int] = mapped_column(default=0)
+
+
+class LearningGroup(Base):
+    """A fixed set of unlearned senses, independent of a dated review session."""
+    __tablename__ = "learning_groups"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "id"),
+        UniqueConstraint("owner_id", "client_request_id"),
+        UniqueConstraint("previous_group_id"),
+        ForeignKeyConstraint(["owner_id", "previous_group_id"], ["learning_groups.owner_id", "learning_groups.id"]),
+        CheckConstraint("status IN ('active','completed','ended')"),
+        CheckConstraint("ordering IN ('ordered','random')"),
+        CheckConstraint("typeof(group_size)='integer' AND group_size BETWEEN 3 AND 10"),
+        CheckConstraint("previous_group_id IS NULL OR previous_group_id<>id"),
+        Index("ux_learning_active", "owner_id", unique=True, sqlite_where=sql_text("status='active'")),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("owners.id"))
+    bank_id: Mapped[str] = mapped_column(String(36))
+    bank_version: Mapped[str] = mapped_column(String(64))
+    scene: Mapped[str] = mapped_column(String(40))
+    ordering: Mapped[str] = mapped_column(String(8))
+    group_size: Mapped[int]
+    previous_group_id: Mapped[str | None] = mapped_column(String(36))
+    client_request_id: Mapped[str] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(12), default="active")
+    revision: Mapped[int] = mapped_column(default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class LearningGroupItem(Base):
+    __tablename__ = "learning_group_items"
+    __table_args__ = (
+        UniqueConstraint("group_id", "term_key", "gloss_key"),
+        UniqueConstraint("group_id", "position"),
+        ForeignKeyConstraint(["owner_id", "group_id"], ["learning_groups.owner_id", "learning_groups.id"]),
+        ForeignKeyConstraint(["owner_id", "link_id", "example_id", "unit_id"],
+            ["link_examples.owner_id", "link_examples.link_id", "link_examples.id", "link_examples.unit_id"]),
+        CheckConstraint("position BETWEEN 1 AND 10 AND skips>=0"),
+        CheckConstraint("state IN ('pending','practice','done','invalid')"),
+        CheckConstraint("(state IN ('practice','done') AND link_id IS NOT NULL AND example_id IS NOT NULL AND unit_id IS NOT NULL) OR "
+                        "(state IN ('pending','invalid') AND link_id IS NULL AND example_id IS NULL AND unit_id IS NULL)"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    owner_id: Mapped[str] = mapped_column(String(36))
+    group_id: Mapped[str] = mapped_column(String(36))
+    position: Mapped[int]
+    term_key: Mapped[str] = mapped_column(Text)
+    gloss_key: Mapped[str] = mapped_column(Text)
+    skips: Mapped[int] = mapped_column(default=0)
+    state: Mapped[str] = mapped_column(String(12), default="pending")
+    link_id: Mapped[str | None] = mapped_column(String(36))
+    example_id: Mapped[str | None] = mapped_column(String(36))
+    unit_id: Mapped[str | None] = mapped_column(String(36))

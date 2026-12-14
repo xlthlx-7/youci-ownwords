@@ -42,10 +42,10 @@ it('revokes playback URLs when replacing a recording and leaving practice',()=>{
  state.unmount();expect(revokeUrl).toHaveBeenCalledWith('blob:second');
 });
 
-it('retains a native recording without text for explicit server fallback',()=>{
+it('retains a native recording without text for local playback only',()=>{
  platform.ios=true;const state=recording(),audio=new Blob(['clip']);
  act(()=>state.result.current.acceptDeviceRecording({audio,name:'clip.m4a',attemptId:'take-1'}));
- expect(state.result.current.needsServer).toBe(true);expect(state.result.current.unsubmitted).toBe(true);
+ expect(state.result.current.localOnly).toBe(true);expect(state.result.current.unsubmitted).toBe(true);
  expect(state.result.current.audio).toBe(audio);expect(state.onUpload).not.toHaveBeenCalled();
  expect(state.result.current.fileRef.current?.audio).toBe(audio);
 });

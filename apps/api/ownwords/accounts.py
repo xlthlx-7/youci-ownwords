@@ -173,8 +173,11 @@ def register(payload:Registration,request:Request):
   if not owner:
    record=Owner(id=secrets.token_hex(16),name=payload.username);db.add(record);db.flush();owner=record.id
    # Immutable shipped templates, never another person's possibly edited word banks.
+   from ownwords.book_targets import index_book
    for bank in json.loads((ROOT/'apps/api/migrations/data/0006_wordbanks.json').read_text()):
-    db.add(WordBank(owner_id=owner,name=bank['name'],words=bank['words'],builtin=True,client_request_id=bank['id']))
+    book=WordBank(owner_id=owner,name=bank['name'],words=bank['words'],builtin=True,client_request_id=bank['id'])
+    db.add(book)
+    index_book(db,book)
   user=Account(owner_id=owner,username=payload.username,password_hash=password_hash,is_admin=invite.is_admin,active=True,daily_limit=request.app.state.settings.auth_daily_ai_calls,created_at=now)
   db.add(user)
   try:db.flush()

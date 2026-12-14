@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 
 from ownwords.models import AudioAsset, Expression, Job, PracticeRecord, TrainingAttempt, TrainingUnit, Word
 from test_foundation import payload
-from test_ios_accounts import ios_client, ios_server
+from test_ios_accounts import ios_client
 from test_accounts import PASSWORD, client, register
 
 
@@ -128,7 +128,8 @@ def test_ios_deletes_only_owned_unclassified_material_and_keeps_recording(ios_se
     response = phone.post('/api/v1/practice/attempts', json={'unit_id': practice['units'][0]['id'],
         'stage': 1, 'client_request_id': str(uuid4())})
     attempt_id = response.json()['id']
-    response = phone.post('/api/v1/transcriptions', data={'attempt_id': attempt_id, 'upload_key': str(uuid4())},
+    # A queued Web upload remains protected when the same owner deletes via iOS.
+    response = browser.post('/api/v1/transcriptions', data={'attempt_id': attempt_id, 'upload_key': str(uuid4())},
                           files={'audio': ('a.webm', b'\x1aE\xdf\xa3' + b'\0' * 100)})
     assert response.status_code == 202, response.text
     job_id, audio_id = response.json()['job_id'], response.json()['audio_id']

@@ -1,6 +1,8 @@
 """Ownership-checked practice queries and views."""
 from ownwords.ownership import current_owner
 from sqlalchemy import select
+from sqlalchemy.orm import object_session
+from ownwords.db import uses_links
 from ownwords.practice_summary import practice_summary
 from ownwords.models import Expression, TrainingUnit, TrainingAttempt, TrainingProgress
 from ownwords.services import find_expression, problem, iso
@@ -16,12 +18,12 @@ def get_unit(db, unit_id, active=True):
     return unit
 
 
-def get_attempt(db, attempt_id):
+def get_attempt(db, attempt_id, *, media=False):
     attempt = db.scalar(select(TrainingAttempt).join(TrainingUnit, TrainingUnit.id==TrainingAttempt.unit_id)
         .join(Expression, Expression.id==TrainingUnit.expression_id).where(
             TrainingAttempt.id==attempt_id, TrainingAttempt.owner_id==current_owner(),
             Expression.owner_id==current_owner(), Expression.deleted_at.is_(None)))
-    if not attempt: problem(404,'NOT_FOUND','练习记录不存在')
+    if not attempt or (attempt.practice_scope=='link' and (not media or not uses_links(db))): problem(404,'NOT_FOUND','练习记录不存在')
     return attempt
 
 
@@ -33,24 +35,46 @@ def unit_sentences(db, unit):
 
 
 def attempt_view(attempt):
+    links = uses_links(object_session(attempt), attempt.owner_id)
+    feedback = attempt.feedback
+    if links and feedback:
+        feedback = {k: v for k, v in feedback.items() if k != 'counts_toward_practice'}
     return {'id':attempt.id,'unit_id':attempt.unit_id,'stage':attempt.stage,'focus':attempt.focus,'target':attempt.target,
         'status':attempt.status,'hints_used':len(attempt.hint_events),'transcription_job_id':attempt.transcription_job_id,
         'evaluation_job_id':attempt.evaluation_job_id,'raw_transcript':attempt.raw_transcript,'answer_text':attempt.answer_text,
-        'feedback':attempt.feedback,'mastery':attempt.mastery,'drills':attempt.drills,'created_at':iso(attempt.created_at)}
+        'feedback':feedback,'mastery':None if links else attempt.mastery,'drills':attempt.drills,'created_at':iso(attempt.created_at)}
 
 
 def training(expression_id:str,runtime:PracticeContext):
     from ownwords.practice_preparation import question_ready
     with runtime.session_factory() as db:
+        links = uses_links(db)
+        if links:
+            from ownwords.link_service import ensure_initialized
+            ensure_initialized(db)
         expression = find_expression(db,expression_id)
         units = sync_units(db,expression)
-        progress = db.scalars(select(TrainingProgress).where(TrainingProgress.unit_id.in_([u.id for u in units]))).all()
-        attempts = db.scalars(select(TrainingAttempt).where(TrainingAttempt.unit_id.in_([u.id for u in units])).order_by(TrainingAttempt.created_at.desc()).limit(100)).all()
+        progress = [] if links else db.scalars(select(TrainingProgress).where(TrainingProgress.unit_id.in_([u.id for u in units]))).all()
+        attempts_query = select(TrainingAttempt).where(TrainingAttempt.practice_scope=='sentence', TrainingAttempt.owner_id == current_owner(),
+                                                        TrainingAttempt.unit_id.in_([u.id for u in units]))
+        if links:
+            from ownwords.models import ProgressInitialization
+            from ownwords.link_service import RELEASE
+            marker = db.get(ProgressInitialization, (current_owner(), RELEASE))
+            attempts_query = attempts_query.where(TrainingAttempt.created_at >= marker.initialized_at)
+        attempts = db.scalars(attempts_query.order_by(TrainingAttempt.created_at.desc()).limit(100)).all()
         db.commit()
+        shown_links = {}
+        if links:
+            from ownwords.models import LinkExample
+            for unit_id,link_id in db.execute(select(LinkExample.unit_id,LinkExample.link_id).where(
+                LinkExample.owner_id==current_owner(), LinkExample.active.is_(True),
+                LinkExample.unit_id.in_([unit.id for unit in units]))):
+                shown_links.setdefault(unit_id,[]).append(link_id)
         target_map={u.id:[x['word'] for x in u.cues.get('target_usages',[]) if x['word'] in [w.text for w in expression.words]] for u in units}
-        return {'expression_id':expression.id,'revision':expression.revision,'title':expression.title,'source':expression.source,'task':expression.task,'practice_summary':practice_summary(expression),'bank_word':expression.bank_word,'word_bank_id':expression.word_bank_id,'scenes':[s.name for s in expression.scenes],
+        return {'expression_id':expression.id,'revision':expression.revision,'title':expression.title,'source':expression.source,'task':expression.task,'practice_summary':None if links else practice_summary(expression),'bank_word':expression.bank_word,'word_bank_id':expression.word_bank_id,'scenes':[s.name for s in expression.scenes],
             'words':[w.text for w in expression.words],
-            'units':[{'id':u.id,'kind':u.kind,'position':u.position,'zh':u.zh if u.kind=='sentence' else '','en':u.en,'sentence_ids':u.sentence_ids,'practice_summary':practice_summary(expression,u.id) if u.kind=='sentence' else None,'highlights':[x['quote'] for x in u.cues.get('target_usages',[])],
+            'units':[{'id':u.id,**({'shown_link_ids':shown_links.get(u.id,[])} if links else {}),'kind':u.kind,'position':u.position,'zh':u.zh if u.kind=='sentence' else '','en':u.en,'sentence_ids':u.sentence_ids,'practice_summary':None if links else practice_summary(expression,u.id) if u.kind=='sentence' else None,'highlights':[x['quote'] for x in u.cues.get('target_usages',[])],
                       'cues':{k:u.cues.get(k) if k!='question_en' or question_ready(u,expression.revision) else None for k in ('outline_zh','keywords_en','question_en')},'targets':target_map[u.id],'cues_ready':bool(u.cues.get('outline_zh') and u.cues.get('keywords_en') and u.cues.get('question_en'))} for u in units],
             'progress':[{'unit_id':p.unit_id,'stage':p.stage,'focus':p.focus,'target':p.target,'mastery':p.mastery} for p in progress],
             'attempts':[attempt_view(a) for a in attempts]}
@@ -69,6 +93,15 @@ def sentence_queue(runtime:PracticeContext,scene_path:str=''):
             if key not in known:problem(404,'SCENE_NOT_FOUND','场景已变更，请重新选择')
             scope=known[key]
             statement=statement.where(Expression.scenes.any(and_(Scene.owner_id==current_owner(),or_(Scene.normalized_name==key,Scene.normalized_name.startswith(key+' / ',autoescape=True)))))
+        if uses_links(db):
+            # Free practice follows material and sentence order, independent of old scores.
+            units = select(TrainingUnit.expression_id, TrainingUnit.id, TrainingUnit.position).join(
+                Expression, Expression.id == TrainingUnit.expression_id).where(
+                TrainingUnit.owner_id == current_owner(), TrainingUnit.active.is_(True), TrainingUnit.kind == 'sentence',
+                TrainingUnit.expression_id.in_(statement.with_only_columns(Expression.id))
+            ).order_by(Expression.created_at.desc(), Expression.id, TrainingUnit.position)
+            return {'items': [dict(expression_id=eid, unit_id=uid, position=pos)
+                              for eid, uid, pos in db.execute(units)], 'scene_path': scope}
         expressions=db.scalars(statement.order_by(Expression.created_at.desc())).all()
         items=[]
         for expression in expressions:

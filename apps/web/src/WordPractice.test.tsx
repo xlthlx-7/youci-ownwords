@@ -3,6 +3,11 @@ import {afterEach,beforeEach,it,expect,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {WordPractice} from './WordPractice';
+import {AccountContext} from './account-context';
+import type {AuthState} from './account-context';
+import {confirmedLinks} from './links/LinkConfirm';
+import {blankForm} from './editor';
+import contract from '../../../docs/contracts/scene-links-v3.json';
 import {api,ApiError} from './api';
 import {wordApi} from './word-api';
 import {streamQuestion} from './question-stream';
@@ -53,4 +58,108 @@ it('editing after failure retains preview across reload and sends edited answer 
  expect(input.disabled).toBe(false);expect(input.value).toBe('原回答');expect(screen.getByText('Partial preview.')).toBeTruthy();
  fireEvent.change(input,{target:{value:'修改后的回答'}});fireEvent.click(screen.getByRole('button',{name:'发送，生成我的记忆'}));await screen.findByLabelText('属于你的英文');
  const messages=vi.mocked(streamAnchor).mock.calls[1][0].messages;expect(messages.filter(m=>m.role==='user')).toEqual([{role:'user',content:'修改后的回答'}]);
+});
+
+function enableLinks(ai=true){
+ vi.mocked(api.system).mockResolvedValue({text_ai:{configured:ai},capabilities:{
+   link_confirmation:true,link_training:false,review_groups:false,
+ }} as Awaited<ReturnType<typeof api.system>>);
+}
+
+it('confirms the actual inflection and retains the selected use and request id on conflict',async()=>{
+ enableLinks();
+ vi.mocked(streamAnchor).mockResolvedValue(proposal);
+ const save=vi.spyOn(api,'save').mockRejectedValueOnce(new ApiError(409,'SAVE_CONFLICT','请重试保存'))
+   .mockResolvedValue({id:'saved',link_summary:{created:0,reused:1,examples_added:1}} as Awaited<ReturnType<typeof api.save>>);
+ mount();
+ await screen.findByText(word.question);
+ fireEvent.change(screen.getByLabelText('说说你的想法或经历'),{target:{value:'我负责交接。'}});
+ fireEvent.click(screen.getByRole('button',{name:'发送，生成我的记忆'}));
+ fireEvent.click(await screen.findByRole('button',{name:'选择要练的用法'}));
+ expect(screen.getByDisplayValue('took ownership')).toBeTruthy();
+ fireEvent.change(screen.getByLabelText('我想说什么'),{target:{value:'说说项目交接'}});
+ fireEvent.click(screen.getByRole('button',{name:'确认用法并保存'}));
+ await screen.findByText('请重试保存');
+ cleanup();mount();
+ await screen.findByDisplayValue('说说项目交接');
+ fireEvent.click(screen.getByRole('button',{name:'确认用法并保存'}));
+ await screen.findByText(/复用 1 项/);
+ expect(save.mock.calls[0]).toEqual(save.mock.calls[1]);
+ expect(save.mock.calls[0][0].confirmed_links).toEqual([{scene:'工作 / 项目讨论',word:'take ownership',
+   gloss_zh:'主动承担责任',intent_zh:'说说项目交接',quote:'took ownership',start_char:2,end_char:16,sentence_index:0}]);
+ expect(localStorage.getItem('ownwords:anchor-draft:v1')).toBeNull();
+});
+
+it('supports manual entry, selects the second occurrence by Unicode code point and limits each save to three uses',async()=>{
+ enableLinks(false);
+ const save=vi.spyOn(api,'save').mockResolvedValue({id:'manual',link_summary:{created:1,reused:0,examples_added:1}} as Awaited<ReturnType<typeof api.save>>);
+ mount();
+ fireEvent.click(await screen.findByText('手动填写双语表达'));
+ fireEvent.change(screen.getByLabelText('属于你的英文'),{target:{value:'🌟 Take ownership, take ownership.'}});
+ fireEvent.change(screen.getByLabelText('中文对照'),{target:{value:'主动负责。'}});
+ fireEvent.change(screen.getByLabelText(/场景分类/),{target:{value:'工作'}});
+ fireEvent.click(screen.getByText('选择要练的用法'));
+ fireEvent.change(screen.getByLabelText('英文原文片段'),{target:{value:'ownership'}});
+ fireEvent.change(screen.getByLabelText('引用位置'),{target:{value:'1'}});
+ fireEvent.change(screen.getByLabelText('我想说什么'),{target:{value:'谈论主动承担责任'}});
+ fireEvent.click(screen.getByText('再选一项'));
+ fireEvent.click(screen.getByText('再选一项'));
+ expect(screen.queryByText('再选一项')).toBeNull();
+ fireEvent.click(screen.getAllByText('移除此项')[2]);
+ fireEvent.click(screen.getAllByText('移除此项')[1]);
+ fireEvent.change(screen.getByLabelText('属于你的英文'),{target:{value:'🌟 take ownership, take ownership.'}});
+ fireEvent.change(screen.getByLabelText('英文原文片段'),{target:{value:'take ownership'}});
+ fireEvent.change(screen.getByLabelText('引用位置'),{target:{value:'1'}});
+ fireEvent.click(screen.getByText('确认用法并保存'));
+ await screen.findByText(/新增 1 项用法/);
+ expect(save.mock.calls[0][0].confirmed_links?.[0]).toMatchObject({start_char:18,end_char:32});
+ expect(streamAnchor).not.toHaveBeenCalled();
+});
+
+it('keeps an invalid choice visible until the learner explicitly chooses material only',async()=>{
+ enableLinks();
+ vi.mocked(streamAnchor).mockResolvedValue(proposal);
+ const save=vi.spyOn(api,'save').mockResolvedValue({id:'plain'} as Awaited<ReturnType<typeof api.save>>);
+ mount();
+ await screen.findByText(word.question);
+ fireEvent.change(screen.getByLabelText('说说你的想法或经历'),{target:{value:'我负责。'}});
+ fireEvent.click(screen.getByRole('button',{name:'发送，生成我的记忆'}));
+ fireEvent.click(await screen.findByText('选择要练的用法'));
+ fireEvent.change(screen.getByLabelText('我想说什么'),{target:{value:'交接'}});
+ fireEvent.change(screen.getByLabelText('属于你的英文'),{target:{value:'I did it.'}});
+ fireEvent.click(screen.getByText('确认用法并保存'));
+ await screen.findByText(/引用已变化/);
+ expect(save).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByText('仅保存表达'));
+ await screen.findByText('仅保存了表达，未新增用法。');
+ expect(save.mock.calls[0][0].confirmed_links).toBeUndefined();
+});
+
+it('serializes the shared walk example without disclosing the target in the free prompt',()=>{
+ const data=contract.create;
+ const form={...blankForm('word'),scenes:data.scenes,words:data.words.join(','),en:data.sentences[0].en};
+ expect(confirmedLinks(form,[{word:'unwind',scene:'下班 / 闲聊',gloss:'放松',intent:'说说怎样放松',
+  sentence:0,occurrence:0,quote:'unwind'}])).toEqual(data.confirmed_links);
+ expect(JSON.stringify(contract.future.free_prompt)).not.toContain('unwind');
+});
+
+it('keeps unsubmitted use drafts scoped to the active account',async()=>{
+ enableLinks(false);
+ function login(id:string){
+  const account={enabled:true,user:{id}} as AuthState;
+  localStorage.setItem('ownwords:user:'+id+':ownwords:word-start',JSON.stringify({bankId:bank.id,word:word.text,scene:'工作'}));
+  render(<AccountContext.Provider value={account}><QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}>
+   <WordPractice/>
+  </QueryClientProvider></AccountContext.Provider>);
+ }
+ login('one');
+ fireEvent.click(await screen.findByText('手动填写双语表达'));
+ fireEvent.change(screen.getByLabelText('属于你的英文'),{target:{value:'I take ownership.'}});
+ fireEvent.click(screen.getByText('选择要练的用法'));
+ fireEvent.change(screen.getByLabelText('我想说什么'),{target:{value:'仅第一个账号可见'}});
+ cleanup();login('two');
+ await screen.findByText('手动填写双语表达');
+ expect(screen.queryByDisplayValue('仅第一个账号可见')).toBeNull();
+ cleanup();login('one');
+ await screen.findByDisplayValue('仅第一个账号可见');
 });

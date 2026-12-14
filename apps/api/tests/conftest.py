@@ -1,6 +1,8 @@
 from alembic import command
 from alembic.config import Config
 import pytest
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from ownwords.config import Settings, ROOT
 from ownwords.main import create_app
 
@@ -14,3 +16,25 @@ def app(tmp_path):
     yield application
     application.state.engine.dispose()
 
+
+@pytest.fixture
+def ios_server(app):
+    settings = app.state.settings.model_copy(update={
+        'auth_enabled': True,
+        'ios_app_enabled': True,
+        'app_allowed_origins': 'https://testserver',
+        'stt_base_url': 'https://test.invalid',
+        'stt_model': 'test',
+        'stt_api_key': SecretStr('test'),
+    })
+    server = create_app(settings)
+    yield server
+    server.state.engine.dispose()
+
+
+@pytest.fixture
+def learner(app):
+    settings = app.state.settings
+    settings.v3_links_enabled = settings.v3_review_enabled = settings.v3_groups_enabled = True
+    settings.v31_learning_enabled = True
+    return TestClient(app)

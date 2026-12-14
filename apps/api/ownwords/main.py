@@ -9,6 +9,10 @@ from ownwords.db import make_engine, sessions
 from ownwords.ai import router as ai_router
 from ownwords.batch_enrich import router as batch_enrich_router
 from ownwords.training import router as training_router
+from ownwords.review_routes import router as review_router
+from ownwords.group_routes import router as group_router
+from ownwords.learning_routes import router as learning_router
+from ownwords.study_suggestions import router as study_suggestions_router
 from ownwords.preview import router as preview_router
 from ownwords.scenes import router as scenes_router
 from ownwords.tags import router as tags_router
@@ -16,6 +20,7 @@ from ownwords.wordbanks import router as wordbanks_router
 from ownwords.questions import router as questions_router
 from ownwords.anchors import router as anchors_router
 from ownwords.service_settings import router as service_settings_router, load_service_settings, ServiceConfigError
+from ownwords.link_routes import router as link_router
 from ownwords.expression_routes import router as expression_router
 from ownwords.word_routes import router as word_router
 from ownwords.recordings import router as recordings_router
@@ -28,7 +33,7 @@ def create_app(settings: Settings | None = None):
     if settings.app_mode != 'local':
         raise RuntimeError('M1 尚未提供服务器登录鉴权；当前仅支持 APP_MODE=local。')
     engine = make_engine(settings)
-    factory = sessions(engine)
+    factory = sessions(engine, settings)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -83,6 +88,11 @@ def create_app(settings: Settings | None = None):
         return JSONResponse({'detail': {'code': 'INVALID_INPUT', 'message': '请检查必填项、长度和句子中英对照', 'fields': ['.'.join(str(x) for x in e['loc']) for e in exc.errors()]}}, status_code=422)
 
     app.include_router(system_router)
+    app.include_router(link_router)
+    app.include_router(review_router)
+    app.include_router(group_router)
+    app.include_router(learning_router)
+    app.include_router(study_suggestions_router)
     app.include_router(expression_router)
     app.include_router(word_router)
     app.include_router(recordings_router)

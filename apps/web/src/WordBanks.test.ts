@@ -9,7 +9,7 @@ it('previews quoted CSV, tabs and duplicates without altering existing words',()
 it('rejects incomplete rows and oversized imports before saving',()=>{
  expect(()=>parseWords('word',[])).toThrow('第 1 行');
  expect(()=>parseWords('word,',[])).toThrow();
- expect(()=>parseWords('extra,额外',Array.from({length:500},(_,i)=>({text:String(i),meaning:'词'})))).toThrow('500');
+ expect(()=>parseWords('extra,额外',Array.from({length:10000},(_,i)=>({text:String(i),meaning:'词'})))).toThrow('超出 1 条');
 });
 
 it('only sends editable word data when updating or copying a bank',async()=>{
@@ -32,4 +32,10 @@ it('exports UTF-8 BOM CSV with escaped quotes that can be imported again',()=>{
  const csv=wordBankCsv(words);
  expect(csv).toBe('\ufeff"follow up","跟进,追踪"\r\n"say ""hello""","说“你好”"');
  expect(parseWords(csv,[])).toEqual({words,duplicate:0});
+});
+
+it('imports ten thousand distinct words after duplicate removal and reports both counts on overflow',()=>{
+ const raw=Array.from({length:10000},(_,i)=>'word'+i+',释义').join('\n')+'\n WORD1 ,重复';
+ expect(parseWords(raw,[]).words).toHaveLength(10000);
+ expect(()=>parseWords(raw+'\nlast,最后',[])).toThrow('超出 1 条，跳过 1 条重复记录');
 });

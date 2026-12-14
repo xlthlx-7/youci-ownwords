@@ -1,0 +1,120 @@
+<svg id="definitions" xmlns="http://www.w3.org/2000/svg"><defs>
+<g id="clouds"><path d="M0 10Q2 4 11 5Q17 -6 28 5Q37 3 40 10Z" fill="white"/></g>
+<g id="spark"><path d="M0 -9Q1 -1 7 0Q1 1 0 9Q-1 1 -7 0Q-1 -1 0 -9" fill="#ffad30"/></g>
+<g id="bush"><path d="M0 0Q-15 -11 -11 -15T2 -5Q-3 -33 4 -30T9 -10Q18 -24 20 -17T7 0Z" fill="#58b7ad"/><path d="M3 -2L-3 -11M6 -3L6 -21M9 -4L16 -14" stroke="#258789" stroke-width="1.25" fill="none"/></g>
+<g id="bubble"><path d="M12 0H50A12 12 0 0 1 62 12V27A12 12 0 0 1 50 39H28L16 49V39H12A12 12 0 0 1 0 27V12A12 12 0 0 1 12 0Z" fill="#fff"/>
+<path d="M15 18v5m6-10v14m6-19v23m6-17v11m6-14v17m6-13v8" stroke="#235bf4" stroke-width="3.8" stroke-linecap="round"/></g>
+<g id="town">
+<use href="#clouds" x="5" y="78"/><use href="#clouds" x="166" y="52"/>
+<circle cx="163" cy="85" r="29" fill="#ffcf65"/>
+<path d="M0 164V123H14V107H30V117H54V93H77V124H91V158H133V112H151V100H170V117H187V74H205V92H220V166" fill="#c2ddfc"/>
+<path d="M0 164L20 126H31V141H52V154H155V132H178V121H206V135H220V166" fill="#9fc8f6"/>
+<path d="M19 113v3m6-3v3M158 107v3m6-3v3m30-29v4m6-4v4m-6 5v4m6-4v4" stroke="#ecf7ff" stroke-width="3"/>
+<path d="M11 164Q18 142 30 146Q42 129 55 153L166 151Q174 131 189 136Q208 108 222 129V164" fill="#7fc3c5"/>
+<path d="M12 80q5-1 7 3q0-5 5-6M186 30q5-1 7 3q0-5 5-6" stroke="#6ba0dc" stroke-width="1.7" fill="none" stroke-linecap="round"/></g>
+
+<g id="woman">
+<!-- hair and profile -->
+<path d="M103 55Q90 31 64 49Q55 51 49 75Q46 89 34 94Q24 98 20 95Q23 110 41 111Q33 118 19 115Q37 132 71 115L86 95Z" fill="#122c62"/>
+<path d="M49 68C44 79 48 90 28 91M25 109Q42 112 50 100" fill="none" stroke="#122c62" stroke-width="2.3" stroke-linecap="round"/>
+<path d="M97 100Q90 112 104 118L83 135L60 115Q79 106 73 84L89 76Z" fill="#fa9461"/>
+<path d="M76 92L92 107L97 101L85 86Z" fill="#e57051"/>
+<path d="M84 51Q101 45 108 62L111 69L120 75Q121 78 114 80C115 96 108 103 95 101L79 96L72 73Z" fill="#ffb481"/>
+<path d="M93 55Q98 71 78 79L80 93Q60 81 61 61Q68 33 94 42Q109 40 115 56Q104 60 93 55" fill="#122c62"/>
+<path d="M89 47Q93 63 83 69M70 55Q78 40 93 47" stroke="#24478d" fill="none" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="79" cy="80" r="7.5" fill="#ffb481"/><path d="M76 81Q76 76 81 80" stroke="#d97550" stroke-width="1.4" stroke-linecap="round" fill="none"/>
+<path d="M99 63Q101 60 105 61" fill="none" stroke="#12274f" stroke-linecap="round" stroke-width="2.2"/>
+<ellipse cx="105.5" cy="69" rx="1.7" ry="2.6" fill="#142d50"/>
+<ellipse cx="99" cy="79" rx="5.8" ry="3.2" fill="#f98b6b"/>
+<path d="M106 85Q110 88 114 84" stroke="#9c4837" fill="none" stroke-linecap="round" stroke-width="1.9"/>
+<circle cx="78" cy="87" r="3" fill="#ffde64"/>
+<!-- blue jacket -->
+<path d="M64 110Q93 126 97 110C112 117 120 134 122 148L143 165L34 165C36 144 39 126 64 110" fill="#235ff4"/>
+<path d="M66 106L62 112Q74 132 97 121L98 112Q77 121 66 106" fill="#113eac"/>
+<path d="M42 165Q54 155 57 136Q60 149 53 165M94 128L104 142L108 132L106 161L88 146Z" fill="#1749c8"/>
+<path d="M52 118L72 165H84L61 113Z" fill="#f8b22e"/><path d="M57 116L77 164" stroke="#ffda7e" stroke-width="1.6"/>
+<path d="M125 102L154 99L154 139L135 141Z" fill="#fff"/>
+<path d="M128 115L154 112L154 132L133 134Z" fill="#ffb134"/>
+<path d="M122 106L157 102L156 96L121 100Z" fill="#15366c"/><path d="M125 101L154 98L152 94L126 97Z" fill="#173971"/>
+<path d="M135 87Q130 83 135 78M144 86Q140 80 144 77" stroke="white" stroke-width="2" stroke-linecap="round" fill="none"/>
+<path d="M113 143L125 127Q124 114 127 114Q131 115 131 124L144 118Q151 116 149 122Q156 120 154 125Q159 127 153 131Q154 138 139 142L131 154Z" fill="#ffae77"/>
+<path d="M149 122L140 126M153 127L145 131" stroke="#df7950" stroke-width="1.3" stroke-linecap="round"/>
+<path d="M64 138Q76 121 94 142L108 152L119 134L140 151L131 165H74Z" fill="#417eff"/>
+<path d="M67 155L79 165M101 147L108 152L104 157" fill="none" stroke="#1b4cc8" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M113 140L134 157" stroke="#1746b5" stroke-width="2"/>
+</g>
+<symbol id="walk" viewBox="0 0 220 180">
+<use href="#town"/><use href="#bush" transform="translate(27,165) scale(.75)"/>
+<use href="#woman"/>
+<use href="#bubble" transform="translate(120,11) rotate(-7 30 22)"/>
+<use href="#spark" x="43" y="53"/><use href="#spark" transform="translate(56,36) scale(.56)"/>
+<use href="#bush" transform="translate(181,165) scale(1.3)"/>
+<path d="M8 165H220" stroke="#8abbec" stroke-width="1.2" stroke-linecap="round"/>
+</symbol>
+<symbol id="meeting" viewBox="0 0 220 180">
+<use href="#clouds" x="30" y="52"/><circle cx="161" cy="76" r="49" fill="#c9e3ff"/>
+<g transform="rotate(6 156 89)">
+<path d="M111 164L130 88M190 164L153 88" stroke="#698cc9" stroke-width="5"/>
+<rect x="91" y="41" width="111" height="83" rx="7" fill="#7ba7e3"/><rect x="95" y="45" width="103" height="75" rx="4" fill="#fff"/>
+<path d="M109 60h44m-44 8h26" stroke="#a1c7f3" stroke-width="4" stroke-linecap="round"/>
+<path d="M111 108V89H123V108M130 108V82H142V108M149 108V74H161V108" fill="#5c92ff"/>
+<rect x="169" y="54" width="21" height="19" fill="#ffcd55" transform="rotate(8 179 64)"/>
+<rect x="168" y="82" width="20" height="22" fill="#5bc7ac" transform="rotate(-7 178 93)"/>
+</g>
+<use href="#woman" transform="translate(4,19) scale(.885)"/>
+<use href="#bubble" transform="translate(78,8) scale(.87) rotate(-4)"/>
+<use href="#bush" transform="translate(188,165) scale(1.18)"/>
+<use href="#spark" x="47" y="48"/><path d="M25 165H214" stroke="#8abbec" stroke-width="1.2" stroke-linecap="round"/>
+</symbol>
+<symbol id="scene" viewBox="0 0 64 64">
+<path d="M5 20L21 13L40 20L57 14V49L40 56L21 49L5 56Z" fill="#a5cdff"/>
+<path d="M21 13L40 20V56L21 49Z" fill="#fff"/>
+<path d="M5 40L21 29V49L5 56ZM40 39L57 27V49L40 56Z" fill="#689bfa"/>
+<path d="M8 43L25 33L37 42L55 34" stroke="#fff" stroke-width="3" fill="none"/>
+<ellipse cx="31" cy="43" rx="8" ry="3" fill="#a9c9ff"/>
+<path d="M31 42Q15 26 15 18a16 16 0 1 1 32 0Q47 27 31 42" fill="#205df1"/>
+<circle cx="31" cy="18" r="6" fill="white"/><use href="#spark" transform="translate(54,8) scale(.7)"/>
+</symbol>
+<symbol id="words" viewBox="0 0 64 64">
+<g transform="rotate(-12 23 24)"><rect x="4" y="9" width="41" height="33" rx="8" fill="#75cfbb"/><path d="M13 19h18m-18 8h11" stroke="#eafdf8" stroke-width="3" stroke-linecap="round"/></g>
+<g transform="rotate(6 40 38)"><path d="M24 19H52Q61 19 61 28V45Q61 52 52 52H40L29 60V52H24Q17 52 17 45V28Q17 19 24 19" fill="#149c89"/>
+<path d="M26 41l5-12 5 12m-8-4h6M40 41h10m-10-6h13" fill="none" stroke="white" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.7"/></g>
+<use href="#spark" transform="translate(53,9) scale(.83)"/></symbol>
+<symbol id="park" viewBox="0 0 48 44"><rect width="48" height="44" fill="#ffebc2"/>
+<circle cx="32" cy="15" r="7" fill="#ffab31"/><path d="M0 28Q11 24 28 30Q43 19 48 21V44H0Z" fill="#83c7ba"/><path d="M0 27L48 39V44H0" fill="#39a893"/><path d="M19 44Q39 34 27 30Q48 34 30 44" fill="#fff4d7"/>
+<ellipse cx="12" cy="18" rx="6.5" ry="11" fill="#188f81"/><path d="M12 17v19m0-13l3-4" stroke="#095968" stroke-linecap="round" stroke-width="1.5"/></symbol>
+<symbol id="desk" viewBox="0 0 48 44"><rect width="48" height="44" fill="#ddeaff"/><path d="M0 33H48V44H0" fill="#afccf6"/><rect x="7" y="12" rx="2" width="26" height="19" fill="#5883d5"/><path d="M9 14H31V28H9Z" fill="white"/><path d="M13 25V21M18 25V18M23 25V16" stroke="#3278f2" stroke-width="3"/><path d="M3 30H37L34 33H6Z" fill="#2555aa"/>
+<use href="#bush" transform="translate(39,24) scale(.43)"/><path d="M35 24H45L43 33H37Z" fill="#ffb341"/></symbol>
+<symbol id="logo" viewBox="0 0 34 33"><path fill="#15b4a0" d="M12 11H26Q34 11 34 19V21Q34 27 30 28V32L24 29H16Q12 29 12 25Z"/><path d="M9 1H18Q27 1 27 10V15Q27 24 18 24H12L5 29V23Q0 21 0 15V10Q0 1 9 1Z" fill="#205df1"/><path d="M7 11v4m4-8v11m4-13v14m4-10v7" stroke="#fff" stroke-width="2.3" stroke-linecap="round"/></symbol><symbol id="agenda" viewBox="0 0 220 180">
+<use href="#clouds" x="168" y="20"/><use href="#clouds" x="15" y="72"/>
+<circle cx="124" cy="90" r="70" fill="#c7e2ff"/>
+<path d="M31 160h172" stroke="#91bdee" stroke-width="1.4"/>
+<use href="#bush" transform="translate(184 159) scale(1.4)"/>
+<g transform="rotate(-8 95 95)">
+<rect x="39" y="38" width="137" height="106" rx="13" fill="#83adf4"/>
+<rect x="39" y="32" width="137" height="106" rx="13" fill="white"/>
+<path d="M39 64V46Q39 32 53 32H162Q176 32 176 46V64Z" fill="#205df1"/>
+<path d="M65 22v23M148 22v23" stroke="#163975" stroke-width="7" stroke-linecap="round"/>
+<g fill="#c0dcff"><rect x="53" y="76" width="18" height="15" rx="4"/><rect x="80" y="76" width="18" height="15" rx="4"/><rect x="108" y="76" width="18" height="15" rx="4"/><rect x="135" y="76" width="18" height="15" rx="4"/><rect x="53" y="101" width="18" height="15" rx="4"/><rect x="80" y="101" width="18" height="15" rx="4" fill="#ffb334"/><rect x="108" y="101" width="18" height="15" rx="4"/></g>
+</g><circle cx="150" cy="120" r="39" fill="#119a88"/><circle cx="150" cy="119" r="32" fill="#fff"/>
+<path d="M150 97V119L168 129" stroke="#19356d" stroke-width="5" stroke-linecap="round" fill="none"/>
+<circle cx="150" cy="119" r="4" fill="#ffab32"/>
+<use href="#bush" transform="translate(42 159) scale(1.05)"/><use href="#spark" transform="translate(26 38) scale(1.4)"/><use href="#spark" x="189" y="66"/>
+</symbol>
+<symbol id="call" viewBox="0 0 220 180">
+<circle cx="111" cy="91" r="76" fill="#c6e2ff"/>
+<use href="#clouds" x="0" y="65"/><use href="#clouds" x="154" y="24"/>
+<path d="M8 165h204" stroke="#87b3e8" stroke-width="1.4"/>
+<g transform="rotate(5 128 100)"><rect x="59" y="43" width="140" height="102" rx="10" fill="#20498c"/><rect x="64" y="48" width="130" height="92" rx="7" fill="#fff"/>
+<circle cx="135" cy="92" r="34" fill="#dff0ff"/>
+<path d="M105 125Q107 104 133 103Q160 103 165 125" fill="#16ab9a"/>
+<rect x="126" y="92" width="15" height="18" rx="6" fill="#ec925d"/>
+<path d="M115 81Q114 65 133 66Q154 66 151 89Q146 105 132 103Q117 102 115 81" fill="#ffba83"/>
+<path d="M116 88C103 72 114 57 127 61Q149 54 150 70Q159 71 150 91L144 78Q129 82 119 75Z" fill="#122d61"/>
+<path d="M123 84v2m13-2v2M126 94q4 3 8 0" stroke="#142d55" stroke-linecap="round" stroke-width="2.3" fill="none"/>
+<path d="M170 99v3m5-8v13m5-9v5" stroke="#2076ff" stroke-width="3" stroke-linecap="round"/>
+</g><use href="#woman" transform="translate(-2,42) scale(.74)"/>
+<use href="#bubble" transform="translate(49,17) scale(.88) rotate(-8)"/>
+<use href="#spark" x="33" y="49"/><use href="#bush" transform="translate(182 165) scale(1.2)"/>
+</symbol>
+</defs></svg>

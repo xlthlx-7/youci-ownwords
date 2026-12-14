@@ -9,11 +9,12 @@ import type { AiInput, Message, Operation, Workflow } from './creation-state';
 import { CustomImportModes } from './BatchImport';
 import { PageTitle } from './UI';
 
-interface Props {source:Source; renderReview:(form:Form,id:string,onBack:()=>void,onSaved:()=>void,notes:React.ReactNode)=>React.ReactNode}
-export function Creation({source,renderReview}:Props){
+interface Props {initialScene?:string;source:Source; renderReview:(form:Form,id:string,onBack:()=>void,onSaved:()=>void,notes:React.ReactNode)=>React.ReactNode}
+export function Creation({source,renderReview,initialScene}:Props){
  const localStorage=useAccountStorage();
-  const key=`ownwords:creation:v1:${source}`;
-  const [state,setState]=useState<Workflow>(()=>{try{return restoreWorkflow(JSON.parse(localStorage.getItem(key)||'null'),source)}catch{return freshWorkflow(source)}});
+  const key=`ownwords:creation:v1:${source}`+(initialScene?':'+encodeURIComponent(initialScene):'');
+  const manualPath='#manual/'+source+(source==='scene'&&initialScene?'/'+encodeURIComponent(initialScene):'');
+  const [state,setState]=useState<Workflow>(()=>{try{const saved=localStorage.getItem(key);if(saved)return restoreWorkflow(JSON.parse(saved),source)}catch{/* Use a fresh form. */}return {...freshWorkflow(source),scene:initialScene||''}});
   const [error,setError]=useState<unknown>(null),[busy,setBusy]=useState(false),[draftWarning,setDraftWarning]=useState('');
   const active=useRef(true),inFlight=useRef(false),stateRef=useRef(state);
   stateRef.current=state;
@@ -52,7 +53,7 @@ export function Creation({source,renderReview}:Props){
     <PageTitle title={source==='custom'?'自定义练习':source==='word'?'词汇 / 词组练习':'场景练习'} backHref="#home" backLabel="返回首页"
       description={source==='custom'?'粘贴自己的内容，整理成可以开口练习的英文。':'先确定这次想表达什么，再聊聊属于你的内容。'}/>
     {source==='custom'&&<CustomImportModes active="ai"/>}
-    {unavailable&&<div className="notice"><strong>文本 AI 尚未配置</strong><p>配置后即可推荐、聊天和补齐。现在仍可填写并保留草稿，或<a href={`#manual/${source}`}>手动录入材料</a>。</p></div>}
+    {unavailable&&<div className="notice"><strong>文本 AI 尚未配置</strong><p>配置后即可推荐、聊天和补齐。现在仍可填写并保留草稿，或<a href={manualPath}>手动录入材料</a>。</p></div>}
     {system.error&&<div className="error" role="alert">无法读取 AI 配置，请检查本地服务。</div>}
     <div className="creation-progress" aria-label="创建进度"><span className={['context','import'].includes(state.step)?'current':''}>{source==='custom'?'输入材料':'场景与任务'}</span>{source==='word'&&<span className={state.step==='words'?'current':''}>目标词组</span>}{source!=='custom'&&<span className={state.step==='chat'?'current':''}>聊聊自己</span>}<span>检查与保存</span></div>
     {state.step==='import'?<section className="paper creation-paper"><div className="row"><label htmlFor="import-text">你的原始材料</label><span className={count(state.original)>5000?'error-text':'muted small'}>{count(state.original)} / 5000</span></div><textarea id="import-text" rows={9} disabled={busy||!!state.pending} value={state.original} onChange={e=>update({original:e.target.value,missing:[]})} placeholder="粘贴中文、英文或中英混合内容。不需要先选场景或准备好翻译。"/><p className="muted small">会保留原文，补齐英文、中文对照和练习提示；事实不清楚时会请你补充。</p><button className="primary" disabled={busy||unavailable||!state.original.trim()||count(state.original)>5000||!!state.pending} onClick={()=>run('complete')}>整理并补齐材料</button></section>:null}
@@ -64,6 +65,6 @@ export function Creation({source,renderReview}:Props){
     {error&&<div className="error" role="alert">{error instanceof Error?error.message:'AI 请求失败，输入已保留。'}</div>}
     {state.pending&&!busy&&<div className="notice"><strong>上次请求尚待确认</strong><p>恢复结果会沿用同一请求编号，不会重新调用已经完成的请求。若请求已中断，可手动重新请求。</p><div className="creation-actions"><button className="secondary" onClick={()=>run(state.pending!.operation,state.pending!.payload)}>恢复上次结果</button><button className="text-button" onClick={()=>{update({pending:null});setError(null)}}>放弃等待，保留输入</button></div></div>}
     {draftWarning&&<p className="error" role="alert">{draftWarning}</p>}
-    <p className="footnote">草稿保留在当前浏览器。点击 AI 按钮会把本次输入发送给已配置的服务；检查并保存后才进入表达库。也可<a href={`#manual/${source}`}>手动录入材料</a>。</p>
+    <p className="footnote">草稿保留在当前浏览器。点击 AI 按钮会把本次输入发送给已配置的服务；检查并保存后才进入表达库。也可<a href={manualPath}>手动录入材料</a>。</p>
   </>;
 }

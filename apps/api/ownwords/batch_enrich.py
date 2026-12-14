@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from ownwords.ai import BASE_PROMPT
-from ownwords.keyword_feedback import phrase_position, tokens
+from ownwords.keyword_feedback import grounded_quote, phrase_position, tokens
 from ownwords.learning import LearningSupport, TargetUsage, validate_support
 from ownwords.models import AiRequest, Scene, Tag
 from ownwords.ownership import current_owner
@@ -101,36 +101,6 @@ def suggested_scenes(items, available, parents):
         elif key not in leaf and not new_scene:
             new_scene = label
     return list(names(accepted or [new_scene], 40).values())
-
-
-IRREGULAR_FORMS = {
-    'be': {'am', 'are', 'is', 'was', 'were', 'been'}, 'do': {'did', 'done'}, 'get': {'got', 'gotten'},
-    'give': {'gave', 'given'}, 'go': {'went', 'gone'}, 'have': {'has', 'had'}, 'keep': {'kept'},
-    'make': {'made'}, 'meet': {'met'}, 'put': {'put'}, 'run': {'ran'}, 'set': {'set'},
-    'take': {'took', 'taken'}, 'tell': {'told'}, 'think': {'thought'}, 'write': {'wrote', 'written'},
-}
-
-
-def related_form(base, form):
-    if base == form or form in IRREGULAR_FORMS.get(base, ()):
-        return True
-    if len(base) < 3:
-        return False
-    stem = base[:-1] if base.endswith('e') else base
-    regular = {base+'s', base+'es', stem+'ed', stem+'ing'}
-    if base.endswith('y') and base[-2] not in 'aeiou':
-        regular.update((base[:-1]+'ies', base[:-1]+'ied'))
-    if base[-1] not in 'aeiouwxy' and base[-2] in 'aeiou':
-        regular.update((base+base[-1]+'ed', base+base[-1]+'ing'))
-    return form in regular
-
-
-def grounded_quote(word, quote, sentence):
-    if not quote or quote not in sentence:
-        return False
-    standard, actual = tokens(word), tokens(quote)
-    return bool(standard and len(standard)==len(actual) and phrase_position(tokens(sentence), actual)>=0
-                and all(related_form(base, form) for base, form in zip(standard, actual)))
 
 
 def occurs_in_english(phrase, english):

@@ -1,0 +1,602 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>有词 · 新学与复习 · 流程设计</title>
+<style>
+*{box-sizing:border-box} :root{--ink:#112647;--grey:#62748b;--blue:#205df1;--edge:#e9edf4}
+body{margin:0;background:#eaf0f7;font:15px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+p,h1,h2,h3{margin:0}svg{display:block;flex-shrink:0} button{color:inherit;font:inherit;cursor:pointer;border:0;background:none}button:focus-visible{outline:3px solid #4e74ee}#definitions{position:absolute;width:0;height:0;overflow:hidden}
+body{--teal:#008877;--line:#e5ecf5;--muted:#556d8b;font-size:15px;letter-spacing:-.18px}
+#definitions{position:absolute;width:0;height:0}
+header{padding:19px 16px 0;position:sticky;top:0;background:#eaf0f7ee;backdrop-filter:blur(14px);z-index:5;text-align:center}
+nav,.row,.between,.status,.bar,.action,.chip,.choice,.option,.reviewHead,.tip,.controls,.wave,.mini,.audio,.mark,.pill{display:flex;align-items:center}
+nav{justify-content:center;gap:6px;flex-wrap:wrap}
+nav button{border-radius:24px;padding:10px 19px;font-weight:550}
+nav button[aria-pressed=true]{background:var(--ink);color:#fff}
+.msg{font-size:12px;color:var(--muted);padding:12px 0}
+.export header{display:none}
+.board{width:1310px;margin:auto;padding:22px 38px 38px}
+.export .board{padding-top:33px}
+.heading{display:flex;align-items:center;gap:16px;margin:0 3px 26px}
+.heading h1{font-size:29px;line-height:1.25;font-weight:680;letter-spacing:-.85px}
+.heading p{font-size:15px;color:#4c6585;margin-top:6px}
+.heading .mark{border-radius:16px;background:white;width:57px;height:57px;justify-content:center}
+.heading>small{margin-left:auto;font-size:13px;font-weight:530;letter-spacing:1.1px;color:var(--muted)}
+.screens{display:flex;gap:32px}
+.frame{flex:none;width:390px;cursor:zoom-in}
+.label{display:flex;align-items:center;gap:9px;margin:0 2px 12px;font-size:17px;font-weight:610}
+.label span{color:#2662e3;font-size:14px;font-weight:640;font-variant-numeric:tabular-nums}
+.label small{color:#5b7290;font-size:13px;font-weight:450;margin-left:auto}
+.phone{position:relative;width:390px;height:844px;background:linear-gradient(162deg,#f5faff,#dceeff 255px,#e5f2ff 349px,#f5f9ff 442px,#fff 645px);border-radius:36px;box-shadow:0 9px 24px #243f620f,0 0 0 1px #1939630b;overflow:hidden;isolation:isolate}
+.phone:after{content:"";position:absolute;bottom:9px;width:132px;height:5px;background:#11203b;border-radius:10px;left:129px}
+.status{height:45px;padding:0 26px 0 31px;font-size:16px;font-weight:650;color:#111c32;letter-spacing:-.4px}
+.between,.status,.bar,.controls{justify-content:space-between}
+.row{gap:7px}
+.bar{height:49px;margin:0 20px;position:relative;color:#2b466d;font-size:14px;font-weight:500}
+.bar b{position:absolute;text-align:center;left:58px;right:58px;font-size:17px;color:var(--ink);font-weight:620}
+.bar>.chev{transform:rotate(180deg)}
+.bar .row{gap:4px}
+.steps{display:flex;gap:5px;margin:11px 23px 0}
+.steps i{height:5px;border-radius:6px;flex:1;background:#c9dff8}
+.steps i.past{background:var(--blue)}.steps i.now{background:#82afff}
+.body{margin:0 21px}
+.hero{height:172px;position:relative;padding:27px 0 0 2px}
+.hero>.art{position:absolute;bottom:4px;right:-14px;width:160px;height:143px;z-index:-1}
+.hero h1,.intro h1{font-size:26px;line-height:1.39;letter-spacing:-.85px;font-weight:680}
+.hero .chip+h1{margin-top:10px}
+.chip,.pill{font-size:13px;line-height:1.3;gap:5px;font-weight:560;display:inline-flex;color:#23569d;background:#ffffffcf;padding:7px 11px;border-radius:22px}
+.chip.mint,.mint{background:#ddf6f0;color:#007c6d}
+.pill{background:#eaf2ff;color:#1f58ca;font-weight:550;padding:8px 12px}
+.sub{color:var(--muted);font-size:14px;line-height:1.6}
+.hero .sub{margin-top:6px}
+.card{background:white;padding:19px;border-radius:22px;box-shadow:0 5px 22px #164d9010,0 0 0 1px #174f9510}
+.card+.card{margin-top:14px}
+.card h2,h2{font-weight:650;font-size:18px;line-height:1.45;letter-spacing:-.38px}
+.en{font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;letter-spacing:-.5px;font-weight:570;font-size:23px;line-height:1.38}
+.en big{font-size:32px;font-weight:675;letter-spacing:-.9px}
+mark{background:#d9f6ee;color:#007c68;border-radius:5px;padding:0 2px}
+.blue{color:var(--blue)}
+.green{color:var(--teal)}
+.tiny{font-size:13px;font-weight:450;color:#5c7290;line-height:1.55}
+.link{color:#235cce;font-size:14px;font-weight:520;gap:3px}
+hr{height:1px;border:0;background:var(--line);margin:16px 0}
+.box{background:#f5f8fc;border-radius:16px;padding:15px 16px}
+.space{margin-top:18px}
+.tight{margin-top:8px}
+.topic{margin:24px 0 12px}
+.choice{border-radius:17px;border:1.5px solid #e4ebf4;background:white;padding:14px 16px;gap:12px;min-height:75px}
+.choice+.choice{margin-top:10px}
+.choice.checked{border-color:#3975ff;background:#f1f6ff}
+.choice>div:first-child{flex:1}
+.choice b{display:block;font-size:19px;font-weight:620;letter-spacing:-.35px}
+.choice small,.option small{display:block;color:#516987;font-size:13px;line-height:1.52;margin-top:3px}
+.radio{width:21px;height:21px;border:1.5px solid #c9d6e7;border-radius:50%;display:grid;place-content:center;flex-shrink:0}
+.checked .radio{background:var(--blue);color:white;border-color:var(--blue)}
+div.search{background:#ffffffea;border-radius:14px;color:#687e98;padding:14px;gap:9px;font-size:14px}
+.footer{position:absolute;left:22px;right:22px;bottom:38px;text-align:center}
+.action{height:54px;background:var(--blue);color:white;font-size:17px;font-weight:610;gap:9px;justify-content:center;border-radius:27px;box-shadow:0 4px 12px #155cf21b}
+.low{display:flex;justify-content:center;align-items:center;gap:28px;height:43px;margin-top:5px;color:#4d6381;font-weight:480;font-size:14px}
+.low .divider{height:14px;border-left:1px solid #d7e0ee}
+.footer>.tiny{margin-bottom:12px}
+.input{padding:16px;font-size:17px;line-height:1.68;background:white;border:1.5px solid #99bcff;border-radius:17px}
+.input .caret{border-right:2px solid var(--blue);padding-right:2px}
+.input .between{margin-top:25px}
+.details{padding:3px 0}
+.field{display:flex;align-items:center;gap:11px;min-height:67px}
+.field+.field{border-top:1px solid var(--line)}
+.field>div:nth-child(2){flex:1}
+.field strong{font-size:16px;font-weight:590}
+.field .chev,.option .chev{color:#889cb5}
+.sq,.circle{display:grid;place-content:center;width:39px;height:39px;border-radius:13px;background:#ebf2ff;color:var(--blue);flex-shrink:0}
+.sq.green{color:var(--teal);background:#e1f8f2}
+.circle{border-radius:50%;width:36px;height:36px}
+.tip{align-items:flex-start;gap:8px;margin-top:17px;line-height:1.6;font-size:13.5px;color:#536c8c}
+.tip svg{margin-top:2px;color:#3573f4}
+.intro{margin:28px 1px 19px}
+.intro .sub{margin-top:6px}
+.option{padding:17px 0;gap:13px}
+.option+.option{border-top:1px solid var(--line)}
+.option div{flex:1;font-size:16px;font-weight:610}
+.prompt .hero{height:183px;padding-top:34px}
+.prompt .art{width:189px;height:159px;right:-17px;bottom:0}
+.prompt .hero h1{font-size:23px}
+.prompt .question{padding:22px 21px;min-height:167px}
+.question .en{font-size:22px;line-height:1.44}
+.question h2{font-size:21px;line-height:1.55}
+.type{font-size:13px;font-weight:560;color:#496487;gap:4px}
+div.mic{margin:0 auto;display:grid;place-items:center;border-radius:50%;background:var(--blue);width:80px;height:80px;color:white;box-shadow:0 0 0 9px #dfeaff,0 0 0 16px #f1f6ff,0 8px 21px #205df128}
+.mic:after{display:none}
+.speak{position:absolute;bottom:51px;text-align:center;left:22px;right:22px}
+.speak .micLabel{font-size:15px;font-weight:550;margin-top:24px}
+.speak .low{margin-top:21px;justify-content:space-between;padding:0 14px}
+.speak .low .row{gap:4px}
+.speak .tiny{margin-bottom:35px}
+.wave{height:48px;gap:4px;justify-content:center}
+.wave i{width:3px;border-radius:4px;background:#4b82ff}
+div.audio{gap:9px;color:var(--blue)}
+.audio .wave{flex:1;gap:3px;height:32px}
+.audio .wave i{width:3px;background:#729dff}
+.audio small{font-size:12px;color:#405f8e;font-weight:550}
+.checkline{display:flex;align-items:flex-start;gap:10px}
+.checkline+.checkline{margin-top:17px}
+.checkline>div{flex:1}
+.checkline .check{color:var(--teal);margin-top:2px}
+.checkline h3{font-size:16px;line-height:1.45;font-weight:600}
+.checkline p{font-size:14px;line-height:1.56;color:#536985;margin-top:3px}
+.schedule{margin-top:18px;display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:#eaf3ff;color:#315887;border-radius:15px;font-size:14px}
+.schedule b{color:#154fca;font-weight:600}
+.statgroup{display:flex;justify-content:space-between;text-align:center}
+.statgroup>div{flex:1}
+.statgroup>div+div{border-left:1px solid var(--line)}
+.statgroup b{display:block;font-size:30px;line-height:1.3;font-weight:650}
+.statgroup small{display:block;font-size:13px;color:var(--muted);margin-top:5px}
+dialog{padding:0;border:none;background:transparent;max-width:100vw;max-height:100dvh;color:var(--ink)}
+dialog::backdrop{background:#0b203dc9;backdrop-filter:blur(8px)}
+.dismiss{position:fixed;right:10px;top:6px;color:white;font-size:30px;z-index:1}
+.controls{padding:14px 5px;color:white}
+.controls span{font-size:13px}
+@media(max-width:1310px){body:not(.export) .board{width:100%;padding:18px 0}body:not(.export) .heading{margin-inline:20px}.heading>small{display:none}.screens{overflow:auto;scroll-snap-type:x mandatory;padding:0 18px 24px;gap:20px}.frame{scroll-snap-align:center}}
+@media(max-width:650px){header{position:relative;padding:12px 8px 0}nav{gap:2px}nav button{font-size:14px;padding:8px 11px}.heading .mark{display:none}.heading h1{font-size:23px}.heading p{font-size:14px;line-height:1.65}.heading{margin-bottom:17px}.msg{padding-bottom:2px}.screens{gap:12px}}
+
+
+.detailsCard{padding:3px 17px}
+.homebar{height:55px}
+.homebar .row:last-child{font-size:14px;color:#39526f}
+.homebar+.hero>.art{width:211px;height:189px;bottom:-8px}
+.tabs{gap:0;overflow:hidden;border-radius:21px 21px 0 0;font-weight:570;font-size:15px;background:#f6fbff83}
+.homebody{background:white;border-radius:0 0 24px 24px;padding:20px 17px;box-shadow:0 7px 14px #184fa412}
+.homeacts{display:flex;gap:12px}
+.homeacts .action{flex:1;font-size:16px}
+.homeacts .action:first-child{color:#154fd8;background:#eaf1ff;box-shadow:none}
+.shade{position:absolute;inset:0;background:#0a254653}
+.sheet{position:absolute;bottom:0;left:0;right:0;padding:14px 22px 45px;border-radius:27px 27px 0 0;background:white}
+.handle{width:40px;height:5px;border-radius:6px;background:#d9e2ed;margin:auto auto 17px}
+.sheet h2{font-size:21px}
+.sheet .circle{background:#f2f6fb;color:#516783;width:32px;height:32px}
+.sheet .option{padding:15px 0}
+
+
+.clue .hero{height:132px;padding-top:18px}
+.clue .hero>.art{width:140px;height:114px}
+.clue .card hr{margin:9px 0}
+.clue .card{padding:15px 18px}
+.clue .en{font-size:20px}
+.speak .low:has(>span:only-child){justify-content:center}
+.phone .en{text-wrap:pretty}
+.phone .bar .row{letter-spacing:0}
+.gapcard{padding:16px 18px}
+.sheet .option small{font-weight:400}
+
+@media(min-width:900px){
+.overview{width:900px;padding:28px}
+.overview .screens{display:grid;grid-template-columns:repeat(2,390px);gap:31px 34px;justify-content:center;overflow:visible;padding:0}
+.overview .heading{margin-inline:14px}
+}
+@media(min-width:900px) and (max-width:1310px){body:not(.export) .overview{width:900px;padding-inline:28px}}
+.orderPick{display:flex;align-items:center;gap:2px;padding:4px;background:#eff4fc;border-radius:21px}
+.orderPick span{display:flex;align-items:center;justify-content:center;gap:6px;font-size:14px;font-weight:550;height:32px;width:76px;color:#526b8c}
+.orderPick .active{background:white;border-radius:17px;box-shadow:0 2px 6px #174f9519;color:#1559e5}
+.bookMeter{height:6px;background:#e9eff9;border-radius:8px;margin:9px 0 18px}
+.bookMeter div{background:linear-gradient(100deg,#448bff,#205df1);height:100%;border-radius:inherit}
+.wordsLearned{padding:5px 18px}
+.wordLine{height:47px;font-size:17px}
+.wordLine+.wordLine{border-top:1px solid var(--line)}
+.wordLine svg{color:var(--teal);margin-right:3px}
+.recent{padding:0 16px}
+nav button{padding-inline:14px}
+.steps+.body .intro{margin-top:18px}.steps+.body .detailsCard .field{min-height:63px}
+</style></head><body><svg id="definitions" xmlns="http://www.w3.org/2000/svg"><defs>
+<g id="clouds"><path d="M0 10Q2 4 11 5Q17 -6 28 5Q37 3 40 10Z" fill="white"/></g>
+<g id="spark"><path d="M0 -9Q1 -1 7 0Q1 1 0 9Q-1 1 -7 0Q-1 -1 0 -9" fill="#ffad30"/></g>
+<g id="bush"><path d="M0 0Q-15 -11 -11 -15T2 -5Q-3 -33 4 -30T9 -10Q18 -24 20 -17T7 0Z" fill="#58b7ad"/><path d="M3 -2L-3 -11M6 -3L6 -21M9 -4L16 -14" stroke="#258789" stroke-width="1.25" fill="none"/></g>
+<g id="bubble"><path d="M12 0H50A12 12 0 0 1 62 12V27A12 12 0 0 1 50 39H28L16 49V39H12A12 12 0 0 1 0 27V12A12 12 0 0 1 12 0Z" fill="#fff"/>
+<path d="M15 18v5m6-10v14m6-19v23m6-17v11m6-14v17m6-13v8" stroke="#235bf4" stroke-width="3.8" stroke-linecap="round"/></g>
+<g id="town">
+<use href="#clouds" x="5" y="78"/><use href="#clouds" x="166" y="52"/>
+<circle cx="163" cy="85" r="29" fill="#ffcf65"/>
+<path d="M0 164V123H14V107H30V117H54V93H77V124H91V158H133V112H151V100H170V117H187V74H205V92H220V166" fill="#c2ddfc"/>
+<path d="M0 164L20 126H31V141H52V154H155V132H178V121H206V135H220V166" fill="#9fc8f6"/>
+<path d="M19 113v3m6-3v3M158 107v3m6-3v3m30-29v4m6-4v4m-6 5v4m6-4v4" stroke="#ecf7ff" stroke-width="3"/>
+<path d="M11 164Q18 142 30 146Q42 129 55 153L166 151Q174 131 189 136Q208 108 222 129V164" fill="#7fc3c5"/>
+<path d="M12 80q5-1 7 3q0-5 5-6M186 30q5-1 7 3q0-5 5-6" stroke="#6ba0dc" stroke-width="1.7" fill="none" stroke-linecap="round"/></g>
+
+<g id="woman">
+<!-- hair and profile -->
+<path d="M103 55Q90 31 64 49Q55 51 49 75Q46 89 34 94Q24 98 20 95Q23 110 41 111Q33 118 19 115Q37 132 71 115L86 95Z" fill="#122c62"/>
+<path d="M49 68C44 79 48 90 28 91M25 109Q42 112 50 100" fill="none" stroke="#122c62" stroke-width="2.3" stroke-linecap="round"/>
+<path d="M97 100Q90 112 104 118L83 135L60 115Q79 106 73 84L89 76Z" fill="#fa9461"/>
+<path d="M76 92L92 107L97 101L85 86Z" fill="#e57051"/>
+<path d="M84 51Q101 45 108 62L111 69L120 75Q121 78 114 80C115 96 108 103 95 101L79 96L72 73Z" fill="#ffb481"/>
+<path d="M93 55Q98 71 78 79L80 93Q60 81 61 61Q68 33 94 42Q109 40 115 56Q104 60 93 55" fill="#122c62"/>
+<path d="M89 47Q93 63 83 69M70 55Q78 40 93 47" stroke="#24478d" fill="none" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="79" cy="80" r="7.5" fill="#ffb481"/><path d="M76 81Q76 76 81 80" stroke="#d97550" stroke-width="1.4" stroke-linecap="round" fill="none"/>
+<path d="M99 63Q101 60 105 61" fill="none" stroke="#12274f" stroke-linecap="round" stroke-width="2.2"/>
+<ellipse cx="105.5" cy="69" rx="1.7" ry="2.6" fill="#142d50"/>
+<ellipse cx="99" cy="79" rx="5.8" ry="3.2" fill="#f98b6b"/>
+<path d="M106 85Q110 88 114 84" stroke="#9c4837" fill="none" stroke-linecap="round" stroke-width="1.9"/>
+<circle cx="78" cy="87" r="3" fill="#ffde64"/>
+<!-- blue jacket -->
+<path d="M64 110Q93 126 97 110C112 117 120 134 122 148L143 165L34 165C36 144 39 126 64 110" fill="#235ff4"/>
+<path d="M66 106L62 112Q74 132 97 121L98 112Q77 121 66 106" fill="#113eac"/>
+<path d="M42 165Q54 155 57 136Q60 149 53 165M94 128L104 142L108 132L106 161L88 146Z" fill="#1749c8"/>
+<path d="M52 118L72 165H84L61 113Z" fill="#f8b22e"/><path d="M57 116L77 164" stroke="#ffda7e" stroke-width="1.6"/>
+<path d="M125 102L154 99L154 139L135 141Z" fill="#fff"/>
+<path d="M128 115L154 112L154 132L133 134Z" fill="#ffb134"/>
+<path d="M122 106L157 102L156 96L121 100Z" fill="#15366c"/><path d="M125 101L154 98L152 94L126 97Z" fill="#173971"/>
+<path d="M135 87Q130 83 135 78M144 86Q140 80 144 77" stroke="white" stroke-width="2" stroke-linecap="round" fill="none"/>
+<path d="M113 143L125 127Q124 114 127 114Q131 115 131 124L144 118Q151 116 149 122Q156 120 154 125Q159 127 153 131Q154 138 139 142L131 154Z" fill="#ffae77"/>
+<path d="M149 122L140 126M153 127L145 131" stroke="#df7950" stroke-width="1.3" stroke-linecap="round"/>
+<path d="M64 138Q76 121 94 142L108 152L119 134L140 151L131 165H74Z" fill="#417eff"/>
+<path d="M67 155L79 165M101 147L108 152L104 157" fill="none" stroke="#1b4cc8" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M113 140L134 157" stroke="#1746b5" stroke-width="2"/>
+</g>
+<symbol id="walk" viewBox="0 0 220 180">
+<use href="#town"/><use href="#bush" transform="translate(27,165) scale(.75)"/>
+<use href="#woman"/>
+<use href="#bubble" transform="translate(120,11) rotate(-7 30 22)"/>
+<use href="#spark" x="43" y="53"/><use href="#spark" transform="translate(56,36) scale(.56)"/>
+<use href="#bush" transform="translate(181,165) scale(1.3)"/>
+<path d="M8 165H220" stroke="#8abbec" stroke-width="1.2" stroke-linecap="round"/>
+</symbol>
+<symbol id="meeting" viewBox="0 0 220 180">
+<use href="#clouds" x="30" y="52"/><circle cx="161" cy="76" r="49" fill="#c9e3ff"/>
+<g transform="rotate(6 156 89)">
+<path d="M111 164L130 88M190 164L153 88" stroke="#698cc9" stroke-width="5"/>
+<rect x="91" y="41" width="111" height="83" rx="7" fill="#7ba7e3"/><rect x="95" y="45" width="103" height="75" rx="4" fill="#fff"/>
+<path d="M109 60h44m-44 8h26" stroke="#a1c7f3" stroke-width="4" stroke-linecap="round"/>
+<path d="M111 108V89H123V108M130 108V82H142V108M149 108V74H161V108" fill="#5c92ff"/>
+<rect x="169" y="54" width="21" height="19" fill="#ffcd55" transform="rotate(8 179 64)"/>
+<rect x="168" y="82" width="20" height="22" fill="#5bc7ac" transform="rotate(-7 178 93)"/>
+</g>
+<use href="#woman" transform="translate(4,19) scale(.885)"/>
+<use href="#bubble" transform="translate(78,8) scale(.87) rotate(-4)"/>
+<use href="#bush" transform="translate(188,165) scale(1.18)"/>
+<use href="#spark" x="47" y="48"/><path d="M25 165H214" stroke="#8abbec" stroke-width="1.2" stroke-linecap="round"/>
+</symbol>
+<symbol id="scene" viewBox="0 0 64 64">
+<path d="M5 20L21 13L40 20L57 14V49L40 56L21 49L5 56Z" fill="#a5cdff"/>
+<path d="M21 13L40 20V56L21 49Z" fill="#fff"/>
+<path d="M5 40L21 29V49L5 56ZM40 39L57 27V49L40 56Z" fill="#689bfa"/>
+<path d="M8 43L25 33L37 42L55 34" stroke="#fff" stroke-width="3" fill="none"/>
+<ellipse cx="31" cy="43" rx="8" ry="3" fill="#a9c9ff"/>
+<path d="M31 42Q15 26 15 18a16 16 0 1 1 32 0Q47 27 31 42" fill="#205df1"/>
+<circle cx="31" cy="18" r="6" fill="white"/><use href="#spark" transform="translate(54,8) scale(.7)"/>
+</symbol>
+<symbol id="words" viewBox="0 0 64 64">
+<g transform="rotate(-12 23 24)"><rect x="4" y="9" width="41" height="33" rx="8" fill="#75cfbb"/><path d="M13 19h18m-18 8h11" stroke="#eafdf8" stroke-width="3" stroke-linecap="round"/></g>
+<g transform="rotate(6 40 38)"><path d="M24 19H52Q61 19 61 28V45Q61 52 52 52H40L29 60V52H24Q17 52 17 45V28Q17 19 24 19" fill="#149c89"/>
+<path d="M26 41l5-12 5 12m-8-4h6M40 41h10m-10-6h13" fill="none" stroke="white" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.7"/></g>
+<use href="#spark" transform="translate(53,9) scale(.83)"/></symbol>
+<symbol id="park" viewBox="0 0 48 44"><rect width="48" height="44" fill="#ffebc2"/>
+<circle cx="32" cy="15" r="7" fill="#ffab31"/><path d="M0 28Q11 24 28 30Q43 19 48 21V44H0Z" fill="#83c7ba"/><path d="M0 27L48 39V44H0" fill="#39a893"/><path d="M19 44Q39 34 27 30Q48 34 30 44" fill="#fff4d7"/>
+<ellipse cx="12" cy="18" rx="6.5" ry="11" fill="#188f81"/><path d="M12 17v19m0-13l3-4" stroke="#095968" stroke-linecap="round" stroke-width="1.5"/></symbol>
+<symbol id="desk" viewBox="0 0 48 44"><rect width="48" height="44" fill="#ddeaff"/><path d="M0 33H48V44H0" fill="#afccf6"/><rect x="7" y="12" rx="2" width="26" height="19" fill="#5883d5"/><path d="M9 14H31V28H9Z" fill="white"/><path d="M13 25V21M18 25V18M23 25V16" stroke="#3278f2" stroke-width="3"/><path d="M3 30H37L34 33H6Z" fill="#2555aa"/>
+<use href="#bush" transform="translate(39,24) scale(.43)"/><path d="M35 24H45L43 33H37Z" fill="#ffb341"/></symbol>
+<symbol id="finished" viewBox="0 0 220 180">
+<use href="#clouds" x="4" y="83"/><use href="#clouds" x="149" y="19"/>
+<circle cx="116" cy="84" r="77" fill="#cce5ff"/>
+<path d="M12 163Q12 122 49 135Q49 104 97 146L145 143Q148 112 176 130Q197 103 220 118V163Z" fill="#8dd5c7"/>
+<use href="#bush" transform="translate(186,164) scale(1.4)"/>
+<use href="#bush" transform="translate(37,164) scale(.88)"/>
+<path d="M48 82Q42 46 77 37L141 28Q174 21 178 57L182 93Q185 122 157 126L108 133L81 155L79 136Q55 140 52 109Z" fill="#225be9"/>
+<path d="M48 76Q42 40 77 31L141 22Q174 15 178 51L182 87Q185 116 157 120L108 127L81 149L79 130Q55 134 52 103Z" fill="#3679ff"/>
+<path d="M87 81l20 16 35-46" fill="none" stroke="white" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<use href="#spark" transform="translate(34 40) scale(1.6)"/><use href="#spark" transform="translate(188 90) scale(1.25)"/><use href="#spark" transform="translate(152 145) scale(1.3)"/>
+<path d="M191 51l10-9M20 105l8 7M72 11l4 7" stroke="#19b399" stroke-width="5" stroke-linecap="round"/><path d="M5 164H220" stroke="#76b4da" stroke-width="1.5"/>
+</symbol>
+<symbol id="agenda" viewBox="0 0 220 180">
+<use href="#clouds" x="168" y="20"/><use href="#clouds" x="15" y="72"/>
+<circle cx="124" cy="90" r="70" fill="#c7e2ff"/>
+<path d="M31 160h172" stroke="#91bdee" stroke-width="1.4"/>
+<use href="#bush" transform="translate(184 159) scale(1.4)"/>
+<g transform="rotate(-8 95 95)">
+<rect x="39" y="38" width="137" height="106" rx="13" fill="#83adf4"/>
+<rect x="39" y="32" width="137" height="106" rx="13" fill="white"/>
+<path d="M39 64V46Q39 32 53 32H162Q176 32 176 46V64Z" fill="#205df1"/>
+<path d="M65 22v23M148 22v23" stroke="#163975" stroke-width="7" stroke-linecap="round"/>
+<g fill="#c0dcff"><rect x="53" y="76" width="18" height="15" rx="4"/><rect x="80" y="76" width="18" height="15" rx="4"/><rect x="108" y="76" width="18" height="15" rx="4"/><rect x="135" y="76" width="18" height="15" rx="4"/><rect x="53" y="101" width="18" height="15" rx="4"/><rect x="80" y="101" width="18" height="15" rx="4" fill="#ffb334"/><rect x="108" y="101" width="18" height="15" rx="4"/></g>
+</g><circle cx="150" cy="120" r="39" fill="#119a88"/><circle cx="150" cy="119" r="32" fill="#fff"/>
+<path d="M150 97V119L168 129" stroke="#19356d" stroke-width="5" stroke-linecap="round" fill="none"/>
+<circle cx="150" cy="119" r="4" fill="#ffab32"/>
+<use href="#bush" transform="translate(42 159) scale(1.05)"/><use href="#spark" transform="translate(26 38) scale(1.4)"/><use href="#spark" x="189" y="66"/>
+</symbol>
+<symbol id="call" viewBox="0 0 220 180">
+<circle cx="111" cy="91" r="76" fill="#c6e2ff"/>
+<use href="#clouds" x="0" y="65"/><use href="#clouds" x="154" y="24"/>
+<path d="M8 165h204" stroke="#87b3e8" stroke-width="1.4"/>
+<g transform="rotate(5 128 100)"><rect x="59" y="43" width="140" height="102" rx="10" fill="#20498c"/><rect x="64" y="48" width="130" height="92" rx="7" fill="#fff"/>
+<circle cx="135" cy="92" r="34" fill="#dff0ff"/>
+<path d="M105 125Q107 104 133 103Q160 103 165 125" fill="#16ab9a"/>
+<rect x="126" y="92" width="15" height="18" rx="6" fill="#ec925d"/>
+<path d="M115 81Q114 65 133 66Q154 66 151 89Q146 105 132 103Q117 102 115 81" fill="#ffba83"/>
+<path d="M116 88C103 72 114 57 127 61Q149 54 150 70Q159 71 150 91L144 78Q129 82 119 75Z" fill="#122d61"/>
+<path d="M123 84v2m13-2v2M126 94q4 3 8 0" stroke="#142d55" stroke-linecap="round" stroke-width="2.3" fill="none"/>
+<path d="M170 99v3m5-8v13m5-9v5" stroke="#2076ff" stroke-width="3" stroke-linecap="round"/>
+</g><use href="#woman" transform="translate(-2,42) scale(.74)"/>
+<use href="#bubble" transform="translate(49,17) scale(.88) rotate(-8)"/>
+<use href="#spark" x="33" y="49"/><use href="#bush" transform="translate(182 165) scale(1.2)"/>
+</symbol>
+</defs></svg>
+<header><nav id="switch"></nav><div class="msg">设计预览　·　点单屏放大，左右键翻页</div></header>
+<main></main><dialog><button class="dismiss" aria-label="退出单屏">×</button><div id="big"></div><div class="controls"><button id="prev">← 上一屏</button><span></span><button id="next">下一屏 →</button></div></dialog>
+<script>const paths={
+  plus:'M12 4v16M4 12h16', close:'M6 6l12 12M6 18L18 6',swap:'M3 8h17l-5-5M21 16H4l5 5',down:'M6 9l6 6 6-6',chev:'M9 5l7 7-7 7',arrow:'M4 12h16m-7-7 7 7-7 7',
+  draft:'M13 4H6Q3 4 3 7V18Q3 21 6 21H17Q20 21 20 18V12M17 4l3 3M19 2l3 3-11 11-4 1 1-4Z',
+  paste:'M9 5H6Q4 5 4 7V19Q4 21 6 21H18Q20 21 20 19V7Q20 5 18 5H15M9 3H15V7H9ZM8 12h8m-8 4h5',
+  home:'M2.8 10.2Q2.8 9 4 8L10 3Q12 1.3 14 3L20 8Q21.2 9 21.2 10.2V19Q21.2 21 19 21H15V15Q15 13.5 13.5 13.5H10.5Q9 13.5 9 15V21H5Q2.8 21 2.8 19Z',
+  cards:'M4 18 2.1 6.5Q2 5 3.4 4.7L15.1 2.6Q17 2.2 17.5 4.6M8 9Q8 7 10 7H20Q22 7 22 9V19Q22 21 20 21H10Q8 21 8 19ZM12 12h6m-6 4h4',
+  chat:'M12 3C6.5 3 2 6.8 2 11.6C2 14.2 3.2 16 5 17.6L4.4 21L9 19.6Q10.5 20 12 20C17.5 20 22 16.2 22 11.6S17.5 3 12 3ZM7.7 11.5h.1m4.1 0h.1m4.1 0h.1',
+  cog:'M10 2h4l.7 2.5 2.1 1.2 2.6-.6 2 3.6-1.9 2.1v2.4l1.9 2.1-2 3.6-2.6-.6-2.1 1.2L14 22h-4l-.7-2.5-2.1-1.2-2.6.6-2-3.6 1.9-2.1v-2.4L2.6 8.7l2-3.6 2.6.6 2.1-1.2ZM15.6 12a3.6 3.6 0 1 1-7.2 0 3.6 3.6 0 0 1 7.2 0Z',
+  layers:'M2 7l10-5 10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5',
+  voice:'M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 10v4',
+  check:'M22 12A10 10 0 1 1 12 2 10 10 0 0 1 22 12M7 12l3.4 3.5L17 9',
+  pin:'M20 10Q20 15 12 22Q4 15 4 10A8 8 0 0 1 20 10ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z'
+}
+function icon(name,s=18,w=1.9){
+  return '<svg aria-hidden="true" class="'+name+'" width="'+s+'" height="'+s+'" viewBox="0 0 24 24" stroke="currentColor" fill="'+(name==='home'?'currentColor':'none')+'" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[name]+'"/></svg>'
+}
+function art(name,w,h,c=''){return '<svg class="'+c+'" width="'+w+'" height="'+h+'"><use href="#'+name+'"/></svg>'}
+const topbar='<div class="status">9:41<svg width="76" height="15" viewBox="0 0 76 15" fill="currentColor"><path d="M0 13V9h3v4zm5 0V7h3v6zm5 0V5h3v8zm5 0V2h3v11z"/><path d="M25 5q8-7 16 0l-1.7 1.9q-6.3-5.4-12.6 0zm3.2 3.4q4.8-4.3 9.6 0L36 10.2q-3-2.7-6 0zm3.1 3.2q1.7-1.5 3.4 0L33 13.5Z"/><rect x="48.5" y="2" width="24" height="11.5" rx="3.5" fill="none" opacity=".5" stroke="currentColor"/><rect x="50" y="3.5" width="21" height="8.5" rx="2"/><path opacity=".6" d="M74 5.4Q77.5 7.5 74 10Z"/></svg></div>'
+const mark='<svg width="34" height="33" viewBox="0 0 34 33"><path fill="#15b4a0" d="M12 11H26Q34 11 34 19V21Q34 27 30 28V32L24 29H16Q12 29 12 25Z"/><path d="M9 1H18Q27 1 27 10V15Q27 24 18 24H12L5 29V23Q0 21 0 15V10Q0 1 9 1Z" fill="#205df1"/><path d="M7 11v4m4-8v11m4-13v14m4-10v7" stroke="#fff" stroke-width="2.3" stroke-linecap="round"/></svg>'
+Object.assign(paths,{
+ sequence:'M3 6h1M3 12h1M3 18h1M9 6h12M9 12h12M9 18h12',
+ shuffle:'M3 6h2q3 0 5 4l3 5q2 3 5 3h3m-3-3 3 3-3 3M3 18h2q3 0 5-4m3-5q2-3 5-3h3m-3-3 3 3-3 3',
+ bookmark:'M5 3h14v18l-7-5-7 5Z',
+ mic:'M8 6a4 4 0 1 1 8 0v6a4 4 0 0 1-8 0ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3M9 22h6',
+ audio:'M3 9H7L12 5v14l-5-4H3ZM16 8q4 4 0 8m3-11q7 7 0 14',
+ play:'M6 4v16l14-8Z',
+ pen:'M4 16L17 3l4 4L8 20l-5 1Z M14 6l4 4',
+ bulb:'M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9ZM10 21h4',
+ search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM15 15l6 6',
+ time:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 6v6l4 2',
+ tick:'M5 12l4 4 10-10',
+ reload:'M21 5v6H15M21 11a9 9 0 1 0-1 6',
+ more:'M4 12h.1m7.8 0h.1m7.8 0h.1',
+ keyboard:'M2 5h20v14H2ZM6 10h.1M10 10h.1M14 10h.1M18 10h.1M8 15h8',
+ light:'M12 2l2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6Z'
+})
+const I=icon
+const A=(name,w=50,h=w,cls='')=>art(name,w,h,cls)
+const row=(s,c='')=>'<div class="row '+c+'">'+s+'</div>'
+const between=(a,b,c='')=>'<div class="between '+c+'">'+a+b+'</div>'
+const link=(s,n)=>row((n?I(n,16):'')+s,'link')
+const pill=(s,n='pin',cls='chip')=>'<span class="'+cls+'">'+I(n,16)+s+'</span>'
+const body=s=>'<div class="body">'+s+'</div>'
+const H=s=>'<h2>'+s+'</h2>'
+const sub=(s,c='')=>'<p class="sub '+c+'">'+s+'</p>'
+const tiny=(s,c='')=>'<p class="tiny '+c+'">'+s+'</p>'
+const card=(s,c='')=>'<section class="card '+c+'">'+s+'</section>'
+const en=(s,c='')=>'<div class="en '+c+'">'+s+'</div>'
+const gap=h=>'<div style="height:'+h+'px"></div>'
+const sq=(n,c='circle')=>'<div class="'+c+'">'+I(n,19)+'</div>'
+const low=(a,b)=>'<div class="low">'+a+(b?'<div class="divider"></div>'+b:'')+'</div>'
+const tip=s=>row(I('bulb',17)+'<span>'+s+'</span>','tip')
+const title=(s,d)=>'<div class="intro"><h1>'+s+'</h1>'+sub(d)+'</div>'
+const foot=(a,b='',t='')=>'<div class="footer">'+(t?tiny(t):'')+'<div class="action">'+a+'</div>'+b+'</div>'
+const hero=(tag,t,pic='meeting',d='')=>'<div class="hero">'+tag+'<h1>'+t+'</h1>'+(d?sub(d):'')+A(pic,180,150,'art')+'</div>'
+const field=(n,t,v)=>'<div class="field">'+sq(n,'sq'+(n==='cards'?' green':''))+'<div>'+tiny(t)+'<strong>'+v+'</strong></div>'+I('chev',15)+'</div>'
+const choice=(t,d,on=false)=>'<div class="choice '+(on?'checked':'')+'"><div><b>'+t+'</b><small>'+d+'</small></div><div class="radio">'+(on?I('tick',15,2.6):'')+'</div></div>'
+const input=(s,num)=>'<div class="input">'+s+'<span class="caret"></span>'+between(tiny(num+' / 500'),pill('说出来','mic','pill'))+'</div>'
+const option=(n,t,d)=>'<div class="option">'+A(n,43)+'<div>'+t+'<small>'+d+'</small></div>'+I('chev',16)+'</div>'
+const wave=(size=1,len=35)=>'<div class="wave">'+Array.from({length:len},(_,k)=>'<i style="height:'+Math.round(size*(6+37*Math.pow(Math.sin(k*.419),2)*(.33+.67*Math.abs(Math.sin(k*1.43)))))+'px"></i>').join('')+'</div>'
+const audio=(time='00:04')=>'<div class="audio">'+sq('play')+wave(.61,33)+'<small>'+time+'</small></div>'
+const schedule=s=>between(row(I('time',17)+'下次复习'),'<b>'+s+'</b>','schedule')
+const check=(t,d)=>'<div class="checkline">'+I('check',20)+'<div><h3>'+t+'</h3><p>'+d+'</p></div></div>'
+const bar=(t,side='存草稿',group=0,count=5)=>topbar+'<div class="bar">'+I('chev',21,2.2)+'<b>'+t+'</b>'+(group?row(group+' / '+count):side)+'</div>'+(group?'<div class="steps">'+Array.from({length:count},(_,i)=>'<i class="'+(i<group-1?'past':i===group-1?'now':'')+'"></i>').join('')+'</div>':'')
+const scene=pill('工作 / 周会')
+const book=pill('职场英语','cards')
+const target=pill('push back · 推迟','cards','chip mint')
+const goal='把周会推迟半小时'
+const sentence='Could we <mark>push back</mark> our weekly meeting by half an hour?'
+const cn='我们能把周会推迟半小时吗？'
+const myWords='两点有个客户电话，想把周会从两点改到两点半。'
+const question='Our weekly meeting clashes with your client call. What would you suggest?'
+const said='Can we <mark>push back</mark> the meeting by 30 minutes?'
+const confirm=bar('确认用法','编辑')+body(
+ title('这就是你想说的吗？','确认后，你会在周会场景里练习这个说法。')+
+ card(between(H('我的表达'),sq('audio'))+gap(12)+en(sentence)+sub(cn,'tight'))+
+ gap(19)+between(H('这次练什么'),link('修改','pen'))+gap(11)+
+ card(field('pin','在哪里说','工作 / 周会')+field('chat','我想说什么',goal)+field('cards','想练的说法','push back　·　推迟'),'detailsCard'))+
+ foot('保存并练习 '+I('arrow',19),low('稍后练习','仅保存表达'))
+const wordContext=bar('词汇新学','',1)+body(
+ hero(book,'push back','agenda','推迟时间或日期')+
+ card(between(H('你最近想推迟什么安排？'),sq('audio'))+sub('比如会议、聚餐，或一次约好的见面。','tight')+gap(10)+link('换个问题','reload'))+
+ between(H('说说你的情况'),tiny('中英文都可以'),'topic')+
+ input(myWords,Array.from(myWords).length)+
+ tip('只说「客户电话、周会、晚半小时」也行。'))+
+ foot('整理成英文表达 '+I('light',19),low('存草稿','手动填写双语表达'))
+const wordConfirm=confirm.replace(bar('确认用法','编辑'),bar('确认用法','',1)).replace(low('稍后练习','仅保存表达'),low('存草稿','保存并学下一个词'))
+const sceneContext=bar('场景新学')+body(
+ hero(scene,'这次开会，<br>你想说什么？','meeting')+
+ between(H('选个话题，或直接写下来'),link('换一批','reload'))+gap(12)+
+ '<div class="row"><span class="pill" style="background:#205df1;color:white">'+I('tick',15)+'调整会议时间</span><span class="pill" style="background:white">同步进度</span></div>'+
+ gap(9)+'<div class="row"><span class="pill" style="background:white">说明遇到的困难</span><span class="pill" style="background:white">请同事帮忙</span></div>'+
+ between(H('用自己的话说'),tiny('中英文都可以'),'topic')+input(myWords,Array.from(myWords).length)+
+ tip('不用先想英文。说出时间、原因或一个关键词就可以。'))+
+ foot('看看可以怎么说 '+I('light',19),low('手动填写双语表达'))
+const chooseExpression=bar('场景新学')+body(
+ title('你想练哪个说法？','先选一个最贴近你原意的语块，最多选 3 个。')+
+ card(row(I('chat',18)+'你刚才说','type')+gap(9)+'<div style="font-size:16px;line-height:1.6">'+myWords+'</div>')+
+ between(H('适合这次周会的说法'),link('换一批','reload'),'topic')+
+ choice('push back','把时间往后推，适合说晚半小时。',true)+choice('reschedule','重新安排时间，提前或推迟都可以。')+
+ choice('move the meeting','调整会议时间，直接说改到几点。')+gap(14)+link('添加自己的说法','plus'))+
+ foot('用这个说法整理表达',low('跳过选词，只整理表达'))
+const prompt=(name,idx,mode,lead,ask,caption,pic,count=5)=>bar(name,'',idx,count)+body(
+ hero(scene,lead,pic)+
+ card(between(row(I('voice',17)+mode,'type'),link('换练法','swap'))+gap(16)+ask+(caption?sub(caption,'tight'):''),'question'))
+const speak=(caption,live=false)=>'<div class="speak">'+(live?wave()+gap(15):tiny(caption))+
+ '<div class="mic">'+(live?'<div style="width:25px;height:25px;background:white;border-radius:6px"></div>':I('mic',36,1.8))+'</div><div class="micLabel">'+(live?'00:04　·　点一下结束':'点击开始说')+'</div>'+
+ (live?low('<span>取消录音</span>'):'<div class="low"><span>没想起来</span>'+link('给我提示','bulb')+'<span>跳过</span></div>')+'</div>'
+const first=prompt('首次练习',1,'给词表达','试着说一遍','<div class="en green"><big>push back</big></div>','你想把周会推迟半小时，怎么跟同事说？','meeting')+
+ speak('刚看过这个说法，这次先看词说。')
+const recording=prompt('首次练习',1,'给词表达','正在听…',en('Could we push back our weekly meeting by half an hour?'),'这是你正在说的话','call')+speak('',true)
+const guided=bar('首次练习','',1)+body(
+ hero(scene,'你说清楚了！','finished')+
+ card(between(H('我的回答'),link('回听','play'))+gap(14)+en(sentence)+'<hr>'+check('表达意图','你说清了要把周会推迟多久。')+check('重点语块','push back 用得自然。'))+
+ schedule('明天 · 不看提示再试'))+
+ foot('下一个词 · follow up '+I('arrow',19),low('再说一遍','稍后继续'))
+const recall=prompt('词汇复习',2,'场景回忆','还记得那个<br>说法吗？',H('客户电话和周会撞了。你想把周会推迟半小时。'),'你之前用哪个短语表示「推迟」？','agenda')+
+ speak('只说一个词或短语就可以。')
+const partial=bar('词汇复习','',2)+body(
+ hero(scene,'想起这个短语了','finished')+
+ card(between(H('你刚才说'),link('回听','play'))+gap(11)+en('<big class="green">push back</big>')+sub('推迟时间或日期','tight'))+
+ gap(21)+H('要不要试着说完整？')+gap(10)+sub('周会原定两点开始，你想改到两点半。试着用刚才的短语问问同事。')+
+ schedule('明天 · 再试一次')+tip('这道回忆题已经完成。接着说完整句只作补练。'))+
+ foot('试着说完整 '+I('mic',20),low('下一项'))
+const expand=bar('词汇复习','',2)+body(
+ hero(pill('补练','voice'),'把想法说完整','call')+
+ card(between(H('工作 / 周会'),link('换练法','swap'))+gap(13)+en('push back','green')+gap(7)+sub('想把周会推迟半小时，你会怎么问？'))+
+ gap(21)+between(H('需要一点帮助吗？'),link('看原句','chat')))+speak('补练不会改变明天的复习安排。')
+const free=prompt('场景复习',1,'自由问答','同事问你','<div class="en">'+question+'</div>','','call',4)+speak('按自己的习惯回答，不用背原句。')
+const reviewAudio=bar('场景复习','',1,4)+body(
+ title('听听自己刚才怎么说','提交前，可以回听并核对识别文字。')+
+ card(row(I('pin',16)+'工作 / 周会','type')+gap(10)+en(question))+
+ gap(23)+between(H('我的回答'),link('修改文字','pen'))+gap(12)+
+ card(audio('00:05')+'<hr>'+en('Can we push back the meeting by 30 minutes?'))+
+ tip('如果识别有误，可以重新录音。修改文字后只提供反馈，不更新复习进度。'))+
+ foot('确认并提交 '+I('arrow',18),low('重新录音'))
+const independent=bar('场景复习','',1,4)+body(
+ hero(pill('独立使用','check','chip mint'),'这次自己说出来了','finished')+
+ card(between(H('我的回答'),link('回听','play'))+gap(11)+en(said)+'<hr>'+
+ check('表达意图','你提议把周会推迟半小时，时间说得很清楚。')+
+ check('重点语块','你自己想起了 push back，用它来调整会议时间很自然。'))+
+ schedule('3 天后 · 换个问法')+
+ gap(16)+between(link('对照我的原句','chat'),link('反馈有误'))) +foot('下一项 '+I('arrow',18),low('结束本组'))
+
+
+const mode=(random=false)=>'<div class="orderPick">'+['顺序','乱序'].map((text,i)=>'<span class="'+(i===Number(random)?'active':'')+'">'+I(i?'shuffle':'sequence',16)+text+'</span>').join('')+'</div>'
+const meter=(n)=>between(tiny('词书进度'),tiny('<b class="blue">'+n+'</b> / 30 词'))+'<div class="bookMeter"><div style="width:'+100*n/30+'%"></div></div>'
+const vocabPanel=(resume)=>meter(resume?26:24)+
+ (resume?between(row(I('shuffle',16)+'乱序 · 已学 2 / 5 词','type'),tiny('下一个词　bring up')):between('<b style="font-size:15px">新学顺序</b>',mode()))+
+ gap(17)+'<div class="homeacts"><div class="action">'+(resume?'继续新学':'新学　6 词')+'</div><div class="action">复习　6 项</div></div>'
+const home=(vocab,resume=false)=>{
+ const name=vocab?'职场英语':'工作 / 周会', count=vocab?6:4
+ const tag=(n,t,on)=>'<div class="row" style="width:50%;justify-content:center;height:47px;border-radius:21px 21px 0 0;'+(on?'background:white;color:var(--blue)':'color:#496585')+'">'+I(n,17)+t+'</div>'
+ return topbar+body(
+ between(row(mark+'<b style="font-size:23px">有词</b>'),row(I('draft',17)+'草稿'),'homebar')+
+ '<div class="hero" style="height:202px"><h1>今天，想用英语<br>说点什么？</h1>'+gap(18)+pill('记录表达','plus')+A('meeting',211,189,'art')+'</div>'+
+ '<div style="margin:0 -5px">'+row(tag('cards','词汇',vocab)+tag('pin','场景',!vocab),'tabs')+
+ '<div class="homebody">'+between(row('<b style="font-size:22px">'+name+'</b>'+I('swap',18)),'<span class="pill">每组 '+(vocab?'5 词':'5 项')+I('down',16)+'</span>')+gap(19)+
+ (vocab?vocabPanel(resume):between(tiny('今日已练'),tiny('0 / '+2*count+' 项用法'))+'<div style="height:6px;border-radius:8px;background:#eaf0f9;margin:9px 0 20px"></div>'+
+ '<div class="homeacts"><div class="action">新学　'+count+' 项</div><div class="action">复习　'+count+' 项</div></div>')+'</div></div>'+
+ gap(23)+between(H('最近表达'),link('查看记录','chev'))+gap(11)+card(option('park','下班后散步放松','生活 / 下班后'),'recent'))+
+ (vocab?'':'<div class="shade"></div><div class="sheet"><div class="handle"></div>'+
+ between(H(name+' · 新学'),sq('close'))+gap(8)+option('scene','练习已选的用法','还有 4 项没练过，本组练 4 项')+
+ option('desk','记录一条周会表达','先说你想表达的意思，再挑合适的语块')+'</div>')
+}
+const pending=prompt('场景新学',1,'场景回忆','还记得当时<br>怎么说吗？',H('周会和客户电话撞了。你想把会议推迟半小时。'),'当时选的那个短语，你还记得吗？','agenda',4)+speak('可以先说短语，也可以直接说整句。')
+const summaryWords=[['push back','推迟周会'],['follow up','跟进报价'],['bring up','提出预算问题'],['wrap up','结束讨论'],['hand over','交接项目']]
+const wordList=card(summaryWords.map(([w,t])=>between(row(I('check',17)+'<b>'+w+'</b>'),tiny(t),'wordLine')).join(''),'wordsLearned')
+const another=bar('词汇新学','结束')+body(
+ hero(book,'学完 5 个词了！','finished')+wordList+gap(22)+
+ between(H('还剩 1 个未学词'),mode(true))+sub('下一组只学这一个词。','tight'))+
+ foot('下一组 · 1 词 '+I('arrow',18),low('回到首页'))
+const allLearned=bar('词汇新学','完成')+body(
+ hero(book,'这本词书学完了','finished')+
+ card(meter(30)+check('30 个词都有了自己的用法','以后复习时，会用你的经历来提问。'))+
+ gap(26)+H('现在可以复习 6 项用法')+gap(12)+
+ card(row(I('pin',17)+'工作 / 周会','type')+gap(9)+H('你想请同事再发一遍会议纪要，怎么开口？')))+
+ foot('开始复习 '+I('arrow',18),low('换一本词书','回到首页'))
+const hint=bar('场景复习','',1,4)+'<div class="clue">'+body(
+ hero(scene,'找一点线索','call')+
+ card(en(question))+
+ gap(24)+between(H('给我提示'),tiny('已查看 1 层'))+gap(12)+
+ card(row(I('bulb',17)+'我想说什么','type')+gap(6)+H('把周会推迟半小时。')+'<hr>'+
+ between(row(I('bookmark',17)+'记忆线索'),link('展开','down'))+'<hr>'+between(row(I('cards',17)+'目标语块'),I('down',17))+'<hr>'+between(row(I('chat',17)+'完整例句'),I('down',17))))+'</div>'+
+ foot('我来试试 '+I('mic',19),low('没想起来','跳过'),'看过提示后，今天这项会记录为有提示练习。')
+const alternative=bar('场景复习','',1,4)+body(
+ hero(scene,'意思说清了','call')+
+ card(between(H('我的回答'),link('回听','play'))+gap(10)+en('Could we <mark>postpone</mark> the meeting by half an hour?'))+
+ gap(22)+H('你用了 postpone。')+sub('还记得之前练过的另一个说法吗？','tight')+gap(14)+
+ choice('我换了说法','记得原来的短语，这次想换个说法。',true)+choice('没想起来','我想再看看之前的表达。'))+
+ foot('确认并查看反馈',low('问题不合适'))
+const complete=bar('场景复习','结束')+body(
+ hero(scene,'这一组练完了！','finished')+
+ card('<div class="statgroup">'+[['4','已练用法'],['3','实际开口'],['2','独立使用']].map(([n,t])=>'<div><b>'+n+'</b><small>'+t+'</small></div>').join('')+'</div>')+
+ gap(24)+between(H('下次再练'),link('查看记录','chev'))+gap(9)+
+ card(between(row(I('time',18)+'明天'),tiny('2 项'))+sub('需要提示或没想起来的用法','tight')+'<hr>'+between(row(I('time',18)+'3 天后'),tiny('2 项'))+sub('首次独立用出的说法','tight'))+
+ gap(19)+sub('周会场景已练完。可以换个范围，也可以先休息。'))+
+ foot('换个场景 '+I('swap',18),low('结束，回到首页'))
+const nextGroup=bar('词汇复习','结束')+body(
+ hero(book,'练完一组了！','finished')+card('<div class="statgroup">'+[['5','已练用法'],['4','实际开口'],['3','独立使用']].map(([n,t])=>'<div><b>'+n+'</b><small>'+t+'</small></div>').join('')+'</div>')+
+ gap(23)+between(H('这一组的收获'),link('查看记录','chev'))+gap(10)+card(check('3 项独立使用','下次换个问题，试着再用一次。')+check('2 项明天再练','有 1 项用了提示，1 项没想起来。'))+
+ gap(19)+between(H('还剩 1 项复习'),'<span class="pill">每组 5 项'+I('down',16)+'</span>')+
+ sub('只练职场英语里剩下的这一项。','tight'))+foot('下一组 · 1 项 '+I('arrow',18),low('换词书','结束'))
+const archive=bar('用法详情','')+body(
+ hero(scene,'隔了 30 天，<br>你还能说出来','finished')+
+ card(en('push back','green')+sub('推迟时间或日期','tight')+'<hr>'+H(goal)+gap(9)+en(sentence))+
+ gap(22)+H('要归档这项用法吗？')+sub('归档后，周会里这个说法不再安排复习，原句和练习记录会保留。其他场景不受影响。','tight')+tip('可以在设置里的「已归档的用法」中恢复。'))+
+ foot('继续复习',low('归档此用法 '+I('chev',14)))
+const uncertain=bar('场景复习','',1,4)+body(
+ hero(scene,'刚才没听清','call')+
+ card(between(H('识别到的内容'),link('回听','play'))+gap(14)+en('Can we … the meeting by 30 minutes?')+'<hr>'+audio('00:05'))+
+ gap(24)+H('要再录一次吗？')+sub('有一小段没听清，暂时无法判断用词。重新录音，或先跳过，稍后再练这道题。','tight')+
+ schedule('保持原计划'))+foot('重新录音 '+I('mic',19),low('手动修改','先跳过'),'手动修改文字只用于反馈。')
+const groups={
+ overview:{name:'四条路径',title:'用自己的经历，记住一个说法',desc:'同一项用法　/　工作 · 周会　×　push back（推迟）　/　把周会推迟半小时',a:[
+ ['词汇新学','词书自动出词，联系自己的经历',wordContext],['场景新学','先有原意，再挑语块',chooseExpression],
+ ['词汇复习','借助情境，想起说法',recall,true],['场景复习','面对提问，自主表达',free,true]]},
+ word:{name:'词汇新学',title:'选好词书，点「新学」直接学第一个词',desc:'系统从当前词书的未学词中按顺序或随机抽取，组内不重复。默认每组 5 词，可调为 3～10 词。',a:[
+ ['首页点「新学」','沿用当前词书，可切换顺序或乱序',home(true)],['直接出现第一个词','说说自己会在哪儿用它',wordContext],['首练后继续','自动带出下一个词',guided]]},
+ detail:{name:'建立用法',title:'每个新词，都用自己的经历练一遍',desc:'本组第 1 词 push back　/　说出片段，确认场景和语块，再开口。词书进度从已确认的用法计算。',a:[
+ ['联系自己的经历','中英文或片段都可以',wordContext],['确认这项用法','保存后安排首练',wordConfirm],['看词说一句','完成后学下一个词',first,true]]},
+ batch:{name:'续学与组末',title:'中途退出，回来接着学',desc:'乱序开组后，续学保留原来的词和顺序。切换顺序只影响下一组。最后一组按剩余词数开练。',a:[
+ ['继续上次的乱序组','从第 3 词接着学',home(true,true)],['本组完成','只从本书剩余未学词中抽取',another],['未学词为零','去复习或换词书',allLearned]]},
+ scene:{name:'场景新学',title:'从一件真事，找到想用的说法',desc:'工作 · 周会  /  新学  /  记录一条表达　　先听用户怎么说，再按原意给出少量选择。',a:[
+ ['说清自己的意图','选话题或直接输入',sceneContext],['挑出想练的语块','比较用法和语气',chooseExpression],['确认这项用法','确认场景和语块',confirm]]},
+ start:{name:'场景入口',title:'在周会场景里，练旧话题或说件新事',desc:'场景新学保留两个入口，可以先练已确认的用法，也可以记录此刻想说的一件事。',a:[
+ ['场景 · 新学','从待练用法或新经历开始',home(false)],['练已选的用法','当天没看过答案，先试回忆',pending,true],['记录周会表达','先说出自己的意图',sceneContext]]},
+ first:{name:'保存后首练',title:'刚学的说法，趁现在说一遍',desc:'职场英语  /  第 1 词　　刚刚看过答案，先给词表达，明天再试无提示回忆。首练完成后直接进入下一词。',a:[
+ ['看词说自己的话','只给语块和意图',first,true],['开口试说','录音结束后核对转写',recording,true],['首练反馈','给词说清，明天再练',guided]]},
+ recall:{name:'词汇复习',title:'看到情境，能不能想起那个短语？',desc:'职场英语  /  复习　　上次没想起短语，这次先练回忆。说出短语就能完成这道题，再按意愿补练整句。',a:[
+ ['先给中文情境','出题前隐藏英文目标',recall,true],['只说短语也算完成','回忆达标，明天再练',partial],['自愿补练','把语块放回自己的话里',expand]]},
+ free:{name:'场景复习',title:'回到周会，用自己的话回答同事',desc:'工作 · 周会  /  复习　　用自然提问检验主动表达。题型由上次表现决定，两种复习入口都能切换练法。',a:[
+ ['同事发来问题','不给目标词或原句',free,true],['核对这次回答','回听、重录或提交',reviewAudio],['看懂反馈','达意与用词分别核对',independent]]},
+ help:{name:'提示与换说法',title:'卡住了，或是换了个说法',desc:'提示逐层展开。用同义表达时先问原因，识别不清时保留原排期。',a:[
+ ['需要一点帮助','按需展开，不提前揭晓',hint],['表达正确，用词不同','先问原因再给原答案',alternative],['识别不清','允许重录或先跳过',uncertain]]},
+ finish:{name:'组末与归档',title:'每组结束，自己决定要不要继续',desc:'下一组沿用同一范围和练习类型，不跨范围凑数。通过 30 天间隔后的独立复习，才可主动归档该用法。',a:[
+ ['词书仍有到期用法','剩几项练几项',nextGroup],['场景没有剩余用法','结束或换场景',complete],['长期记住后','归档前还需确认',archive]]}
+}
+
+const params=new URLSearchParams(location.search)
+const print=params.has('export')
+if(print)document.body.classList.add('export')
+const order=['overview','word','detail','first','batch','start','scene','recall','free','help','finish']
+const menu=document.querySelector('nav'),main=document.querySelector('main'),dlg=document.querySelector('dialog')
+let current,pos=0
+function screen(it){return '<div class="phone '+(it[3]?'prompt':'')+'">'+it[2]+'</div>'}
+function fit(){
+ const w=innerWidth
+ for(const el of document.querySelectorAll('.frame'))el.style.zoom=print?1:Math.min(1,(w-36)/390)
+ document.querySelector('#big').style.zoom=Math.min(1,(innerHeight-57)/844,(w-20)/390)
+}
+function paint(){
+ const id=params.get('view')||location.hash.substring(1)
+ current=order.includes(id)?id:'word'
+ const b=groups[current]
+ menu.innerHTML=order.map(k=>'<button data-k="'+k+'" aria-pressed="'+(k===current)+'">'+groups[k].name+'</button>').join('')
+ main.innerHTML='<div class="board ' +current+ '"><div class="heading"><div class="mark">'+mark+'</div><div><h1>'+b.title+'</h1><p>'+b.desc+'</p></div><small>有词　/　'+b.name+'</small></div><div class="screens">'+b.a.map((it,i)=>'<div class="frame" data-idx="'+i+'" tabindex="0" role="button" aria-label="放大'+it[0]+'"><div class="label"><span>0'+(i+1)+'</span>'+it[0]+'<small>'+it[1]+'</small></div>'+screen(it)+'</div>').join('')+'</div></div>'
+ fit()
+}
+function big(i){
+ const len=groups[current].a.length;pos=(i+len)%len
+ document.querySelector('#big').innerHTML=screen(groups[current].a[pos])
+ document.querySelector('.controls span').textContent=groups[current].a[pos][0]+'　'+(pos+1)+' / '+len
+ if(!dlg.open)dlg.showModal()
+ fit()
+}
+menu.onclick=e=>{if(e.target.dataset.k){location.hash=e.target.dataset.k;window.scrollTo(0,0)}}
+main.onclick=e=>{const f=e.target.closest('.frame');if(f)big(+f.dataset.idx)}
+dlg.onclick=e=>{if(e.target===dlg||e.target.closest('.dismiss'))dlg.close()}
+document.querySelector('#next').onclick=()=>big(pos+1)
+document.querySelector('#prev').onclick=()=>big(pos-1)
+document.onkeydown=e=>{
+ if(e.key==='Enter'&&e.target.matches('.frame'))big(+e.target.dataset.idx)
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+ const inc=e.key==='ArrowLeft'?-1:1
+ if(dlg.open)big(pos+inc)
+ else location.hash=order[(order.indexOf(current)+inc+order.length)%order.length]
+ }
+}
+onhashchange=()=>{dlg.close();paint()}
+onresize=fit
+paint()
+</script></body></html>

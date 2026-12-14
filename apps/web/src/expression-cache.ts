@@ -3,10 +3,10 @@ import type {QueueItem} from './review-queue';
 
 export function forgetDeletedMaterials(cache:QueryClient,storage:Pick<Storage,'getItem'|'setItem'>,ids:string[]){
  const removed=new Set(ids);
- try{
-  const queue=JSON.parse(storage.getItem('ownwords:sentence-queue')||'[]') as QueueItem[];
+ for(const key of ['ownwords:sentence-queue','ownwords:sentence-queue:v3'])try{
+  const queue=JSON.parse(storage.getItem(key)||'[]') as QueueItem[];
   const remaining=queue.filter(item=>!removed.has(item.expression_id));
-  if(remaining.length!==queue.length)storage.setItem('ownwords:sentence-queue',JSON.stringify(remaining));
+  if(remaining.length!==queue.length)storage.setItem(key,JSON.stringify(remaining));
  }catch{/* Local storage can be unavailable after the server has deleted the materials. */}
  for(const id of removed){
   cache.removeQueries({queryKey:['expression',id],exact:true});
@@ -14,7 +14,7 @@ export function forgetDeletedMaterials(cache:QueryClient,storage:Pick<Storage,'g
  }
 }
 
-const materialViews=new Set(['expression','expressions','training','names','words','word','collected-word',
+const materialViews=new Set(['review','learning','meanings','links','expression','expressions','training','names','words','word','collected-word',
  'wordbanks','bank','bank-management','bank-learning','bank-word-learning','tags']);
 
 export function refreshMaterialViews(cache:QueryClient){

@@ -1,0 +1,22 @@
+.home-screen > .group-entry { margin-bottom:16px; }
+.group-entry { display:grid; gap:14px; min-width:0; overflow-wrap:anywhere; }
+.group-entry h2,.group-progress h2 { margin:0; font-size:19px; line-height:1.35; }
+.group-entry p,.group-progress p { margin:4px 0; }
+.group-entry select,.review-size select { min-width:0; max-width:100%; width:100%; padding:8px 10px; min-height:44px; border:1px solid #d7e0ec; background:white; color:inherit; border-radius:10px; font-size:16px; }
+.group-entry .button,.group-view button,.group-tools a,.review-choices button { min-height:44px; }
+.review-size { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+.review-size select { width:auto; }
+.review-size + span:not(:empty) { display:block; margin-top:5px; }
+.review-options,.group-tools { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:8px; font-size:14px; }
+.review-options { color:var(--muted); }
+.review-early { display:flex; gap:10px; align-items:center; padding:12px; border-radius:12px; background:#f3f7fc; }
+.review-early input { width:20px; height:20px; flex-shrink:0; }
+.review-early small { display:block; margin-top:3px; color:var(--muted); }
+.group-resume { display:grid; gap:10px; }
+.group-progress progress { width:100%; height:9px; display:block; margin:12px 0; accent-color:var(--accent); }
+.group-view .paper.group-progress { padding:16px 18px 8px; }
+.group-progress h2:focus { outline-offset:4px; }
+.group-tools a { display:inline-flex; align-items:center; }
+.archive-choice { margin:16px 0; border-top:1px solid #dae3ee; padding-top:10px; }
+.group-view { padding-bottom:calc(24px + env(safe-area-inset-bottom)); }
+.group-view .group-next { margin:12px 0 0; }

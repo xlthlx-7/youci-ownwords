@@ -4,6 +4,7 @@ from sqlalchemy import func, select, update
 
 from ownwords.models import Job, Scene, Tag, TrainingAttempt, TrainingUnit, now
 from ownwords.ownership import current_owner
+from ownwords.link_service import reconcile_examples
 from ownwords.services import attach_named, problem
 from ownwords.word_learning import remember_expression_learning
 
@@ -17,6 +18,7 @@ def soft_delete_expressions(db, expressions):
     for expression in active:
         remember_expression_learning(db, expression)
         expression.deleted_at = deleted_at
+    reconcile_examples(db, [expression.id for expression in active])
     attempts = select(TrainingAttempt.id).join(TrainingUnit, TrainingUnit.id == TrainingAttempt.unit_id).where(
         TrainingUnit.expression_id.in_([expression.id for expression in active]), TrainingAttempt.owner_id == owner,
     )
@@ -57,4 +59,6 @@ def adjust_expression_associations(db, expressions, relation, mode, names):
             TrainingUnit.active.is_(True), TrainingUnit.cues['question_revision'].as_integer() == revision).values(
             cues=func.json_set(TrainingUnit.cues, '$.question_revision', expression.revision),
         ))
+    if relation == 'scenes':
+        reconcile_examples(db, [expression.id for expression, _, _ in changes])
     return len(changes)

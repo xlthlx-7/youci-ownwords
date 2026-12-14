@@ -1,6 +1,11 @@
-import {useEffect,useRef,useState} from 'react';
+import {LinkMode} from './links/usage';
+import {GroupEntry} from './review/GroupControls';
+import {GroupsEnabled} from './review/groups';
+import {UsageList} from './links/UsageList';
+import {useContext,useEffect,useRef,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {api} from './api';
+import {EXPRESSION_PAGE_SIZE as PAGE_SIZE} from './application-api';
 import type {BulkMaterialOperation,SelectedMaterial} from './api';
 import {Icon} from './Icon';
 import {BulkMaterialDialog} from './BulkMaterialDialog';
@@ -15,13 +20,14 @@ import './SceneLibraryBulk.css';
 export const UNCLASSIFIED_SCENE = 'unclassified';
 const libraryHref = '#library/scenes';
 const unclassifiedHref = libraryHref+'/'+UNCLASSIFIED_SCENE;
-const PAGE_SIZE=100;
 interface Selection {scope:string;items:SelectedMaterial[]}
 interface BulkRequest {operation:BulkMaterialOperation;items:SelectedMaterial[]}
 
 export function SceneLibrary({filterId,direct=false}:{filterId?:string;direct?:boolean}){
  const {preference,remember}=useWordPreferences();
  const review=useStartReview();
+ const linkMode=useContext(LinkMode);
+ const groups=useContext(GroupsEnabled);
  const names=useQuery({queryKey:['names','scenes'],queryFn:()=>api.names('scenes')});
  const tags=useQuery({queryKey:['tags'],queryFn:api.tags});
  const [selectedRoot,setRoot]=useState(()=>preference('ownwords:scene-root'));
@@ -52,7 +58,7 @@ export function SceneLibrary({filterId,direct=false}:{filterId?:string;direct?:b
  const tag=leafTags.some(item=>item.id===selectedTag)?selectedTag:'';
  const materials=useQuery({
   queryKey:['expressions','scene-library',unclassified,leaf,directView?filterId:'',tag,showsResults?search:'',offset],
-  queryFn:()=>unclassified?api.unclassified(search,offset):api.list(showsResults?search:'',directView?filterId||'':'',undefined,offset,directView?'':leaf,tag),
+  queryFn:()=>unclassified?api.unclassified(search,offset):api.previews(showsResults?search:'',directView?filterId||'':'',offset,directView?'':leaf,tag),
   enabled:unclassified||directView||!!leaf,
  });
  const needle=search.trim().toLocaleLowerCase();
@@ -193,11 +199,17 @@ export function SceneLibrary({filterId,direct=false}:{filterId?:string;direct?:b
    backLabel={requested?root+'场景':'返回表达库'} mobileAction={operations}/>
   <ErrorBox error={names.error||tags.error||review.error}/>
   {bulkFeedback&&<p className="notice small" role="status">{bulkFeedback}</p>}
-  {!selectionMode&&!unclassified&&(requested||root)&&<button className="secondary" disabled={review.busy} onClick={()=>void review.start(requested||root)}><Icon name="refresh"/>{review.busy?'准备中…':'复习这个场景'}</button>}
+  {groups&&!selectionMode&&!unclassified&&(requested||root)&&<GroupEntry key={requested||root} scenePath={requested||root}/>}
+  {!selectionMode&&!unclassified&&(requested||root)&&<button className="secondary" disabled={review.busy} onClick={()=>void review.start(requested||root)}><Icon name="refresh"/>{review.busy?'准备中…':linkMode?'按原句练习':'复习这个场景'}</button>}
   <div className={'search-row icon-search scene-category-search scene-scope-search'+(searchOpen?' search-open':'')}>
    <Icon name="search"/><input ref={input} type="search" aria-label={searchLabel} placeholder={showsResults?'搜索表达或记忆锚点':'搜索场景 / 标签'} value={search}
     onChange={event=>{setSearch(event.target.value);setOffset(0)}}/>
   </div>
+  {linkMode&&!selectionMode&&!unclassified&&(requested||root)&&<>
+    <UsageList key={(requested||root)+directView} scope={{scene_path:requested||root,...(directView?{direct:'true' as const}:{})}}/>
+    <a className="text-link" href={'#manual/scene/'+encodeURIComponent(requested||root)}>在这个场景添加用法</a>
+    {rendersExpressions&&<h3>我的表达 · {total}</h3>}
+  </>}
   {showsResults?result:names.isPending?<p className="small muted">正在读取分类…</p>:needle?
    <section className="scene-category-search-results" aria-label="搜索场景结果">
     {matches.map(sceneCard)}{matchesUnclassified&&unclassifiedCard}

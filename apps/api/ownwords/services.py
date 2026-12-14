@@ -1,12 +1,16 @@
 from ownwords.ownership import current_owner
+from ownwords.db import uses_links
 import hashlib
 import json
+from collections import defaultdict
 from datetime import timezone
+from itertools import batched
 from fastapi import HTTPException
 from sqlalchemy import select
-from sqlalchemy.orm import Session, object_session
+from sqlalchemy.orm import Session, object_session, load_only
 
-from ownwords.models import Expression, Sentence, Scene, Word, Tag, WordBank, TrainingUnit, TrainingProgress, now
+from ownwords.models import Expression, Sentence, Scene, Word, Tag, WordBank, TrainingUnit, TrainingProgress, PracticeRecord, now
+from ownwords.practice_summary import summarize_records
 from ownwords.schemas import ExpressionFields
 
 def problem(status: int, code: str, message: str):
@@ -14,6 +18,9 @@ def problem(status: int, code: str, message: str):
 
 def payload_hash(payload: ExpressionFields) -> str:
     data = payload.model_dump(exclude={'client_request_id', 'expected_revision'})
+    # Old single requests and batch items must retain their pre-V3 digest.
+    if not data.get('confirmed_links'):
+        data.pop('confirmed_links', None)
     return hashlib.sha256(json.dumps(data, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 def find_expression(db: Session, expression_id: str) -> Expression:
@@ -55,7 +62,7 @@ def apply_fields(db: Session, expression: Expression, payload: ExpressionFields)
     expression.scenes = attach_named(db, payload.scenes, Scene)
     expression.words = attach_named(db, payload.words, Word)
     for word in expression.words:
-        if word.learning_started_at is None:
+        if not uses_links(db) and word.learning_started_at is None:
             word.learning_started_at = expression.created_at or now()
     old = [(sentence.en, sentence.zh) for sentence in expression.sentences]
     incoming = [(sentence.en, sentence.zh) for sentence in payload.sentences]
@@ -77,12 +84,7 @@ def apply_fields(db: Session, expression: Expression, payload: ExpressionFields)
 def iso(value):
     return value.replace(tzinfo=timezone.utc).isoformat() if value and value.tzinfo is None else value.isoformat()
 
-def training_summary(expression):
-    db=object_session(expression)
-    if db is None: return []
-    units=db.scalars(select(TrainingUnit).where(TrainingUnit.expression_id==expression.id,TrainingUnit.active.is_(True))).all()
-    if not units: return []
-    progress=db.scalars(select(TrainingProgress).where(TrainingProgress.unit_id.in_([u.id for u in units]))).all()
+def training_summary(expression, units, progress):
     groups={}
     for p in progress:
         if p.focus=='word' and p.target not in [w.text for w in expression.words]: continue
@@ -92,17 +94,61 @@ def training_summary(expression):
     return list(groups.values())
 
 
-def serialize(expression: Expression, *, include_questions=False):
-    from ownwords.practice_summary import practice_summary
-    expression_units=object_session(expression).scalars(select(TrainingUnit).where(TrainingUnit.expression_id==expression.id,TrainingUnit.kind=='sentence',TrainingUnit.active.is_(True))).all()
-    units_by_sentence={u.sentence_ids[0]:u for u in expression_units if len(u.sentence_ids)==1}
+def serialize(expression: Expression, *, include_questions=False, include_units=False):
+    return serialize_many(object_session(expression), [expression], include_questions=include_questions,
+                          include_units=include_units)[0]
+
+
+def serialize_many(db, expressions, *, include_questions=False, include_units=False):
+    """Load exercise data for one page, including counts from retired units."""
+    items = []
+    for page in batched(expressions, 500):
+        ids = [e.id for e in page]
+        units, records, progress = defaultdict(list), defaultdict(list), defaultdict(list)
+        by_id = {}
+        for unit in db.scalars(select(TrainingUnit).where(TrainingUnit.expression_id.in_(ids)).options(
+            load_only(TrainingUnit.expression_id, TrainingUnit.kind, TrainingUnit.active,
+                      TrainingUnit.sentence_ids, TrainingUnit.cues)
+        )):
+            by_id[unit.id] = unit
+            if unit.active:
+                units[unit.expression_id].append(unit)
+        if uses_links(db):
+            for e in page:
+                result = _serialize(e, units[e.id], [], [], include_questions, include_units, links=True)
+                items.append(result)
+            continue
+        for record in db.execute(select(
+            PracticeRecord.expression_id, PracticeRecord.unit_id, PracticeRecord.stage,
+            PracticeRecord.eligible, PracticeRecord.completed_at, PracticeRecord.counts_toward_practice
+        ).where(PracticeRecord.expression_id.in_(ids))):
+            unit = by_id.get(record.unit_id)
+            if unit and unit.expression_id == record.expression_id:
+                records[record.expression_id].append((record, unit))
+        for eid, row in db.execute(select(TrainingUnit.expression_id, TrainingProgress).join(
+            TrainingProgress, TrainingProgress.unit_id == TrainingUnit.id
+        ).where(TrainingUnit.expression_id.in_(ids), TrainingUnit.active.is_(True))):
+            progress[eid].append(row)
+        for e in page:
+            items.append(_serialize(e, units[e.id], records[e.id], progress[e.id], include_questions, include_units))
+    return items
+
+
+def _serialize(expression, units, records, progress, include_questions, include_units, links=False):
+    units_by_sentence = {u.sentence_ids[0]: u for u in units if u.kind == 'sentence' and len(u.sentence_ids) == 1}
+    by_unit = defaultdict(list)
+    for record, unit in records:
+        if unit.active:
+            by_unit[unit.id].append((record, unit))
     sentences=[]
     for sentence in expression.sentences:
         unit=units_by_sentence.get(sentence.id)
         cues=unit.cues if unit else {}
         item={'id':sentence.id,'position':sentence.position,'en':sentence.en,'zh':sentence.zh,
-            'practice_summary':practice_summary(expression,unit.id) if unit else None,
+            'practice_summary':summarize_records(by_unit[unit.id], [unit]) if unit and not links else None,
             'highlights':[x['quote'] for x in cues.get('target_usages',[])]}
+        if include_units and unit:
+            item['unit_id'] = unit.id
         if include_questions:
             question=cues.get('question_en','') if cues.get('question_revision',expression.revision)==expression.revision else ''
             if not question and len(expression.sentences)==1:
@@ -110,7 +156,7 @@ def serialize(expression: Expression, *, include_questions=False):
             item['question_en']=question
         sentences.append(item)
     return {
-        'practice_summary':practice_summary(expression),
+        'practice_summary':None if links else summarize_records(records, units),
         'id': expression.id, 'title': expression.title, 'source': expression.source,
         'task': expression.task, 'original_text': expression.original_text, 'revision': expression.revision,
         'memory_anchor': expression.memory_anchor, 'word_bank_id':expression.word_bank_id or '', 'bank_word':expression.bank_word,
@@ -119,7 +165,7 @@ def serialize(expression: Expression, *, include_questions=False):
         'scenes': [{'id': s.id, 'name': s.name} for s in expression.scenes],
         'words': [{'id': w.id, 'text': w.text} for w in expression.words],
         'sentences': sentences,
-        'training_status': 'not_started',
-        'training_summary': training_summary(expression),
+        'training_status': None if links else 'not_started',
+        'training_summary': training_summary(expression, units, progress),
         'learning_support': expression.learning_support,
     }

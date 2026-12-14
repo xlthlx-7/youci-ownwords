@@ -1,0 +1,17 @@
+.usage-list { margin:16px 0; border:1px solid var(--line); border-radius:16px; background:var(--paper); padding:14px 16px; overflow-wrap:anywhere; }
+.usage-list ul { margin:0; padding:0; list-style:none; }
+.usage-list h4 { margin:12px 0 0; font-size:14px; color:var(--muted); }
+.usage-list li { border-top:1px solid var(--line); }
+.usage-heading,.usage-row,.usage-pages { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.usage-heading { margin-bottom:8px; }
+.usage-heading h3 { margin:0; font-size:16px; }
+.usage-heading select { width:auto; min-height:38px; margin:0; padding:4px 8px; font-size:14px; }
+.usage-row { width:100%; border:0; text-align:left; padding:14px 0; background:none; color:var(--ink); line-height:1.5; }
+.usage-row span:last-child { flex-shrink:0; color:var(--accent); text-align:right; font-size:13px; }
+.usage-row small { display:block; color:var(--muted); font-size:13px; margin-top:3px; }
+.usage-content { padding:10px 12px; background:#f6f9ff; border-radius:12px; margin-bottom:12px; font-size:14px; }
+.usage-content article { margin-top:8px; border-top:1px solid var(--line); }
+.usage-content p { margin:8px 0; }
+.usage-content a { display:inline-block; margin:6px 14px 6px 0; }
+.usage-pages { margin:10px 0; }
+.usage-pages button { min-height:40px; background:transparent; color:var(--accent); border:0; }

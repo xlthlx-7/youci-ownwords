@@ -22,6 +22,7 @@ BASE_PROMPT = '''你是有词 OwnWords 的英语表达教练。输出自然、�
 保留原有的时间、立场和确定程度：真实经历不虚构细节，观点保持观点，感受不推断强度或原因，意愿不改成行动，设想不改成已发生事实。用户用「如果」描述尚未发生的情况，且未明确这是反复发生的真实反应时，保留 if / would 等假设语气，不擅自改为 When ... I feel ... 的惯常事实。用户不认同、担心、犹豫或没有特别感觉都可如实表达，不进行人格分析或道德评价。求职、会议和留学场景都不强制套成就故事。''' 
 
 PROMPTS = {
+    'suggest': '根据 scene 和 original_text 推荐自然贴切的口语语块。给出 0 到 3 个建议，宁缺毋滥。每项提供 text、具体中文义项 meaning_zh 和解释其语气或适用之处的 reason_zh。跳过 avoid 中的说法。不假设用户有其他经历。',
     'anchor': '''围绕 target 建立用户自己的词汇记忆锚点。scene 可以为空，不需要任务选择。经历、看法、感受、偏好、意愿或设想均可，不强求过去经历或成功结果。
 记忆锚点要保留「这个用户」的痕迹：亲身经历、日常习惯、自己明确说出的性格倾向、情感反应、个人偏好或在意的人与事。它不是场景处理建议，也不是概括用户人格。用户说「我更喜欢别人适应我，不喜欢总是迁就」时，保留这种偏好和原话，不改成「你善于灵活配合别人」等正面总结，不推断自私或强势。
 词义和场景用于理解表达需求，但后续以用户实际表达的角度为准；感受不强行改成行动，判断不强行改成过去经历，意愿不要求做过。追问延续用户的角度，只补一个与之相关的具体点，不换成业务知识问答。
@@ -63,7 +64,7 @@ MATERIAL_PROMPT = '''
 
 def anchor_context(payload):
     """Keep the initial question separate from follow-up turns for the model."""
-    context = payload.model_dump(exclude={'client_request_id'})
+    context = payload.request_data()
     first_user = next((i for i, m in enumerate(payload.messages) if m.role == 'user'), len(payload.messages))
     context['enhancement_followup_available'] = not any(m.role == 'assistant' for m in payload.messages[first_user + 1:])
     return context
@@ -72,9 +73,11 @@ def anchor_context(payload):
 def validate_operation(operation, payload):
     if operation not in OUTPUTS:
         problem(404, 'NOT_FOUND', 'AI 操作不存在')
+    if operation == 'suggest' and (payload.source!='scene' or not payload.scene or not payload.original_text):
+        problem(422,'SCENE_REQUIRED','请填写场景和想说的事')
     if operation == 'anchor' and (payload.source!='word' or not payload.target or not any(m.role=='user' for m in payload.messages)):
         problem(422,'ANCHOR_INPUT_REQUIRED','请选择词汇并说说自己的想法或经历')
-    if operation in ('tasks', 'words', 'chat', 'generate') and not payload.scene:
+    if operation in ('tasks', 'words', 'chat', 'generate') and not payload.scene and not (operation=='generate' and payload.source=='word' and payload.focus):
         problem(422, 'SCENE_REQUIRED', '请先选择或填写场景')
     if operation in ('words', 'chat', 'generate') and not payload.task:
         problem(422, 'TASK_REQUIRED', '请先确认表达任务')
@@ -99,7 +102,7 @@ def checked_result(operation, payload, result):
         if operation == 'anchor':
             if len(material.sentences)>6 or not material.memory_anchor.strip():
                 raise ValueError('Anchor requires at most six sentences and a personal memory cue')
-        if operation == 'generate':
+        if operation == 'generate' and payload.focus is None:
             material.task = payload.task
         if operation == 'generate' and payload.length == 'sentence' and len(material.sentences) != 1:
             raise ValueError('Expected one sentence')
@@ -113,16 +116,18 @@ def checked_result(operation, payload, result):
 def perform(operation: str, payload: AiInput, request: Request):
     validate_operation(operation, payload)
     settings = request.state.settings
+    if (operation=='suggest' or payload.focus is not None or payload.avoid is not None) and not settings.learning_enabled(current_owner()):
+        problem(403,'LEARNING_DISABLED','新学功能暂未开放')
     provider = request.app.state.text_provider
     if provider is None and not settings.text_configured:
         problem(503, 'TEXT_NOT_CONFIGURED', '请在设置 → AI 与语音服务中配置文本 AI；输入已保留')
-    context = anchor_context(payload) if operation == 'anchor' else payload.model_dump(exclude={'client_request_id'})
-    if operation in ('generate', 'complete', 'anchor'):
+    context = anchor_context(payload) if operation == 'anchor' else payload.request_data()
+    if operation in ('generate', 'complete', 'anchor') and payload.focus is None:
         from ownwords.models import Tag, Scene
         with request.app.state.session_factory() as db:
             context['existing_tags'] = list(db.scalars(select(Tag.name).where(Tag.owner_id == current_owner()).order_by(Tag.name).limit(100)))
             context['existing_scenes'] = list(db.scalars(select(Scene.name).where(Scene.owner_id == current_owner()).order_by(Scene.name).limit(100)))
-    digest = hashlib.sha256(json.dumps([operation, payload.model_dump(exclude={'client_request_id'})], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    digest = hashlib.sha256(json.dumps([operation, payload.request_data()], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     factory = request.app.state.session_factory
     with factory() as db:
         previous = db.scalar(select(AiRequest).where(AiRequest.owner_id == current_owner(), AiRequest.client_request_id == payload.client_request_id))
@@ -149,6 +154,10 @@ def perform(operation: str, payload: AiInput, request: Request):
     result = None
     try:
         prompt = BASE_PROMPT + PROMPTS[operation] + (MATERIAL_PROMPT if operation in ('complete', 'generate', 'anchor') else '')
+        if operation=='generate' and payload.focus is not None:
+            prompt += (' 用户正在创建一条个人用法。focus 中每个 text 都要按其 meaning 自然出现在英文中，优先使用原词形。'
+                       '场景为空时按用户原意建议具体场景。指定一级分类时在该分类下建议合适的具体场景，格式如 工作 / 周会。'
+                       '意图不明时只追问一次，避免编造经历。')
         result = checked_result(operation, payload, (provider or CloudTextProvider(settings)).complete(prompt, context, OUTPUTS[operation].model_json_schema()))
     except ProviderError as exc:
         error = exc

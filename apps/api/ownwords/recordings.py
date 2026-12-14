@@ -31,6 +31,9 @@ async def transcribe(request:Request, audio: UploadFile = File(...), attempt_id:
     if has_device_quality and not uses_device_transcript:
         await audio.close()
         problem(422, 'INVALID_DEVICE_TRANSCRIPT', '设备转写质量信息必须随设备转写文字提交')
+    if request.state.ios_app and not uses_device_transcript:
+        await audio.close()
+        problem(403,'DEVICE_ONLY','请在手机端重新识别后同步录音')
     if uses_device_transcript:
         if not request.state.ios_app or not request.state.user:
             await audio.close()
@@ -67,7 +70,7 @@ async def transcribe(request:Request, audio: UploadFile = File(...), attempt_id:
                 await audio.close()
                 if previous.kind!='transcription' or previous.attempt_id!=(attempt_id or None): problem(409,'UPLOAD_CONFLICT','录音请求对应了其他练习')
                 if previous.attempt_id:
-                    get_attempt(db, previous.attempt_id)
+                    get_attempt(db, previous.attempt_id,media=True)
                 previous_result = (previous.result_json or {}).get('result') or {}
                 previously_used_device = previous_result.get('provider') == 'ios_on_device'
                 if previously_used_device != uses_device_transcript:
@@ -81,7 +84,7 @@ async def transcribe(request:Request, audio: UploadFile = File(...), attempt_id:
                     problem(409, 'UPLOAD_CONFLICT', '这次设备转写的文字或质量信息已变化')
                 return {'job_id':previous.id,'audio_id':previous.audio_id,'status':previous.status}
         if attempt_id:
-            attempt=get_attempt(db,attempt_id)
+            attempt=get_attempt(db,attempt_id,media=True)
             unit=get_unit(db,attempt.unit_id)
             if uses_device_transcript and (unit.kind != 'sentence' or attempt.stage not in (1, 4)):
                 await audio.close()
@@ -117,6 +120,10 @@ async def transcribe(request:Request, audio: UploadFile = File(...), attempt_id:
                                storage_key=final.relative_to(settings.storage_root).as_posix(), mime_type=mime, size_bytes=size)
             db.add(asset)
             db.flush()
+            if attempt and attempt.practice_scope=='link':
+                from ownwords.review_routes import validate_media
+                db.refresh(attempt)
+                validate_media(db,attempt)
             job = Job(owner_id=current_owner(), audio_id=asset.id,attempt_id=attempt_id or None,client_request_id=upload_key or None)
             if uses_device_transcript:
                 job.status = 'succeeded'
@@ -143,7 +150,7 @@ def job_status(job_id: str, db=Depends(db_session)):
     job = db.scalar(select(Job).where(Job.id == job_id, Job.owner_id == current_owner()))
     if not job: problem(404, 'NOT_FOUND', '任务不存在')
     if job.attempt_id:
-        get_attempt(db, job.attempt_id)
+        get_attempt(db, job.attempt_id,media=True)
     return {'id': job.id, 'status': job.status, 'text': job.result_text, 'elapsed_ms': job.elapsed_ms,
             'audio_id':job.audio_id,'metadata':(job.result_json or {}).get('result'),'error_code': job.error_code, 'error_message': job.error_message, 'created_at': iso(job.created_at)}
 

@@ -1,4 +1,7 @@
-import {useEffect,useRef,useState} from 'react';
+import {TrainingEnabled,VisibleTarget} from './review/VisibleTarget';
+import {practiceHref} from './review/api';
+import {LinkMode,states} from './links/usage';
+import {useContext,useEffect,useRef,useState} from 'react';
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,sourceNames} from './api';
 import {HighlightedText} from './HighlightedText';
@@ -73,6 +76,8 @@ export function ExpressionDetail({id,wordBankHref}:{id:string;wordBankHref?:stri
   remove.reset();
  }
 
+ const links=useContext(LinkMode),training=useContext(TrainingEnabled);
+ const reviewLabel=links?'练原句':'开始复习';
  if(!expression)return <>
   <PageTitle title="表达详情" backHref={wordBankHref||sceneLibrary} backLabel={backLabel}/>
   {query.isPending?<p className="muted">正在读取材料……</p>:<ErrorBox error={query.error}/>}
@@ -81,11 +86,11 @@ export function ExpressionDetail({id,wordBankHref}:{id:string;wordBankHref?:stri
  const practiceOrigin=wordBankHref?'/wordbank/'+wordBankHref.slice('#wordbanks/'.length):'';
  const editHref='#edit/'+id;
  const mobileAction=<>
-  <a className="toolbar-button" href={reviewHref} aria-label="开始复习"><Icon name="mic"/></a>
+  <a className="toolbar-button" href={reviewHref} aria-label={reviewLabel}><Icon name="mic"/></a>
   <button className="toolbar-button toolbar-button-more" aria-label="表达操作" aria-haspopup="dialog" onClick={()=>setActions('menu')}><Icon name="more"/></button>
  </>;
  const desktopAction=<div className="creation-actions">
-  <a className="primary button" href={reviewHref}><Icon name="refresh"/>开始复习</a>
+  <a className="primary button" href={reviewHref}><Icon name="refresh"/>{reviewLabel}</a>
   <a className="secondary button" href={editHref}><Icon name="edit"/>编辑</a>
   <button className="secondary expression-delete" onClick={()=>setActions('delete')}><Icon name="trash"/>删除表达</button>
  </div>;
@@ -97,7 +102,7 @@ export function ExpressionDetail({id,wordBankHref}:{id:string;wordBankHref?:stri
     <div className="row"><span className="tag">{sourceNames[expression.source]}</span><StateTag expression={expression}/></div>
     {expression.sentences.map((sentence,index)=><section className="sentence" key={sentence.id}>
      <span className="sentence-number">{String(index+1).padStart(2,'0')}</span>
-     <div><p className="english"><HighlightedText text={sentence.en} terms={[...(sentence.highlights||[]),...highlights]}/></p>
+     <div><p className="english"><VisibleTarget source="sentence" ids={(expression.confirmed_links||[]).filter(l=>l.sentence_index===index).map(l=>l.link_id)}><HighlightedText text={sentence.en} terms={[...(sentence.highlights||[]),...highlights]}/></VisibleTarget></p>
       <p className="translation">{sentence.zh}</p><PracticeStatus summary={sentence.practice_summary} compact/>
       <a className="text-link" href={reviewHref+'/'+sentence.id+practiceOrigin}>练这一句</a>
      </div>
@@ -112,6 +117,16 @@ export function ExpressionDetail({id,wordBankHref}:{id:string;wordBankHref?:stri
      <h3>关联词汇 / 词组</h3><div className="tags">{expression.words.length?expression.words.map(word=>
       <a key={word.id} className="tag quiet" href={`#library/words/${word.id}`}>{word.text}</a>):<span className="muted">暂无关联词组</span>}</div>
     </div>
+    {(links||!!expression.confirmed_links?.length)&&<div className="panel"><h3>已确认的用法</h3>
+     {!expression.confirmed_links?.length&&<p className="muted small">还未选择用法。可以从上面的句子中选一个想记住的说法。</p>}
+     {expression.confirmed_links?.map(link=><div key={[link.link_id,link.unit_id,link.start_char].join(':')}>
+      <p><VisibleTarget ids={[link.link_id]} source="detail"><strong>{link.word}</strong></VisibleTarget> · {link.gloss_zh}</p>
+      <p>{link.scene} · {link.intent_zh}</p>
+      <p className="muted small">第 {link.sentence_index+1} 句 · {link.quote} · {states[link.status]}</p>
+      {training&&['pending','active'].includes(link.status)&&<a href={practiceHref(link.link_id,link.example_id)} className="text-link">练用法</a>}
+     </div>)}
+     {links&&<a className="text-link" href={editHref}>补充用法</a>}
+    </div>}
     <div className="panel"><h3>原始材料</h3><p className="original">{expression.original_text||'未填写原始材料'}</p></div>
    </aside>
   </div>

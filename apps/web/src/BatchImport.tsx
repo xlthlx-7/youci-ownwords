@@ -2,6 +2,10 @@ import {useEffect,useRef,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {useAccountStorage} from './account-context';
 import {api,ApiError} from './api';
+import {practiceHref} from './review/api';
+import {LinkConfirm,confirmedLinks} from './links/LinkConfirm';
+import type {Choice} from './links/LinkConfirm';
+import {blankForm} from './editor';
 import {batchExpressionInput,batchHighlightTerms,batchMetadataError,batchParsingIssues,mergeBatchEnrichment,normalizeBatchDraftText,parseBatchImport,withBatchSentences} from './batch-import';
 import type {BatchDraft} from './batch-import';
 import {count} from './creation-state';
@@ -10,16 +14,24 @@ import {PageTitle} from './UI';
 import {containsHighlight,HighlightedText} from './HighlightedText';
 import './BatchEnrichment.css';
 
+function batchForm(item:BatchDraft){
+ const input=batchExpressionInput(item);
+ return {...blankForm(),...input,tags:input.tags?.join('，'),words:input.words.join('，'),
+   en:input.sentences.map(s=>s.en).join('\n'),zh:input.sentences.map(s=>s.zh).join('\n'),
+   support_basis:JSON.stringify(input.sentences)};
+}
+
 const storageKey='ownwords:batch-import:v1';
-interface SavedSection {id:string;title:string;firstSentenceId:string;sentenceCount:number}
+interface SavedSection {practice?:string;confirmed?:number;id:string;title:string;firstSentenceId:string;sentenceCount:number}
 interface EnrichmentState {status:'pending'|'done'|'failed';requestId?:string;error?:string}
-interface ReviewItem extends BatchDraft {key:string;enrichment?:EnrichmentState}
+interface ReviewItem extends BatchDraft {choices?:Choice[];key:string;enrichment?:EnrichmentState}
 interface EnrichmentProgress {total:number;finished:number;current?:string;message?:string}
 interface Draft {
  text:string;
  reviewing:boolean;
  preview?:{items:ReviewItem[];warning?:string};
  pendingId?:string;
+ preserveOriginal?:boolean;
  saved?:SavedSection[];
 }
 const emptyDraft:Draft={text:'',reviewing:false};
@@ -78,7 +90,7 @@ function MetadataField({label,values,onChange}:{label:string;values?:string[];on
  }}/></label>;
 }
 
-function BatchSection({item,index,onChange,onRemove,onEnrich,locked,canEnrich,running}:{item:ReviewItem;index:number;onChange:(item:BatchDraft)=>void;onRemove:()=>void;onEnrich:()=>void;locked:boolean;canEnrich:boolean;running:boolean}){
+function BatchSection({linkMode,item,index,onChange,onRemove,onEnrich,locked,canEnrich,running}:{linkMode:boolean;item:ReviewItem;index:number;onChange:(item:BatchDraft & {choices?:Choice[]})=>void;onRemove:()=>void;onEnrich:()=>void;locked:boolean;canEnrich:boolean;running:boolean}){
  const issue=materialError(item);
  const notices=batchParsingIssues(item);
  function changeSentence(position:number,language:'en'|'zh',value:string){
@@ -130,6 +142,9 @@ function BatchSection({item,index,onChange,onRemove,onEnrich,locked,canEnrich,ru
      <MetadataField label="表达标签" values={item.tags} onChange={tags=>onChange({...item,tags})}/>
      <MetadataField label="重点词汇 / 词组" values={item.words} onChange={words=>onChange({...item,words})}/>
     </div>
+    {!linkMode&&!!item.choices?.length&&<button type="button" disabled={locked} onClick={()=>onChange({...item,choices:[]})}>用法确认暂不可用，移除选择后仅保存材料</button>}
+    {linkMode&&<LinkConfirm form={batchForm(item)} choices={item.choices||[]} meaning="" disabled={locked||running}
+      onChange={choices=>onChange({...item,choices})}/>}
    </fieldset>
   </details>
   {issue&&<p className="small batch-row-error error-text">{issue}</p>}
@@ -267,18 +282,31 @@ export function BatchImport(){
    setError(materialError(invalid));
    return;
   }
-  const input=prepared.map(batchExpressionInput);
-  const pending={...current,preview,pendingId:current.pendingId||crypto.randomUUID()};
+  const preserveOriginal=current.pendingId?!!current.preserveOriginal:!!system.data?.capabilities?.link_confirmation;
+  let input;
+  try{
+   input=prepared.map((item,index)=>{
+    const payload=batchExpressionInput(item);
+    if(preserveOriginal)payload.original_text=item.original_text;
+    if(!item.choices?.length)return payload;
+    try{payload.confirmed_links=confirmedLinks(batchForm(item),item.choices)}
+    catch(error){throw new Error('第 '+(index+1)+' 份材料 · '+(error instanceof Error?error.message:'请重新确认用法'))}
+    return payload;
+   });
+  }catch(error){setError((error as Error).message);return}
+  const pending={...current,preview,preserveOriginal,pendingId:current.pendingId||crypto.randomUUID()};
   inFlight.current=true;setSaving(true);setError('');updateDraft(pending);
   try{
    const result=await api.saveBatch(input,pending.pendingId);
    if(!Array.isArray(result?.items)||result.items.length!==items.length||result.items.some(item=>!item.id||!item.sentences?.[0]?.id)){
     throw new Error('未能确认保存结果，请重试原批次。');
    }
-   const saved=result.items.map(item=>({id:item.id,title:item.title,firstSentenceId:item.sentences[0].id,sentenceCount:item.sentences.length}));
+   const saved=result.items.map(item=>{
+    const link=item.confirmed_links?.find(l=>['pending','active'].includes(l.status));
+    return {practice:link?practiceHref(link.link_id,link.example_id):undefined,id:item.id,title:item.title,firstSentenceId:item.sentences[0].id,sentenceCount:item.sentences.length,confirmed:item.link_summary?item.link_summary.created+item.link_summary.reused:0}});
    const completed={...emptyDraft,saved};
    updateDraft(completed);
-   void cache.invalidateQueries({predicate:query=>['expressions','names','tags','words','bank-learning','bank-word-learning','training'].includes(String(query.queryKey[0]))});
+   void cache.invalidateQueries({predicate:query=>['expressions','names','tags','words','bank-learning','bank-word-learning','training','links','bank'].includes(String(query.queryKey[0]))});
   }catch(err){
    if(err instanceof ApiError&&err.status>=400&&err.status<500&&err.status!==408){
     const editable={...pending,pendingId:undefined};
@@ -313,7 +341,7 @@ export function BatchImport(){
      {progress.message&&<span>{progress.message}</span>}
     </div>}
    </div>}
-   <ol className="batch-list">{items.map((item,index)=><BatchSection key={item.key} item={item} index={index} locked={locked}
+   <ol className="batch-list">{items.map((item,index)=><BatchSection linkMode={!!system.data?.capabilities?.link_confirmation} key={item.key} item={item} index={index} locked={locked}
     running={progress?.current===item.key} canEnrich={!locked&&!enriching&&aiAvailable&&!materialError(item,true)}
     onChange={next=>changeItem(item.key,next)} onRemove={()=>changeItem(item.key)} onEnrich={()=>void enrich([item.key])}/>)}</ol>
    {firstInvalid>=0&&<p className="error-text small">核对第 {firstInvalid+1} 份材料后即可保存。</p>}
@@ -327,7 +355,8 @@ export function BatchImport(){
    <div className="batch-heading"><div><h2 ref={heading} tabIndex={-1}>已保存 {draft.saved?.length} 份材料</h2><p className="muted small">按导入顺序排列</p></div><button className="text-button" onClick={()=>updateDraft(emptyDraft)}>继续导入</button></div>
    <ol className="batch-list batch-saved-list">
     {draft.saved?.map(item=><li key={item.id} className="batch-section">
-     <span className="batch-section-name"><strong>{item.title}</strong><small className="muted">{item.sentenceCount} 句</small></span>
+     <span className="batch-section-name"><strong>{item.title}</strong><small className="muted">{item.sentenceCount} 句</small>{!!item.confirmed&&<a href={'#expression/'+item.id} className="text-link">查看 {item.confirmed} 项用法</a>}</span>
+     {item.practice&&system.data?.capabilities?.link_training&&<a className="text-link" href={item.practice}>练用法</a>}
      <a className="text-link" href={`#train/${encodeURIComponent(item.id)}/${encodeURIComponent(item.firstSentenceId)}/batch`}><Icon name="arrow"/>开始逐句练<span className="sr-only"> {item.title}</span></a>
     </li>)}
    </ol>

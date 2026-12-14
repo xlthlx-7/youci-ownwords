@@ -1,0 +1,18 @@
+.link-confirm { margin: 24px 0 12px; padding-top: 20px; border-top: 1px solid var(--line); }
+.link-confirm h3 { margin: 0; }
+.link-confirm fieldset {
+  margin: 16px 0 4px; min-width: 0; padding: 4px 16px 12px;
+  border: 1px solid var(--line); border-radius: 14px; background: #f7f9fc;
+}
+.link-confirm legend { padding: 0 6px; font-weight: 600; color: var(--accent); }
+.link-confirm label { display: grid; gap: 6px; min-width: 0; margin: 10px 0; }
+.link-confirm :is(input,select) { min-width: 0; width: 100%; margin: 0; }
+.link-confirm select { min-height: 44px; padding: 8px 10px; font: inherit; color: var(--ink); border: 1px solid var(--line); }
+.link-confirm .link-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.link-confirm .link-pair label { margin: 0; }
+.link-quote { overflow-wrap: anywhere; line-height: 1.65; margin: 12px 0 4px; }
+.link-quote mark { background: #dceaff; color: #154996; border-radius: 3px; }
+@media(max-width:480px) {
+  .link-confirm .link-pair { grid-template-columns: 1fr; }
+  .link-confirm fieldset { padding-inline: 12px; }
+}

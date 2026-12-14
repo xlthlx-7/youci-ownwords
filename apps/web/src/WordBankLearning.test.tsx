@@ -75,3 +75,57 @@ it('opens old word links directly and marks/unmarks without closing the sheet',a
  expect(screen.getByRole('dialog',{name:'词条详情'})).toBe(dialog);
  expect(await sheet.findByRole('button',{name:'标为已熟'})).toBeTruthy();
 });
+
+it('pages linked answers without changing the total, and resets the page on reopen',async()=>{
+ vi.mocked(wordApi.learningDetail).mockImplementation(async(_bank,_word,offset=0)=>({
+  ...current(),saved_count:11,expressions:[{...expression,title:offset?'末页材料':'首页材料'}],
+ }));
+ mount();
+ fireEvent.click(await screen.findByRole('button',{name:/accommodate/}));
+ const sheet=within(await screen.findByRole('dialog',{name:'词条详情'}));
+ await sheet.findByRole('heading',{name:'首页材料'});
+ fireEvent.click(sheet.getByRole('button',{name:'下一页'}));
+ await sheet.findByRole('heading',{name:'末页材料'});
+ expect(sheet.getByText('11 条')).toBeTruthy();
+ expect(wordApi.learningDetail).toHaveBeenCalledWith('bank','accommodate',10,10);
+ fireEvent.click(sheet.getByRole('button',{name:'关闭'}));
+ fireEvent.click(screen.getByRole('button',{name:/accommodate/}));
+ await screen.findByRole('heading',{name:'首页材料'});
+});
+
+it('shows only usage state and retrieves the same link by word ID',async()=>{
+ const {LinkMode,linkApi}=await import('./links/usage');
+ const entry={text:'accommodate',id:'w',meaning:'照顾',question:'',saved_count:1,link_count:1,link_counts:{pending:1}};
+ vi.mocked(wordApi.learning).mockResolvedValue({...bank,items:[entry],total:1,offset:0,limit:20});
+ vi.mocked(wordApi.learningDetail).mockResolvedValue({...entry,expressions:[expression]});
+ const list=vi.spyOn(linkApi,'list').mockResolvedValue({items:[],total:0});
+ const cache=new QueryClient({defaultOptions:{queries:{retry:false}}});
+ render(<QueryClientProvider client={cache}><LinkMode.Provider value={true}><WordBanks id="bank"/></LinkMode.Provider></QueryClientProvider>);
+ fireEvent.click(await screen.findByRole('button',{name:/accommodate/}));
+ await waitFor(()=>expect(list).toHaveBeenCalledWith({word_id:'w'},0));
+ expect(screen.queryByText('已标熟')).toBeNull();
+ expect(screen.queryByText('学习完成')).toBeNull();
+ expect(screen.queryByRole('button',{name:'标为已熟'})).toBeNull();
+});
+
+it('keeps same spelling with two meanings distinct in the sheet and in bulk removal',async()=>{
+ const {LinkMode,linkApi}=await import('./links/usage');
+ const words=['银行','河岸'].map((meaning,i)=>({text:'bank',meaning,question:'',id:'word',sense_id:'s'+i,saved_count:0}));
+ const info={...bank,builtin:false,version:'version',sense_mode:true};
+ vi.mocked(wordApi.learning).mockResolvedValue({...info,items:words,total:2,offset:0,limit:20});
+ vi.mocked(wordApi.learningDetail).mockImplementation(async(_,__,___,____,m)=>({...words.find(w=>w.meaning===m)!,expressions:[]}));
+ const list=vi.spyOn(linkApi,'list').mockResolvedValue({items:[],total:0});
+ vi.spyOn(wordApi,'bank').mockResolvedValue({...info,words,next_word:null});
+ const save=vi.spyOn(wordApi,'update').mockResolvedValue(info);
+ vi.spyOn(window,'confirm').mockReturnValue(true);
+ const cache=new QueryClient({defaultOptions:{queries:{retry:false}}});
+ render(<QueryClientProvider client={cache}><LinkMode.Provider value={true}><WordBanks id="bank"/></LinkMode.Provider></QueryClientProvider>);
+ fireEvent.click(await screen.findByRole('button',{name:/河岸/}));
+ await waitFor(()=>expect(list).toHaveBeenCalledWith({word_id:'word',sense_id:'s1'},0));
+ fireEvent.click(screen.getByRole('button',{name:'关闭'}));
+ fireEvent.click(screen.getByRole('button',{name:'词库操作'}));
+ fireEvent.click(await screen.findByText('批量移除'));
+ fireEvent.click(screen.getByLabelText('选择 bank 河岸'));
+ fireEvent.click(screen.getByText('移除 1 项'));
+ await waitFor(()=>expect(save).toHaveBeenCalledWith(expect.anything(),info.name,[words[0]]));
+});

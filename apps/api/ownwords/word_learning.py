@@ -3,28 +3,14 @@
 from collections import defaultdict
 from itertools import batched
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from ownwords.keyword_feedback import phrase_position, tokens
-from ownwords.models import Expression, TrainingUnit, Word, now
+from ownwords.models import Expression, ExpressionWord, PracticeRecord, Sentence, TrainingUnit, Word, now
 from ownwords.ownership import current_owner
+from ownwords.db import uses_links
 from ownwords.practice_summary import completed_sentence_units
-from ownwords.services import iso, serialize
-
-
-def linked_word_expressions(db, words):
-    result = defaultdict(list)
-    for keys in batched(dict.fromkeys(words), 500):
-        expressions = db.scalars(select(Expression).where(
-            Expression.owner_id == current_owner(), Expression.deleted_at.is_(None),
-            Expression.words.any(Word.normalized_text.in_(keys)),
-        ).order_by(Expression.created_at.desc(), Expression.id))
-        wanted = set(keys)
-        for expression in expressions:
-            for word in expression.words:
-                if word.normalized_text in wanted:
-                    result[word.normalized_text].append(expression)
-    return result
+from ownwords.services import iso, serialize_many
 
 
 def sentence_units(db, expressions):
@@ -46,18 +32,10 @@ def matches_word(unit, key, single_sentence):
     ) or phrase_position(tokens(unit.en), tokens(key)) >= 0
 
 
-def earned_word_keys(db, links):
-    expressions = {expression.id: expression for group in links.values() for expression in group}
-    grouped = sentence_units(db, expressions)
-    completed = completed_sentence_units(db, (unit for units in grouped.values() for unit in units))
-    return {key for key, group in links.items() if any(
-        unit.id in completed and matches_word(unit, key, len(expression.sentences) == 1)
-        for expression in group for unit in grouped[expression.id]
-    )}
-
-
 def remember_expression_learning(db, expression, unit=None):
     """Snapshot levels earned before deletion/edit, or just earned during evaluation."""
+    if uses_links(db):
+        return
     for word in expression.words:
         if word.learning_started_at is None:
             word.learning_started_at = expression.created_at
@@ -74,20 +52,53 @@ def remember_expression_learning(db, expression, unit=None):
             word.learned_at = now()
 
 
-def learning_row(entry, word, expressions, earned):
+def saved_counts(ids=None):
+    query = select(ExpressionWord.word_id, func.count()).join(
+        Expression, Expression.id == ExpressionWord.expression_id
+    ).where(Expression.owner_id == current_owner(), Expression.deleted_at.is_(None))
+    if ids is not None:
+        query = query.where(ExpressionWord.word_id.in_(ids))
+    return query.group_by(ExpressionWord.word_id)
+
+
+def legacy_learned_ids(db, candidates):
+    """Check unsnapshotted achievements without hydrating every linked expression."""
+    single = select(func.count(Sentence.id)).where(
+        Sentence.expression_id == Expression.id
+    ).correlate(Expression).scalar_subquery() == 1
+    eligible = select(PracticeRecord.unit_id).where(
+        PracticeRecord.expression_id == Expression.id, PracticeRecord.eligible.is_(True)
+    ).correlate(Expression)
+    rows = db.execute(select(Word.id, Word.normalized_text, TrainingUnit, single)
+        .select_from(Word).join(ExpressionWord, ExpressionWord.word_id == Word.id)
+        .join(Expression, Expression.id == ExpressionWord.expression_id)
+        .join(TrainingUnit, TrainingUnit.expression_id == Expression.id)
+        .where(Word.owner_id == current_owner(), Word.id.in_(candidates),
+               Expression.owner_id == current_owner(), Expression.deleted_at.is_(None),
+               TrainingUnit.owner_id == current_owner(), TrainingUnit.active.is_(True),
+               TrainingUnit.kind == 'sentence', TrainingUnit.id.in_(eligible)))
+    matches = defaultdict(set)
+    units = {}
+    for word_id, key, unit, is_single in rows:
+        if matches_word(unit, key, is_single):
+            matches[unit.id].add(word_id)
+            units[unit.id] = unit
+    return {word_id for uid in completed_sentence_units(db, units.values()) for word_id in matches[uid]}
+
+
+def learning_row(entry, word, saved_count, earned):
     learned = bool((word and word.learned_at) or earned)
-    started = bool(expressions or (word and word.learning_started_at) or learned)
+    started = bool(saved_count or (word and word.learning_started_at) or learned)
     mastered = bool(word and word.mastered)
     return {**entry, 'id': word.id if word else None, 'learned': learned, 'mastered': mastered,
             'status': 'mastered' if mastered else 'learned' if learned else 'learning' if started else 'unlearned',
-            'saved_count': len(expressions), 'collected_at': iso(word.learning_started_at) if word else None}
+            'saved_count': saved_count, 'collected_at': iso(word.learning_started_at) if word and word.learning_started_at else None}
 
 
 def linked_question_answers(db, expressions, key):
     grouped = sentence_units(db, (expression.id for expression in expressions))
     result = []
-    for expression in expressions:
-        item = serialize(expression, include_questions=True)
+    for expression, item in zip(expressions, serialize_many(db, expressions, include_questions=True)):
         by_sentence = {unit.sentence_ids[0]: unit for unit in grouped[expression.id] if len(unit.sentence_ids) == 1}
         matched = []
         for sentence in item['sentences']:

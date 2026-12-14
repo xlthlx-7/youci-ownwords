@@ -54,10 +54,32 @@ class ExpressionFields(BaseModel):
     def normalize_names(cls, values, info):
         return clean_names(info.field_name, values)
 
-class ExpressionCreate(ExpressionFields):
+class ConfirmedLink(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
+    scene: str = Field(min_length=1, max_length=40)
+    word: str = Field(min_length=1, max_length=80)
+    gloss_zh: str = Field(min_length=1, max_length=200)
+    intent_zh: str = Field(min_length=1, max_length=300)
+    sentence_index: int = Field(ge=0, le=99, strict=True)
+    unit_id: str | None = Field(default=None, min_length=1, max_length=36)
+    quote: str = Field(min_length=1, max_length=1000)
+    start_char: int = Field(ge=0, lt=4000, strict=True)
+    end_char: int = Field(gt=0, le=4000, strict=True)
+
+    @field_validator('scene')
+    @classmethod
+    def normalize_scene(cls, name):
+        return clean_names('scenes', [name])[0]
+
+
+class SingleExpressionFields(ExpressionFields):
+    confirmed_links: list[ConfirmedLink] = Field(default_factory=list, max_length=3)
+
+
+class ExpressionCreate(SingleExpressionFields):
     client_request_id: str = Field(min_length=8, max_length=80)
 
-class CustomExpressionFields(ExpressionFields):
+class CustomExpressionFields(SingleExpressionFields):
     source: Literal['custom'] = 'custom'
 
 class ExpressionBatchCreate(BaseModel):
@@ -69,11 +91,12 @@ class ExpressionBatchCreate(BaseModel):
     def limit_batch_size(self):
         if sum(len(item.sentences) for item in self.items) > 200:
             raise ValueError('每次最多保存 200 个句子')
-        if len(self.model_dump_json()) > 100_000:
+        if len(self.model_dump_json(exclude={'items': {'__all__': {'confirmed_links'}}})) > 100_000:
             raise ValueError('本批材料过长，请分批保存')
         return self
 
-class ExpressionUpdate(ExpressionFields):
+class ExpressionUpdate(SingleExpressionFields):
+    client_request_id: str | None = Field(default=None, min_length=8, max_length=80)
     expected_revision: int = Field(ge=1)
 
 

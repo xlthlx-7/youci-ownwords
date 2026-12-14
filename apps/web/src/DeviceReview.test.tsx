@@ -18,7 +18,7 @@ const audio='sample bytes'.repeat(10);
 const text='I handled the handover.';
 const reference='I handled the project handover.';
 const uncertainRanges=[{start:text.indexOf('handover'),length:'handover'.length}];
-const clip={audioBase64:btoa(audio),mimeType:'audio/wav',filename:'practice.wav',transcript:text,needsServer:false,confidence:.61,uncertain:true,uncertainRanges};
+const clip={audioBase64:btoa(audio),mimeType:'audio/wav',filename:'practice.wav',transcript:text,recognitionIncomplete:false,confidence:.61,uncertain:true,uncertainRanges};
 let attempt:Attempt;
 let uploaded:FormData[];
 let events:Record<string,(event:{sessionId:string;text?:string})=>void>;
@@ -213,72 +213,19 @@ it('restores persisted UTF-16 marks and still asks for whole-sentence confirmati
   expectFeedbackHidden();
 });
 
-it('lets the user switch partial native text to server text before confirming any feedback',async()=>{
-  speech.stop.mockResolvedValueOnce({...clip,needsServer:true});
-  const serverRequest=vi.spyOn(trainingApi,'serverTranscription').mockImplementation(async()=>{
-    attempt={...attempt,status:'transcribing',transcription_job_id:'server-record',evaluation_job_id:null};
-    return {job_id:'server-record'};
-  });
-  const original=vi.mocked(request).getMockImplementation()!;
-  const serverText='I handled the project.';
-  let completeServer:()=>void=()=>{};
-  const serverResult=new Promise<void>(resolve=>{completeServer=resolve});
-  vi.mocked(request).mockImplementation(async(path,options)=>{
-    if(path==='/api/v1/jobs/server-record'){
-      await serverResult;
-      attempt={...attempt,status:'awaiting_review',raw_transcript:serverText,answer_text:''};
-      return {status:'succeeded',text:serverText,metadata:{provider:'local',confidence:null}} as never;
-    }
-    return original(path,options);
-  });
-  vi.mocked(trainingApi.evaluatePractice).mockImplementation(async(_id,answer,jobId)=>{
-    attempt={...attempt,status:'succeeded',evaluation_job_id:`evaluation-${jobId}`,answer_text:answer,
-      feedback:{content:'incomplete',summary_zh:'再试一次。',points:[],target:{status:'not_applicable',quote:'',explanation_zh:''},
-        recognition_note_zh:'',weak_spots:[],reference_sentences:[{en:reference,zh:'我负责交接'}],keywords:[],
-        reference_words:['I','handled','the','project','handover'].map(word=>({text:word,spoken:word!==(jobId==='record'?'project':'handover')})),
-      }};
-    return {job_id:`evaluation-${jobId}`};
-  });
-  mount();fireEvent.click(await start());
+it('never offers a cloud fallback for partial device text',async()=>{
+  speech.stop.mockResolvedValueOnce({...clip,recognitionIncomplete:true});
+  mount();
+  fireEvent.click(await start());
   await waitFor(()=>expect(uploaded).toHaveLength(1));
   expect(uploaded[0].get('device_transcript')).toBe(text);
   expect(uploaded[0].get('device_transcript_uncertain')).toBe('true');
-  expect(serverRequest).not.toHaveBeenCalled();
+  expect(screen.queryByText(/服务器转写/)).toBeNull();
   expect(trainingApi.evaluatePractice).not.toHaveBeenCalled();
-  expectFeedbackHidden();
-  const fallback=await screen.findByRole<HTMLButtonElement>('button',{name:'用服务器转写'});
-  await waitFor(()=>expect(fallback.disabled).toBe(false));
-  fireEvent.click(fallback);
-  await waitFor(()=>expect(serverRequest).toHaveBeenCalledExactlyOnceWith('a','record',expect.any(String)));
-  expectFeedbackHidden();
-  expect(trainingApi.evaluatePractice).not.toHaveBeenCalled();
-  act(()=>completeServer());
-  await screen.findByText(serverText);
-  const confirm=await screen.findByRole<HTMLButtonElement>('button',{name:'确认并获取反馈'});
-  await waitFor(()=>expect(confirm.disabled).toBe(false));
-  expect(trainingApi.evaluatePractice).not.toHaveBeenCalled();
-  expectFeedbackHidden();
-  fireEvent.click(confirm);
-  await screen.findByRole('region',{name:'练习反馈'});
-  const comparison=screen.getByText('原文对照').closest('details')!;
-  expect(comparison.open).toBe(true);
-  expect(comparison.querySelector('.comparison-missing')?.textContent).toBe('未说到 handover');
-  expect(trainingApi.evaluatePractice).toHaveBeenCalledExactlyOnceWith('a',serverText,'server-record',expect.any(String),false,'');
-  expect(uploaded).toHaveLength(1);
-  expect(screen.queryByRole('button',{name:'用服务器转写'})).toBeNull();
 });
 
-it('keeps cumulative captions through a pause and preserves the take for explicit server fallback',async()=>{
-  const implementation=vi.mocked(request).getMockImplementation()!;
-  const uploads:FormData[]=[];
-  vi.mocked(request).mockImplementation(async(path,options)=>{
-    if(path==='/api/v1/transcriptions'){
-      uploads.push(options?.body as FormData);
-      if(uploads.length===1)throw new Error('连接中断');
-    }
-    return implementation(path,options);
-  });
-  speech.stop.mockResolvedValueOnce({...clip,transcript:'',needsServer:true});
+it('keeps cumulative captions and local playback without uploading empty device text',async()=>{
+  speech.stop.mockResolvedValueOnce({...clip,transcript:'',recognitionIncomplete:true});
   mount();
   const stop=await start();
   const {sessionId}=speech.start.mock.calls[0][0];
@@ -292,24 +239,20 @@ it('keeps cumulative captions through a pause and preserves the take for explici
   act(()=>events.partialTranscript({sessionId,text:resumed}));
   expect(screen.getByText(resumed)).toBeTruthy();
   fireEvent.click(stop);
-  const fallback=await screen.findByRole('button',{name:'用服务器转写'});
+  await screen.findByText(/手机未识别到完整文字/);
   expect(screen.getByText(resumed)).toBeTruthy();
   expect((await screen.findByLabelText('录音回放')).getAttribute('src')).toBe('blob:device-recording');
-  expect(uploads).toHaveLength(0);
-  fireEvent.click(fallback);
-  const retry=await screen.findByRole('button',{name:'重试服务器转写'});
-  expect(screen.getByText(resumed)).toBeTruthy();
-  expect(screen.getByLabelText('录音回放')).toBeTruthy();
-  fireEvent.click(retry);
-  await waitFor(()=>expect(uploaded).toHaveLength(1));
-  expect(uploads[0].get('upload_key')).toBe(uploads[1].get('upload_key'));
-  expect(uploaded[0].has('device_transcript')).toBe(false);
-  expect(uploaded[0].has('device_transcript_confidence')).toBe(false);
-  expect(uploaded[0].has('device_transcript_uncertain')).toBe(false);
-  expect(uploaded[0].has('device_transcript_uncertain_ranges')).toBe(false);
-  const file=uploaded[0].get('audio') as File;
-  expect(file.name).toBe('practice.wav');
-  expect(file.size).toBe(audio.length);
+  expect(screen.queryByText(/服务器转写|重试上传/)).toBeNull();
+  expect(uploaded).toHaveLength(0);
+});
+
+it('does not switch to Web recording when the native plugin is missing',async()=>{
+  const {Capacitor}=await import('@capacitor/core');
+  vi.spyOn(Capacitor,'isPluginAvailable').mockReturnValue(false);
+  mount();
+  await screen.findByText(/手机端识别暂不可用/);
+  expect(screen.queryByRole('button',{name:'开始录音'})).toBeNull();
+  expect(uploaded).toHaveLength(0);
 });
 
 it('cancels the native session when leaving and disregards a delayed result',async()=>{
@@ -325,4 +268,42 @@ it('cancels the native session when leaving and disregards a delayed result',asy
   await act(async()=>resolveStart({localRecognition:true}));
   expect(speech.stop).not.toHaveBeenCalled();
   expect(uploaded).toHaveLength(0);
+});
+
+it.each(['reliable','uncertain','empty'] as const)('link practice keeps %s iOS recognition on the device',async quality=>{
+ const {LinkPractice}=await import('./review/LinkPractice');
+ sessionStorage.clear();
+ const original=vi.mocked(request).getMockImplementation()!;
+ const paths:string[]=[];
+ vi.mocked(request).mockImplementation(async(path,options)=>{
+  paths.push(path);
+  if(path==='/api/v1/link-practices')return {practice_id:'p',scene:'工作',mode:'recall',intent:'说说交接'} as never;
+  if(path==='/api/v1/link-practices/p/events'){
+   const data=JSON.parse(String(options?.body));
+   if(data.action==='record')return {attempt_id:'a'} as never;
+   if(data.action==='submit')return {outcome:'feedback_only',source:'device',chunk_result:'matched',target:'handover'} as never;
+   throw new Error(data.action);
+  }
+  return original(path,options);
+ });
+ speech.stop.mockResolvedValueOnce({...clip,transcript:quality==='empty'?'':text,uncertain:quality!=='reliable',
+   confidence:quality==='reliable'?.93:.25,uncertainRanges:[]});
+ const cache=new QueryClient({defaultOptions:{queries:{retry:false}}});
+ render(<QueryClientProvider client={cache}><LinkPractice linkId="link" exampleId="example"/></QueryClientProvider>);
+ fireEvent.click(await start());
+ if(quality==='empty'){
+  await screen.findByText(/手机未识别到文字/);
+  expect(uploaded).toHaveLength(0);
+  expect(await screen.findByLabelText('录音回放')).toBeTruthy();
+ }else{
+  const field=await screen.findByLabelText<HTMLTextAreaElement>('核对识别文字');
+  await waitFor(()=>expect(field.value).toBe(text));
+  expect(uploaded).toHaveLength(1);
+  expect(uploaded[0].get('device_transcript_source')).toBe('ios_on_device');
+  expect(uploaded[0].get('device_transcript_uncertain')).toBe(String(quality!=='reliable'));
+  fireEvent.click(screen.getByRole('button',{name:'确认并提交'}));
+  await screen.findByRole('region',{name:'本次反馈'});
+ }
+ expect(paths.filter(path=>/server-transcription|retry-transcription|\/preview/.test(path))).toEqual([]);
+ expect(screen.queryByText(/服务器转写/)).toBeNull();
 });

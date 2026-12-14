@@ -36,6 +36,7 @@ class QuestionInput(BaseModel):
     client_request_id:str=Field(min_length=8,max_length=80)
     bank_id:str=Field(min_length=1,max_length=36)
     target:str=Field(min_length=1,max_length=80)
+    meaning:str|None=Field(default=None,min_length=1,max_length=200)
     scene:str=Field(default='',max_length=40)
     previous_question:str=Field(default='',max_length=300)
 
@@ -46,7 +47,7 @@ def event(kind,data):return 'data: '+json.dumps({'type':kind,**data},ensure_asci
 @router.post('/stream')
 def question(payload:QuestionInput,request:Request):
     factory=request.app.state.session_factory
-    context=payload.model_dump(exclude={'client_request_id'})
+    context=payload.model_dump(exclude={'client_request_id'},exclude_none=True)
     digest=hashlib.sha256(json.dumps(context,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
     with factory() as db:
         previous=db.scalar(select(AiRequest).where(AiRequest.owner_id==current_owner(),AiRequest.client_request_id==payload.client_request_id))
@@ -57,7 +58,12 @@ def question(payload:QuestionInput,request:Request):
             if previous.status=='failed': problem(502,previous.error_code,previous.error_message)
             problem(409,'QUESTION_IN_PROGRESS','上次提问尚未确认，请稍后恢复，或手动重新生成')
         bank=db.scalar(select(WordBank).where(WordBank.id==payload.bank_id,WordBank.owner_id==current_owner()))
-        word=next((w for w in bank.words if w['text']==payload.target),None) if bank else None
+        matches=[w for w in bank.words if w['text']==payload.target] if bank else []
+        if payload.meaning is not None:
+            matches=[w for w in matches if w['meaning']==payload.meaning]
+        if len(matches)>1:
+            problem(422,'AMBIGUOUS_SENSE','请选择这个词在本组中的具体词义')
+        word=matches[0] if matches else None
         if not word: problem(422,'INVALID_BANK_WORD','未找到当前词库中的词汇')
         provider=request.app.state.text_provider
         if provider is None and not request.state.settings.text_configured: problem(503,'TEXT_NOT_CONFIGURED','请先配置文本 AI 服务')

@@ -1,6 +1,6 @@
 """HTTP adapters for practice services; business logic lives outside the router."""
 from fastapi import APIRouter, Request, Query
-from ownwords.training_schemas import AttemptCreate, AnswerCheck, Prepare, DrillAnswer, ServerTranscription
+from ownwords.training_schemas import AttemptCreate, AnswerCheck, Prepare, DrillAnswer
 from ownwords.training_context import PracticeContext
 from ownwords import training_queries, training_submissions, training_cues
 
@@ -61,11 +61,6 @@ def evaluate_sentence(attempt_id:str,payload:AnswerCheck,request:Request):
     return training_submissions.evaluate_sentence(attempt_id, payload, practice_context(request))
 
 
-@router.post('/practice/attempts/{attempt_id}/server-transcription',status_code=202)
-def request_server_transcription(attempt_id:str,payload:ServerTranscription,request:Request):
-    return training_submissions.request_server_transcription(attempt_id, payload, practice_context(request))
-
-
 @router.post('/training/attempts/{attempt_id}/drills/{index}')
 def drill(attempt_id:str,index:int,payload:DrillAnswer,request:Request):
     return training_submissions.drill(attempt_id, index, payload, practice_context(request))
@@ -73,6 +68,9 @@ def drill(attempt_id:str,index:int,payload:DrillAnswer,request:Request):
 
 @router.post('/training/attempts/{attempt_id}/retry-transcription',status_code=202)
 def retry_transcription(attempt_id:str,payload:Prepare,request:Request):
+    if request.state.ios_app:
+        from ownwords.services import problem
+        problem(403,'DEVICE_ONLY','请在手机上重新录音')
     return training_submissions.retry_transcription(attempt_id, payload, practice_context(request))
 
 

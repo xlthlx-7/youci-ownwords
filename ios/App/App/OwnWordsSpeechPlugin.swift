@@ -92,58 +92,6 @@ private enum SpeechAudioError: Error {
     case conversionFailed
 }
 
-private func joinedSpeech(_ first: String, _ second: String) -> String {
-    if first.isEmpty { return second }
-    if second.isEmpty { return first }
-    return first + " " + second
-}
-
-/// Earlier speech can disappear from a legacy recognizer's partial results after silence.
-private struct SpeechPreview {
-    private var earlier = ""
-    private var latest = ""
-    private var timing: Range<TimeInterval>?
-    private var lastChange: TimeInterval = 0
-    private var sawEmpty = false
-
-    var text: String { joinedSpeech(earlier, latest) }
-    var hasUnconfirmedPrefix: Bool { !earlier.isEmpty }
-
-    mutating func update(_ next: String, timing nextTiming: Range<TimeInterval>?, now: TimeInterval, final: Bool) {
-        guard !next.isEmpty else {
-            sawEmpty = !latest.isEmpty
-            return
-        }
-
-        let timingBoundary = timing.flatMap { prior in nextTiming.map { $0.lowerBound > prior.upperBound + 0.15 } }
-        if final, timingBoundary != true, !earlier.isEmpty,
-           Self.words(next).starts(with: Self.words(text)) {
-            // Some final results include the full text again after transient partial resets.
-            earlier = ""
-        } else if timingBoundary == true || startsNewPreview(next, now: now, final: final, hasTiming: timingBoundary != nil) {
-            // An inferred boundary is suitable for a caption only. The complete audio can be re-transcribed.
-            earlier = joinedSpeech(earlier, latest)
-        }
-        if next != latest { lastChange = now }
-        latest = next
-        timing = nextTiming
-        sawEmpty = false
-    }
-
-    private func startsNewPreview(_ next: String, now: TimeInterval, final: Bool, hasTiming: Bool) -> Bool {
-        guard !latest.isEmpty, sawEmpty || (!final && !hasTiming && now - lastChange >= 1.2) else { return false }
-        let previousWords = Self.words(latest)
-        let nextWords = Self.words(next)
-        let shared = zip(previousWords, nextWords).prefix(while: { $0.0 == $0.1 }).count
-        let shortest = min(previousWords.count, nextWords.count)
-        return shared == 0 || (sawEmpty && shared < shortest && shared * 2 <= shortest)
-    }
-
-    private static func words(_ text: String) -> [Substring] {
-        text.lowercased().split { !$0.isLetter && !$0.isNumber && $0 != "'" && $0 != "’" }
-    }
-}
-
 private struct SpeechTranscript {
     private static let minimumConfidence: Float = 0.60
     private static let maximumRangeCount = 512
@@ -222,6 +170,8 @@ private final class SpeechRecording {
     var timeLimit: DispatchWorkItem?
     var finalDeadline: DispatchWorkItem?
     var cleanupDeadline: DispatchWorkItem?
+    var restartDeadline: DispatchWorkItem?
+    var consecutiveEmptyEnds = 0
 
     init(id: String, startCall: CAPPluginCall) {
         self.id = id
@@ -229,6 +179,8 @@ private final class SpeechRecording {
     }
 
     func releaseMicrophone() {
+        restartDeadline?.cancel()
+        restartDeadline = nil
         if let engine {
             engine.stop()
             engine.inputNode.removeTap(onBus: 0)
@@ -445,35 +397,56 @@ final class OwnWordsSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private func speechUpdated(_ recording: SpeechRecording, result: SFSpeechRecognitionResult?, failed: Bool) {
         guard !recording.recognitionDone else { return }
-        if failed {
-            recording.recognitionDone = true
-            recording.recognitionIncomplete = true
-            recording.sink?.setSpeechRequest(nil)
-            resolveIfReady(recording)
+        let transcription = result?.bestTranscription
+        let text = transcription?.formattedString.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if let result {
+            recording.preview.update(text, timing: timing(of: result), now: ProcessInfo.processInfo.systemUptime)
+        }
+        guard failed || result?.isFinal == true else {
+            publishCaption(recording)
             return
         }
-        guard let result else { return }
-        let transcription = result.bestTranscription
-        let text = transcription.formattedString.trimmingCharacters(in: .whitespacesAndNewlines)
-        recording.preview.update(text, timing: timing(of: result), now: ProcessInfo.processInfo.systemUptime, final: result.isFinal)
-        if result.isFinal {
-            recording.recognitionDone = true
-            let hasWords = !recording.preview.text.isEmpty
-            if text.isEmpty || recording.preview.hasUnconfirmedPrefix {
-                recording.recognitionIncomplete = true
-                recording.transcript.appendPreview(recording.preview.text)
-            } else {
-                recording.transcript.append(transcription, text: text)
-            }
-            recording.preview = SpeechPreview()
 
-            // Some recognizers finish at a pause while this take is still recording.
-            if recording.engine != nil, !hasWords || !startRecognition(recording) {
-                recording.recognitionIncomplete = true
-                recording.sink?.setSpeechRequest(nil)
-            }
-            resolveIfReady(recording)
+        let preview = recording.preview.text
+        if let transcription, result?.isFinal == true, !text.isEmpty, preview == text {
+            recording.transcript.append(transcription, text: text)
+        } else if !preview.isEmpty {
+            recording.transcript.appendPreview(preview)
+            recording.recognitionIncomplete = true
         }
+        recording.preview = SpeechPreview()
+        recording.recognitionDone = true
+        recording.task = nil
+        recording.sink?.setSpeechRequest(nil)
+        if recording.engine != nil {
+            restartRecognition(recording, hadSpeech: !preview.isEmpty)
+        }
+        publishCaption(recording)
+        resolveIfReady(recording)
+    }
+
+    private func restartRecognition(_ recording: SpeechRecording, hadSpeech: Bool) {
+        if hadSpeech {
+            recording.consecutiveEmptyEnds = 0
+            if startRecognition(recording) { return }
+        }
+        // An empty or failed task can end repeatedly while the microphone keeps recording.
+        recording.consecutiveEmptyEnds = min(4, recording.consecutiveEmptyEnds + 1)
+        let delay = 0.25 * Double(1 << (recording.consecutiveEmptyEnds - 1))
+        let generation = recording.generation
+        let restart = DispatchWorkItem { [weak self, weak recording] in
+            guard let self, let recording, self.current === recording, recording.engine != nil,
+                  recording.generation == generation else { return }
+            recording.restartDeadline = nil
+            if !self.startRecognition(recording) {
+                self.restartRecognition(recording, hadSpeech: false)
+            }
+        }
+        recording.restartDeadline = restart
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: restart)
+    }
+
+    private func publishCaption(_ recording: SpeechRecording) {
         guard recording.engine != nil else { return }
         let caption = joinedSpeech(recording.transcript.text, recording.preview.text)
         if !caption.isEmpty, caption != recording.lastCaption {
@@ -547,20 +520,20 @@ final class OwnWordsSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("未录到有效声音，请重试。")
             return
         }
-        let needsServer = recording.recognitionIncomplete || recording.transcript.text.isEmpty
+        let recognitionIncomplete = recording.recognitionIncomplete || recording.transcript.text.isEmpty
         var payload: [String: Any] = [
             "audioBase64": audio.base64EncodedString(),
             "mimeType": "audio/wav",
             "filename": "practice.wav",
             "transcript": joinedSpeech(recording.transcript.text, recording.preview.text),
-            "needsServer": needsServer,
-            "uncertain": needsServer || recording.transcript.uncertain
+            "recognitionIncomplete": recognitionIncomplete,
+            "uncertain": recognitionIncomplete || recording.transcript.uncertain
         ]
-        if !needsServer, let confidence = recording.transcript.confidence {
+        if !recognitionIncomplete, let confidence = recording.transcript.confidence {
             payload["confidence"] = confidence
         }
         let ranges = recording.transcript.uncertainRanges
-        if !needsServer, !ranges.isEmpty {
+        if !recognitionIncomplete, !ranges.isEmpty {
             payload["uncertainRanges"] = ranges.map { ["start": $0.location, "length": $0.length] }
         }
         call.resolve(payload)

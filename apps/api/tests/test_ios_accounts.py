@@ -3,32 +3,14 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 
 from ownwords.accounts import IOS_ORIGIN, digest, ios_session_hash, issue_invite
-from ownwords.main import create_app
-from ownwords.models import LoginSession, PracticeRecord
-from ownwords.providers.transcription import ProviderError
+from ownwords.models import LoginSession
 from ownwords.worker import process_next
 from test_accounts import PASSWORD, client, register
 from test_ai import material
 from test_foundation import payload
 from test_training import Judge, Speech, evaluate, start
-
-
-@pytest.fixture
-def ios_server(app):
-    settings = app.state.settings.model_copy(update={
-        'auth_enabled': True,
-        'ios_app_enabled': True,
-        'app_allowed_origins': 'https://testserver',
-        'stt_base_url': 'https://test.invalid',
-        'stt_model': 'test',
-        'stt_api_key': SecretStr('test'),
-    })
-    server = create_app(settings)
-    yield server
-    server.state.engine.dispose()
 
 
 def ios_client(app, token=None):
@@ -72,7 +54,8 @@ def test_app_login_reads_web_material_streams_and_loads_protected_audio(ios_serv
     assert '"type": "done"' in events.text
 
     audio = b'RIFF' + b'\x00' * 4 + b'WAVE' + b'\x00' * 40
-    uploaded = app.post('/api/v1/transcriptions', files={'audio': ('practice.wav', audio, 'audio/wav')})
+    assert app.post('/api/v1/transcriptions',files={'audio':('practice.wav',audio,'audio/wav')}).status_code==403
+    uploaded = web.post('/api/v1/transcriptions', files={'audio': ('practice.wav', audio, 'audio/wav')})
     assert uploaded.status_code == 202, uploaded.text
     audio_path = '/api/v1/audio/' + uploaded.json()['audio_id']
     playback = app.get(audio_path)
@@ -198,7 +181,7 @@ def test_on_device_recording_bypasses_server_recognition_and_requires_confirmati
     assert reviewed['mastery'] == 'independent'
 
 
-def test_ios_audio_only_fallback_uses_existing_server_worker(ios_server):
+def test_ios_audio_only_does_not_use_server_worker(ios_server):
     web = client(ios_server)
     register(ios_server, web, 'admin', True)
     app = ios_client(ios_server)
@@ -210,14 +193,11 @@ def test_ios_audio_only_fallback_uses_existing_server_worker(ios_server):
     audio = b'RIFF' + b'\x00' * 4 + b'WAVE' + b'\x00' * 40
     result = app.post('/api/v1/transcriptions', data={'attempt_id': attempt['id'], 'upload_key': str(uuid4())},
                       files={'audio': ('take.wav', audio, 'audio/wav')}).json()
-    assert result['status'] == 'queued'
-    assert process_next(ios_server.state.session_factory, ios_server.state.settings, Speech())
-    job = app.get('/api/v1/jobs/' + result['job_id']).json()
-    assert job['status'] == 'succeeded' and job['text']
-    assert job['metadata'] is None
+    assert result['detail']['code']=='DEVICE_ONLY'
+    assert not process_next(ios_server.state.session_factory,ios_server.state.settings,Speech())
 
 
-def test_ios_rechecks_local_recording_on_request_without_counting_a_second_attempt(ios_server):
+def test_ios_server_retranscription_and_retries_are_retired(ios_server):
     web = client(ios_server)
     register(ios_server, web, 'admin', True)
     app = ios_client(ios_server)
@@ -250,53 +230,12 @@ def test_ios_rechecks_local_recording_on_request_without_counting_a_second_attem
 
     recheck_path = practice_path + '/server-transcription'
     recheck = {'client_request_id': str(uuid4()), 'transcription_job_id': original['job_id']}
-    visitor = client(ios_server)
-    register(ios_server, visitor, 'learner')
-    assert visitor.post(recheck_path, json=recheck).status_code == 404
-    queued = app.post(recheck_path, json=recheck)
-    assert queued.status_code == 202, queued.text
-    new_job_id = queued.json()['job_id']
-    assert app.post(recheck_path, json=recheck).json() == queued.json()
-    assert app.post(recheck_path, json={**recheck, 'transcription_job_id': new_job_id}).status_code == 409
-    assert app.post(recheck_path, json={**recheck, 'client_request_id': str(uuid4())}).status_code == 409
-    pending = app.get(attempt_path).json()
-    assert pending['status'] == 'transcribing' and pending['evaluation_job_id'] is None
-    assert pending['answer_text'] == local_text and pending['feedback'] == initial_feedback
-    assert app.post(practice_path + '/evaluate', json={**initial_check, 'client_request_id': str(uuid4())}).status_code == 422
-
-    class UnavailableSpeech:
-        def transcribe(self, path, mime):
-            raise ProviderError('PROVIDER_UNAVAILABLE', '转写服务暂不可用')
-
-    class RecheckSpeech(Speech):
-        def transcribe(self, path, mime):
-            assert path.read_bytes() == audio and mime == 'audio/wav'
-            return super().transcribe(path, mime)
-
-    assert process_next(ios_server.state.session_factory, ios_server.state.settings, UnavailableSpeech())
-    failed = app.get(attempt_path).json()
-    assert failed['status'] == 'failed' and failed['feedback'] == initial_feedback
-    retry = app.post(attempt_path + '/retry-transcription', json={'client_request_id': str(uuid4())})
-    assert retry.status_code == 202, retry.text
-    retry_id = retry.json()['job_id']
-    assert process_next(ios_server.state.session_factory, ios_server.state.settings, RecheckSpeech())
-    transcribed = app.get(attempt_path).json()
-    assert transcribed['status'] == 'awaiting_review'
-    assert transcribed['answer_text'] == '' and transcribed['feedback'] is None
-    assert app.get('/api/v1/jobs/' + retry_id).json()['audio_id'] == original['audio_id']
-    assert app.get('/api/v1/jobs/' + original['job_id']).json()['text'] == local_text
-    assert app.get('/api/v1/jobs/' + local.json()['job_id']).json()['metadata'] == initial_feedback
-    rescored = app.post(practice_path + '/evaluate', json={
-        'client_request_id': str(uuid4()), 'answer': transcribed['raw_transcript'],
-        'transcription_job_id': retry_id, 'automatic': True,
-    })
-    assert rescored.status_code == 200, rescored.text
-    updated = app.get(attempt_path).json()
-    assert updated['id'] == attempt['id'] and updated['mastery'] == 'independent'
-    assert all(item['spoken'] for item in updated['feedback']['reference_words'])
-    assert app.get(material_path).json()['units'][0]['practice_summary']['chinese_count'] == 1
-    with ios_server.state.session_factory() as db:
-        assert db.get(PracticeRecord, attempt['id']).eligible
+    assert app.post(recheck_path,json=recheck).status_code in (404,405)
+    assert web.post(recheck_path,json=recheck).status_code in (404,405)
+    assert app.post(attempt_path+'/retry-transcription',json={'client_request_id':str(uuid4())}).status_code==403
+    assert app.post(attempt_path+'/preview',files={'audio':('take.wav',audio,'audio/wav')}).status_code==403
+    assert app.get(attempt_path).json()['transcription_job_id']==original['job_id']
+    assert not process_next(ios_server.state.session_factory,ios_server.state.settings,Speech())
 
 
 @pytest.mark.parametrize(('quality', 'automatic_allowed'), [

@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
 from ownwords.dependencies import db_session
 from ownwords.models import Expression
+from ownwords.ownership import current_owner
 from ownwords.worker import worker_alive
 
 router = APIRouter()
@@ -17,11 +18,18 @@ def ready(request:Request,db=Depends(db_session)):
     return {'status': 'ok', 'database': 'ready', 'worker_running': worker_alive(request.state.settings)}
 
 @router.get('/api/v1/system')
-def system(request:Request):
+def system(request:Request, db=Depends(db_session)):
     settings=request.state.settings
-    return {'app': '有词 · OwnWords', 'stage': 'M3', 'mode': 'local', 'mobile_access':getattr(request.app.state,'mobile_access_enabled',False),
+    if settings.links_enabled(current_owner()):
+        from ownwords.link_service import ensure_initialized
+        ensure_initialized(db)
+    return {'app': '有词 · OwnWords', 'stage': 'M5', 'mode': 'local', 'mobile_access':getattr(request.app.state,'mobile_access_enabled',False),
             'mobile_network':settings.mobile_access_profile if getattr(request.app.state,'mobile_access_enabled',False) else None,
-            'transcription': {'configured': settings.stt_configured, 'provider':settings.stt_provider, 'preview_available':settings.preview_available, 'worker_running': worker_alive(settings),
+            'capabilities': {'learning_groups': settings.learning_enabled(current_owner()),
+                             'link_confirmation': settings.links_enabled(current_owner()),
+                             'link_training': settings.links_enabled(current_owner()), 'review_groups': settings.groups_enabled(current_owner()),
+                             'link_review': settings.links_enabled(current_owner()) and settings.v3_review_enabled},
+            'transcription': {'configured': settings.stt_configured, 'provider':settings.stt_provider, 'preview_available':not request.state.ios_app and settings.preview_available, 'worker_running': worker_alive(settings),
                               'device_transcript_available':bool(request.state.ios_app and request.state.user)},
             'text_ai': {'implemented': True, 'configured': settings.text_configured}, 'data_persistent': True}
 

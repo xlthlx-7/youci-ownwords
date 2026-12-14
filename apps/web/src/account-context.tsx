@@ -6,7 +6,8 @@ export function useAccount(){return useContext(AccountContext)}
 export function scopedStorage(owner:string,kind:'local'|'session'='local'){
  const prefix=owner?'ownwords:user:'+owner+':':'';
  const native=()=>kind==='local'?window.localStorage:window.sessionStorage;
- return {getItem:(key:string)=>native().getItem(prefix+key),setItem:(key:string,value:string)=>native().setItem(prefix+key,value),removeItem:(key:string)=>native().removeItem(prefix+key)};
+ return {keys:(match:string)=>Object.keys(native()).filter(k=>k.startsWith(prefix+match)).map(k=>k.slice(prefix.length)),
+ getItem:(key:string)=>native().getItem(prefix+key),setItem:(key:string,value:string)=>native().setItem(prefix+key,value),removeItem:(key:string)=>native().removeItem(prefix+key)};
 }
 export function useAccountStorage(kind:'local'|'session'='local'){
  const account=useAccount(),owner=account.enabled?account.user?.id||'anonymous':'';

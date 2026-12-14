@@ -1,5 +1,5 @@
 import {apiFetch,requireOk} from './api';
-export interface QuestionRequest {client_request_id:string;bank_id:string;target:string;scene:string;previous_question:string}
+export interface QuestionRequest {client_request_id:string;bank_id:string;target:string;meaning?:string;scene:string;previous_question:string}
 export async function streamQuestion(input:QuestionRequest,onText:(text:string)=>void,signal:AbortSignal):Promise<string>{
  const path='/api/v1/questions/stream';
  const response=await apiFetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input),signal});
