@@ -5,6 +5,7 @@ import {ErrorBox} from '../UI';
 import {groupApi} from '../review/groups';
 import type {HomeData,HomeScope,StudyMode} from '../review/groups';
 import {groupKey,learningApi,learningPath} from '../learning/api';
+import {catalog,displayChoice} from '../learning/sceneCatalog';
 import {StudyOptions,useStudyOptions} from '../learning/StudyOptions';
 import {HomeSheet,Option} from './HomeSheet';
 
@@ -37,7 +38,7 @@ export function LearningCard({data,bank,selected,busy,size,rememberBook,pick,res
  },onSettled:refresh});
  const locked=busy||start.isPending||finish.isPending;
  const checking=!!filterId&&subset.isPending;
- const title=selected?.name||(bank?'选择词书':'选择场景');
+ const title=(bank?selected?.name:displayChoice(selected?.name||'',data.scenes))||(bank?'选择词书':'选择场景');
  const scenePath='learn/scene'+(selected&&!bank?'/'+encodeURIComponent(selected.name):'');
  const error=start.error||finish.error||(filterId?subset.error:null);
  const close=()=>setSheet(null);
@@ -60,7 +61,7 @@ export function LearningCard({data,bank,selected,busy,size,rememberBook,pick,res
   {running&&<div className="learn-resume">
    <a href={'#'+learningPath(running.id)}>
     <b>{running.step==='practice'?'继续首练':'继续新学'} · {running.book}</b>
-    <span>已确认 {running.confirmed} / {running.total} 词 · {running.scene||'默认'} · {running.order==='random'?'乱序':'顺序'}</span>
+    <span>已确认 {running.confirmed} / {running.total} 词 · {running.scene?displayChoice(running.scene,data.scenes):catalog.auto} · {running.order==='random'?'乱序':'顺序'}</span>
    </a>
    <button disabled={locked} onClick={()=>setSheet('finish')}>结束本组</button>
   </div>}

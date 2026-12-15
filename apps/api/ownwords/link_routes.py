@@ -87,11 +87,12 @@ def valid_examples(ids):
 
 
 def describe(row, count):
-    link, scene, word_id, word, gloss, intent = row
+    link, scene, word_id, word, gloss, intent, removed = row
     return dict(
         id=link.id,
         scene_id=link.scene_id,
         scene=scene,
+        **({"scene_removed": True} if removed else {}),
         word_id=word_id,
         word=word,
         sense_id=link.sense_id,
@@ -120,9 +121,9 @@ def list_links(
     db=Depends(enabled),
 ):
     ensure_initialized(db)
-    query = link_query()
+    query = link_query().add_columns(Scene.deleted_at)
     if scene_id:
-        name = db.scalar(select(Scene.name).filter_by(owner_id=current_owner(), id=scene_id))
+        name = db.scalar(select(Scene.name).filter_by(owner_id=current_owner(), id=scene_id, deleted_at=None))
         if not name:
             problem(404, 'SCENE_NOT_FOUND', '找不到这个场景')
         scene_path = name
@@ -180,7 +181,7 @@ def detail(
     link_id: str, offset: int = Query(0, ge=0), limit: int = Query(10, ge=1, le=50), db=Depends(enabled)
 ):
     ensure_initialized(db)
-    row = db.execute(link_query().where(Link.id == link_id)).one_or_none()
+    row = db.execute(link_query().add_columns(Scene.deleted_at).where(Link.id == link_id)).one_or_none()
     if not row:
         problem(404, 'LINK_NOT_FOUND', '找不到这项用法')
     examples = valid_examples([link_id])

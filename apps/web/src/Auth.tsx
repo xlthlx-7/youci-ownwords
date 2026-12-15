@@ -1,3 +1,4 @@
+import {DisplayProvider} from './review/VisibleTarget';
 import {useEffect,useState} from 'react';
 import {QueryClient,QueryClientProvider,useQuery,useQueryClient} from '@tanstack/react-query';
 import {request} from './api';
@@ -11,7 +12,7 @@ const json=(data:unknown)=>({method:'POST',headers:{'Content-Type':'application/
 function Workspace({profile,actions,children}:{profile:Profile;actions:Pick<AuthState,'logout'|'refresh'>;children:React.ReactNode}){
  const [client]=useState(()=>{if(profile.user)migrateLegacyDrafts(profile.user);return new QueryClient({defaultOptions:{queries:{retry:false,refetchOnWindowFocus:false}}})});
  useEffect(()=>()=>{void client.cancelQueries();client.clear()},[client]);
- return <AccountContext.Provider value={{...profile,...actions}}><QueryClientProvider client={client}>{children}</QueryClientProvider></AccountContext.Provider>;
+ return <AccountContext.Provider value={{...profile,...actions}}><QueryClientProvider client={client}><DisplayProvider>{children}</DisplayProvider></QueryClientProvider></AccountContext.Provider>;
 }
 export function AuthGate({children}:{children:React.ReactNode}){
  const cache=useQueryClient();const profile=useQuery({queryKey:['auth'],queryFn:()=>request<Profile>('/api/v1/auth/me'),retry:false,refetchOnWindowFocus:true});

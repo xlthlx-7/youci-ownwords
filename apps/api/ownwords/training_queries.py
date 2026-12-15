@@ -89,10 +89,10 @@ def sentence_queue(runtime:PracticeContext,scene_path:str=''):
         scope=''
         if scene_path:
             key=' / '.join(path_parts(scene_path)).casefold()
-            known={p.casefold():p for name in db.scalars(select(Scene.name).where(Scene.owner_id==current_owner())) for p in prefixes(name)}
+            known={p.casefold():p for name in db.scalars(select(Scene.name).where(Scene.owner_id==current_owner(), Scene.deleted_at.is_(None))) for p in prefixes(name)}
             if key not in known:problem(404,'SCENE_NOT_FOUND','场景已变更，请重新选择')
             scope=known[key]
-            statement=statement.where(Expression.scenes.any(and_(Scene.owner_id==current_owner(),or_(Scene.normalized_name==key,Scene.normalized_name.startswith(key+' / ',autoescape=True)))))
+            statement=statement.where(Expression.scenes.any(and_(Scene.owner_id==current_owner(), Scene.deleted_at.is_(None),or_(Scene.normalized_name==key,Scene.normalized_name.startswith(key+' / ',autoescape=True)))))
         if uses_links(db):
             # Free practice follows material and sentence order, independent of old scores.
             units = select(TrainingUnit.expression_id, TrainingUnit.id, TrainingUnit.position).join(

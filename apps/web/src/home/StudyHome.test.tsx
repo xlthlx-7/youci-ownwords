@@ -2,13 +2,13 @@
 import {afterEach,beforeEach,it,expect,vi} from 'vitest';
 import {cleanup,render,screen,fireEvent,waitFor,within} from '@testing-library/react';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
-import {Home} from '../Home';
-import {groupApi,GroupsEnabled} from '../review/groups';
+import {StudyHome} from './StudyHome';
+import {groupApi} from '../review/groups';
 import type {HomeData} from '../review/groups';
 
 const book={id:'vocab',name:'职场英语',practiced:2,pending:6,due:4,next_due_on:null};
 const scene={...book,id:'meeting',name:'工作 / 周会',due:1};
-const home:HomeData={active:null,group_size:5,study_day:'2026-12-14',banks:[book],scenes:[scene],recent:[]};
+const home:HomeData={learning_enabled:true,active:null,group_size:5,study_day:'2026-12-14',banks:[{...book,total:30,covered:24,unseen:6}],scenes:[scene],recent:[]};
 
 beforeEach(()=>{
  localStorage.clear();
@@ -21,20 +21,29 @@ afterEach(()=>{cleanup();vi.restoreAllMocks()});
 async function mount(data=home){
  vi.spyOn(groupApi,'home').mockResolvedValue(data);
  const cache=new QueryClient({defaultOptions:{queries:{retry:false}}});
- render(<QueryClientProvider client={cache}><GroupsEnabled.Provider value><Home/></GroupsEnabled.Provider></QueryClientProvider>);
- await screen.findByRole('progressbar');
+ render(<QueryClientProvider client={cache}><StudyHome/></QueryClientProvider>);
+ if(data.learning_enabled)await screen.findByRole('progressbar');
+ else await screen.findByRole('button',{name:'刷新进度'});
 }
 const click=(name:string|RegExp)=>fireEvent.click(screen.getByRole('button',{name}));
 
-it.each(['bank','scene'] as const)('starts separate new and due groups within the selected %s',async tab=>{
+it('keeps the new headline and offers retry if learning services are unavailable',async()=>{
+ await mount({...home,learning_enabled:false});
+ expect(screen.getByRole('heading',{level:1}).textContent).toBe('让每个词，都有你的故事。');
+ expect(screen.getByRole('button',{name:'刷新进度'})).toBeTruthy();
+ expect(screen.queryByText('今日已练')).toBeNull();
+ expect(screen.queryByRole('button',{name:/新学/})).toBeNull();
+});
+
+it.each(['bank','scene'] as const)('uses the same headline and starts first practice and review within the selected %s',async tab=>{
  const start=vi.spyOn(groupApi,'startHome').mockResolvedValue({group:null});
  await mount();
  expect(within(screen.getByRole('group',{name:'学习范围'})).getAllByRole('button').map(b=>b.textContent)).toEqual(['词汇','场景']);
- expect(screen.getByRole('progressbar').getAttribute('max')).toBe('12');
+ expect(screen.getByRole('progressbar').getAttribute('max')).toBe('30');
  if(tab==='scene')click('场景');
+ expect(screen.getByRole('heading',{level:1}).textContent).toBe('让每个词，都有你的故事。');
  const scope=tab==='bank'?{bank_id:book.id}:{scene_id:scene.id};
- click(/新学 6 项/);
- if(tab==='bank')click(/练习已选的用法/);
+ click('待首练 6 项');
  await waitFor(()=>expect(start).toHaveBeenCalledWith(scope,'new',expect.any(String)));
  await screen.findByRole('dialog');
  click('关闭');
@@ -47,18 +56,18 @@ it('offers a new personal expression for an empty scene without borrowing vocabu
  const start=vi.spyOn(groupApi,'startHome');
  await mount({...home,scenes:[{...scene,practiced:0,pending:0,due:0}]});
  click('场景');
- click(/记录场景表达/);
- expect(decodeURIComponent(location.hash)).toBe('#new/scene/工作 / 周会');
+ click('新学 记录');
+ expect(decodeURIComponent(location.hash)).toBe('#learn/scene/工作 / 周会');
  expect(start).not.toHaveBeenCalled();
 });
 
 it('resumes an existing vocabulary group instead of creating another one',async()=>{
  await mount({...home,active:{id:'g',bank_id:book.id,scene_id:null,scene:book.name,status:'active',mode:'new',
   study_day:home.study_day,group_size:5,total:4,processed:2,spoken:1,invalid:0}});
- expect(screen.getByText('新学中')).toBeTruthy();
- expect(screen.queryByRole('button',{name:'场景'})).toBeNull();
- expect(screen.getByText('继续本组').getAttribute('href')).toBe('#review/g');
- expect(screen.getByRole('progressbar').getAttribute('value')).toBe('2');
+ expect(screen.getByRole('button',{name:'场景'})).toBeTruthy();
+ expect(screen.getByRole('link',{name:/继续首练/}).getAttribute('href')).toBe('#review/g');
+ expect(screen.getByText('已练 2 / 4 项用法')).toBeTruthy();
+ expect(screen.queryByRole('button',{name:/待首练/})).toBeNull();
  click('结束本组');
  expect(screen.getByText('确认结束本组')).toBeTruthy();
  click('取消');
@@ -68,7 +77,7 @@ it('saves the next group size and restores a draft for its own scene',async()=>{
  const save=vi.spyOn(groupApi,'size').mockResolvedValue({group_size:7});
  localStorage.setItem('ownwords:creation:v1:scene:'+encodeURIComponent(scene.name),JSON.stringify({scene:scene.name,task:'开会'}));
  await mount();
- click(/每组 5 项/);
+ click(/每组 5 词/);
  expect(within(screen.getByRole('dialog')).getAllByRole('button').slice(1).map(b=>b.textContent)).toEqual(['3','4','5','6','7','8','9','10']);
  click('7');
  await waitFor(()=>expect(save).toHaveBeenCalledWith(7,expect.any(String)));
@@ -83,12 +92,12 @@ it('starts the chosen book directly from six unseen senses with an independent s
  const {learningApi}=await import('../learning/api');
  const start=vi.spyOn(learningApi,'start').mockResolvedValue({group:null});
  await mount(guidedHome);
- click(/学习场景，当前默认/);click('旅游');click('乱序');
+ click(/学习场景，当前智能匹配/);click('旅行');click('乱序');
  expect(screen.getByRole('progressbar').getAttribute('value')).toBe('24');
  expect(screen.queryByText(/待首练/)).toBeNull();
  expect(screen.getByRole('button',{name:'复习 0 项'})).toBeTruthy();
  click('新学 6 词');
- await waitFor(()=>expect(start).toHaveBeenCalledWith({bank_id:'vocab',order:'random',scene:'旅游'},expect.any(String)));
+ await waitFor(()=>expect(start).toHaveBeenCalledWith({bank_id:'vocab',order:'random',scene:'旅行'},expect.any(String)));
  expect(screen.queryByRole('searchbox')).toBeNull();
 });
 
@@ -96,7 +105,7 @@ it.each(['review','new'] as const)('filters only the %s queue without affecting 
  const filtered=vi.spyOn(groupApi,'filteredHome').mockResolvedValue({...guidedHome,banks:[{...guidedHome.banks[0],due:1}]});
  const start=vi.spyOn(groupApi,'startHome').mockResolvedValue({group:null});
  await mount(guidedHome);
- click(/学习场景，当前默认/);click('工作');
+ click(/学习场景，当前智能匹配/);click('工作');
  await screen.findByRole('button',{name:'复习 1 项'});
  expect(filtered).toHaveBeenCalledWith('work');
  expect(screen.getByRole('button',{name:'新学 6 词'})).toBeTruthy();
@@ -117,14 +126,14 @@ it('hides recent material, finds a specific subscene and returns to the full boo
  expect(screen.queryByText('最近表达')).toBeNull();
  expect(screen.queryByText('一条私人表达')).toBeNull();
  expect(screen.queryByRole('button',{name:'工作'})).toBeNull();
- click(/学习场景，当前默认/);
+ click(/学习场景，当前智能匹配/);
  fireEvent.change(screen.getByRole('searchbox'),{target:{value:'周会'}});
- expect(screen.queryByRole('button',{name:'旅游'})).toBeNull();
+ expect(screen.queryByRole('button',{name:'旅行'})).toBeNull();
  click(scene.name);
  expect(screen.queryByRole('dialog')).toBeNull();
  await screen.findByRole('button',{name:'复习 1 项'});
  expect(filtered).toHaveBeenCalledWith('meeting');
- click(/学习场景，当前工作/);click(/^默认/);
+ click(/学习场景，当前工作/);click(/^智能匹配/);
  expect(screen.getByRole('button',{name:'复习 2 项'})).toBeTruthy();
 });
 
@@ -153,4 +162,47 @@ it('accepts new scene names only as a learning preference and checks the path fo
  expect(filtered).not.toHaveBeenCalled();
  click('新学 6 词');
  await waitFor(()=>expect(start).toHaveBeenCalledWith({bank_id:'vocab',order:'ordered',scene:'学校 / 社团'},expect.any(String)));
+});
+
+it('offers the shared six plus two directions and keeps only the last three active choices',async()=>{
+ localStorage.setItem('ownwords:learning-scene','默认');
+ await mount(guidedHome);
+ const open=()=>click(/学习场景，当前/);
+ open();
+ const options=within(screen.getByRole('dialog'));
+ for(const name of ['工作','日常','社交','旅行','学习','兴趣','健康','公共事务','自定义场景'])
+  expect(options.getByRole('button',{name})).toBeTruthy();
+ click('关闭');
+ expect(localStorage.getItem('ownwords:recent-scenes')).toBeNull();
+ for(const name of ['社交','兴趣','学习','健康','学习']){open();click(name)}
+ open();
+ expect(screen.getAllByRole('button',{name:/^最近使用，/}).map(b=>b.textContent)).toEqual(['学习','健康','兴趣']);
+ click('自定义场景');
+ const input=screen.getByRole('searchbox');
+ expect(document.activeElement).toBe(input);
+ for(const value of ['/孩子','工作/','智能匹配/周会','学'.repeat(41)]){
+  fireEvent.change(input,{target:{value}});
+  expect(screen.queryByText(/使用「/)).toBeNull();
+ }
+ fireEvent.change(input,{target:{value:'亲子／睡前聊天'}});
+ click(/使用「亲子 \/ 睡前聊天」/);
+ expect(localStorage.getItem('ownwords:learning-scene')).toBe('亲子 / 睡前聊天');
+});
+
+it('filters by the original ID even when the two spellings of travel coexist',async()=>{
+ const filtered=vi.spyOn(groupApi,'filteredHome').mockResolvedValue(guidedHome);
+ const scenes=['旅游','旅行','旅行 / 酒店','旅游 / 酒店'].map((name,i)=>({...scene,id:'s'+i,name}));
+ localStorage.setItem('ownwords:learning-scene','旅游');
+ localStorage.setItem('ownwords:learning-scene-id','s0');
+ localStorage.setItem('ownwords:recent-scenes',JSON.stringify([{name:'已删除',id:'gone'},{id:'s2',name:'旅行 / 住宿'}]));
+ await mount({...guidedHome,scenes});
+ await waitFor(()=>expect(filtered).toHaveBeenCalledWith('s0'));
+ click('学习场景，当前旅行');
+ expect(screen.queryByText('已删除')).toBeNull();
+ expect(screen.getByRole('button',{name:'最近使用，旅行 / 酒店'})).toBeTruthy();
+ fireEvent.change(screen.getByRole('searchbox'),{target:{value:'旅游'}});
+ expect(screen.getAllByRole('button',{name:'旅行'})).toHaveLength(1);
+ click('旅行 / 酒店（原旅游）');
+ await waitFor(()=>expect(filtered).toHaveBeenCalledWith('s3'));
+ expect(localStorage.getItem('ownwords:learning-scene')).toBe('旅游 / 酒店');
 });

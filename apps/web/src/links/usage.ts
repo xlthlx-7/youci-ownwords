@@ -6,7 +6,7 @@ export const LinkMode=createContext(false);
 export const states={pending:'待首练',active:'在练',paused:'已暂停',archived:'已归档'};
 export type LinkState=keyof typeof states;
 export interface Usage extends Pick<SavedLink,'scene'|'word'|'intent_zh'|'gloss_zh'|'status'|'due_on'> {
- id:string;revision:number;scene_id:string;word_id:string;sense_id:string;example_count:number;
+ id:string;revision:number;scene_id:string;word_id:string;sense_id:string;example_count:number;scene_removed?:boolean;
 }
 interface Example {example_id:string;unit_id:string;expression_id:string;title:string;memory_anchor:string;en:string;zh:string;quote:string}
 export interface Scope {sense_id?:string;word_id?:string;scene_path?:string;direct?:'true';status?:LinkState}

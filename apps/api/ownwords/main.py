@@ -15,6 +15,8 @@ from ownwords.learning_routes import router as learning_router
 from ownwords.study_suggestions import router as study_suggestions_router
 from ownwords.preview import router as preview_router
 from ownwords.scenes import router as scenes_router
+from ownwords.scene_library import router as scene_library_router
+from ownwords.scene_search import router as scene_search_router
 from ownwords.tags import router as tags_router
 from ownwords.wordbanks import router as wordbanks_router
 from ownwords.questions import router as questions_router
@@ -45,6 +47,7 @@ def create_app(settings: Settings | None = None):
     app.state.session_factory = factory
     app.state.settings = settings
     app.state.text_provider = None
+    app.state.intent_token_counter = None  # Optional model-bound local counter. Do not guess costs.
     app.include_router(batch_enrich_router)
     app.include_router(ai_router)
     app.include_router(training_router)
@@ -52,6 +55,8 @@ def create_app(settings: Settings | None = None):
     app.include_router(practice_router)
     app.include_router(preview_router)
     app.include_router(scenes_router)
+    app.include_router(scene_library_router)
+    app.include_router(scene_search_router)
     app.include_router(tags_router)
     app.include_router(wordbanks_router)
     app.include_router(questions_router)

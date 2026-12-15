@@ -9,7 +9,7 @@ export type StudyMode='new'|'review';
 export type HomeScope={total?:number;covered?:number;unseen?:number;unresolved?:number;id:string;name:string;practiced:number;pending:number;due:number;next_due_on:string|null};
 export type HomeData={learning_enabled?:boolean;learning?:LearningBrief|null;group_size:number;study_day:string;active:Progress|null;banks:HomeScope[];scenes:HomeScope[];
  recent:{id:string;title:string;scene:string|null;day:string}[]};
-type Progress={mode?:StudyMode|'mixed';bank_id?:string|null;id:string;status:'active'|'completed'|'ended'|'expired';scene_id:string|null;scene:string;
+type Progress={intent_id?:string;direct_only?:boolean;mode?:StudyMode|'mixed';bank_id?:string|null;id:string;status:'active'|'completed'|'ended'|'expired';scene_id:string|null;scene:string;
  group_size:number;processed:number;spoken:number;total:number;invalid:number;study_day:string};
 export type Summary=Stock&{group_size:number;active:Progress|null;scenes:{id:string;name:string}[]};
 export type Item={id:string;link_id:string;example_id:string;practice_id:string|null;reason:'first'|'early'|'due'};

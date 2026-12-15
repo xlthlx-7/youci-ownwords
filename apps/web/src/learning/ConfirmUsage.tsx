@@ -1,4 +1,6 @@
-import {useState} from 'react';
+import {useContext,useState} from 'react';
+import {IntentControls} from '../intent/IntentControls';
+import {IntentFeatures} from '../intent/api';
 import {positions} from '../links/LinkConfirm';
 import {Icon} from '../Icon';
 import {Listen,SceneField} from './LessonParts';
@@ -6,13 +8,19 @@ import {highlights,quotesFor} from './draft';
 import type {Draft} from './draft';
 
 export function ConfirmUsage({draft:d,patch,busy}:{draft:Draft;patch:(value:Partial<Draft>)=>void;busy:boolean}){
+ const features=useContext(IntentFeatures);
  const [editing,setEditing]=useState(!d.en||!d.zh);
  const lines=d.en.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
  const quotes=quotesFor(d);
  function update(index:number,patchQuote:Partial<typeof quotes[number]>){
-  patch({quotes:quotes.map((q,i)=>index===i?{...q,...patchQuote}:q)});
+  const next={...quotes[index],...patchQuote};
+  if(features.confirm&&patchQuote.occurrence===undefined){
+   next.occurrence=positions(lines[next.sentence]||'',next.quote.trim()).length>1?-1:0;
+  }
+  patch({quotes:quotes.map((q,i)=>index===i?next:q)});
  }
- const missing=quotes.some(q=>positions(lines[q.sentence]||'',q.quote)[q.occurrence]===undefined);
+ const ambiguous=quotes.some(q=>q.sentence<0||q.occurrence<0);
+ const missing=quotes.some(q=>positions(lines[q.sentence]||'',q.quote.trim())[q.occurrence]===undefined);
  return <>
   <h2>这就是你想说的吗？</h2>
   {d.idea&&<p className="lesson-note">你的原意 · {d.idea}</p>}
@@ -30,23 +38,27 @@ export function ConfirmUsage({draft:d,patch,busy}:{draft:Draft;patch:(value:Part
     {highlights({...d,quotes}).map((row,i)=><p key={i}>{row.map((s,j)=>s.marked?<mark key={j}>{s.text}</mark>:s.text)}</p>)}
    </div>}
    {!editing&&<p className="lesson-note">{d.zh}</p>}
-   {missing&&d.en&&<small role="status">有语块还未在英文中找到。可修改英文，或在下方填写实际出现的词形。</small>}
+   {missing&&d.en&&<small role="status">{ambiguous?'同一个语块出现多次，请选择要练习的那一处。':'有语块还未在英文中找到。可修改英文，或在下方填写实际出现的词形。'}</small>}
   </div>
   <div className="lesson-row"><h3>{quotes.length?'这次练什么':'这次说什么'}</h3></div>
   <div className="lesson-box usage-fields">
+   {features.confirm&&quotes.length?<IntentControls draft={d} patch={patch} busy={busy}/>:<>
    <SceneField value={d.reviewScene} change={reviewScene=>patch({reviewScene})} disabled={busy}/>
-   <label>表达意图<input value={d.intent} maxLength={300} disabled={busy} placeholder="例如 把周会推迟半小时" onChange={e=>patch({intent:e.target.value})}/></label>
+   {!features.confirm&&<label>表达意图<input value={d.intent} maxLength={300} disabled={busy} placeholder="例如 把周会推迟半小时" onChange={e=>patch({intent:e.target.value})}/></label>}
+   </>}
    {quotes.map((q,i)=>{
-    const matches=positions(lines[q.sentence]||'',q.quote);
+    const matches=positions(lines[q.sentence]||'',q.quote.trim());
     const invalid=matches[q.occurrence]===undefined;
     return <div key={q.word} className="quote-field">
      <strong>{q.word} <span>· {q.gloss}</span></strong>
      {(editing||invalid||lines.length>1||matches.length>1)&&<>
-      {lines.length>1&&<label>所在句<select value={q.sentence} disabled={busy} onChange={e=>update(i,{sentence:Number(e.target.value),occurrence:0})}>
+      {lines.length>1&&<label>所在句<select value={q.sentence} disabled={busy} onChange={e=>update(i,{sentence:Number(e.target.value)})}>
+       {q.sentence<0&&<option value={-1} disabled>选择所在句</option>}
        {lines.map((line,n)=><option key={n} value={n}>第 {n+1} 句 · {line}</option>)}
       </select></label>}
-      <label>原句中的词形<input aria-invalid={invalid} maxLength={1000} value={q.quote} disabled={busy} placeholder="从英文原句中摘取" onChange={e=>update(i,{quote:e.target.value,occurrence:0})}/></label>
+      <label>原句中的词形<input aria-invalid={invalid} maxLength={1000} value={q.quote} disabled={busy} placeholder="从英文原句中摘取" onChange={e=>update(i,{quote:e.target.value})}/></label>
       {matches.length>1&&<label>引用位置<select value={q.occurrence} disabled={busy} onChange={e=>update(i,{occurrence:Number(e.target.value)})}>
+       {q.occurrence<0&&<option value={-1} disabled>选择引用位置</option>}
        {matches.map((_,n)=><option key={n} value={n}>第 {n+1} 处</option>)}</select></label>}
      </>}
     </div>;

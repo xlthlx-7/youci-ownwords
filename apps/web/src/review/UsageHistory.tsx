@@ -4,7 +4,7 @@ import {ErrorBox} from '../UI';
 import {reviewApi,practiceHref} from './api';
 import {titles} from './PracticeFeedback';
 
-export function UsageHistory({linkId}:{linkId:string}){
+export function UsageHistory({linkId,readOnly=false}:{linkId:string;readOnly?:boolean}){
  const [open,setOpen]=useState(false),[offset,setOffset]=useState(0);
  const q=useQuery({queryKey:['links','history',linkId,offset],queryFn:()=>reviewApi.history(linkId,offset),enabled:open});
  return <div>
@@ -13,9 +13,11 @@ export function UsageHistory({linkId}:{linkId:string}){
    <ErrorBox error={q.error}/>
    {q.isPending&&<p>正在读取记录…</p>}
    {q.data?.items.length===0&&<p>还没有练习记录。</p>}
-   {q.data?.items.map(item=><p key={item.practice_id}><a className="text-link"
-    href={practiceHref(linkId,item.example_id)+'/'+item.practice_id}>
-    {item.study_day} · {titles[item.outcome]}</a></p>)}
+   {q.data?.items.map(item=>{
+    const label=item.study_day+' · '+titles[item.outcome];
+    return <p key={item.practice_id}>{readOnly?label:<a className="text-link"
+     href={practiceHref(linkId,item.example_id)+'/'+item.practice_id}>{label}</a>}</p>;
+   })}
    {offset>0&&<button className="text-link" onClick={()=>setOffset(offset-10)}>上一页</button>}
    {q.data?.more&&<button className="text-link" onClick={()=>setOffset(offset+10)}>下一页</button>}
   </>}

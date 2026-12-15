@@ -211,7 +211,7 @@ def batch_enrich(payload: EnrichmentInput, request: Request):
             problem(409, 'AI_IN_PROGRESS', '这份材料仍在补齐，请稍后查看')
         if needs_provider and provider is None and not settings.text_configured:
             problem(503, 'TEXT_NOT_CONFIGURED', '请先配置文本 AI，当前草稿已保留')
-        available, parents = leaf_scenes(db.scalars(select(Scene.name).where(Scene.owner_id==owner).order_by(Scene.name)).all())
+        available, parents = leaf_scenes(db.scalars(select(Scene.name).where(Scene.owner_id==owner, Scene.deleted_at.is_(None)).order_by(Scene.name)).all())
         tags = names(db.scalars(select(Tag.name).where(Tag.owner_id==owner).order_by(Tag.name).limit(100)), 30)
         record = AiRequest(owner_id=owner, client_request_id=payload.client_request_id, request_hash=digest, operation=OPERATION)
         db.add(record)

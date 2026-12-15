@@ -1,7 +1,8 @@
+import {categoryKey,displayChoice,uniqueRoots} from '../learning/sceneCatalog';
 import {useEffect,useRef,useState} from 'react';
 import type {ReactNode} from 'react';
 import {useQuery} from '@tanstack/react-query';
-import {wordApi,useWordPreferences} from '../word-api';
+import {wordApi} from '../word-api';
 import {useAccountStorage} from '../account-context';
 import {Icon} from '../Icon';
 import {ErrorBox} from '../UI';
@@ -12,7 +13,9 @@ export function Art({name}:{name:string}){
  return <svg aria-hidden="true" className="study-art"><use href={'/home-art.svg#'+name}/></svg>;
 }
 
-export function HomeSheet({title,close,children}:{title:string;close:()=>void;children:ReactNode}){
+export function HomeSheet({title,close,children,footer,back}:{
+ title:string;close:()=>void;children:ReactNode;footer?:ReactNode;back?:()=>void;
+}){
  const ref=useRef<HTMLDialogElement>(null);
  useEffect(()=>{
   const dialog=ref.current!;
@@ -27,8 +30,9 @@ export function HomeSheet({title,close,children}:{title:string;close:()=>void;ch
    if(e.target===e.currentTarget&&(e.clientY<r.top||e.clientY>r.bottom||e.clientX<r.left||e.clientX>r.right))close();
   }}>
   <div className="choice-handle"/>
-  <div className="choice-heading"><h2>{title}</h2><button type="button" className="choice-close" aria-label="关闭" onClick={close}>×</button></div>
+  <div className="choice-heading">{back&&<button type="button" className="choice-close" aria-label="返回上一层" onClick={back}><Icon name="back"/></button>}<h2>{title}</h2><button type="button" className="choice-close" aria-label="关闭" onClick={close}>×</button></div>
   <div className="study-list">{children}</div>
+  {footer}
  </dialog>;
 }
 
@@ -39,13 +43,14 @@ export function Option({title,detail,art,choose,selected}:{title:string;detail?:
  </button>;
 }
 
-export function ScopeList({items,bank,id,choose,senseMode}:{items:HomeScope[];bank:boolean;senseMode?:boolean;id?:string;choose:(id:string)=>void}){
+export function ScopeList({items,bank,id,choose}:{items:HomeScope[];bank:boolean;id?:string;choose:(id:string)=>void}){
  const [search,setSearch]=useState('');
- const rows=items.filter(s=>s.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+ const rows=bank?items.filter(s=>s.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())):
+  uniqueRoots(items,id).filter(s=>categoryKey(s.name).includes(categoryKey(search)));
  return <>
   {items.length>5&&<input type="search" aria-label="搜索范围" placeholder={bank?'搜索词库':'搜索场景'} value={search} onChange={e=>setSearch(e.target.value)}/>}
-  {rows.map(s=><Option key={s.id} title={s.name} selected={id===s.id} art={bank?'words':'scene'}
-   detail={s.total!==undefined?'已学 '+s.covered+' / '+s.total+' 词 · 未学 '+s.unseen+' 词':s.pending+s.due?(senseMode?'待首练 ':'新学 ')+s.pending+' 项 · 复习 '+s.due+' 项':s.next_due_on?'下次复习 · '+s.next_due_on:bank?'选词，添加自己的场景':'记录一条新表达'}
+  {rows.map(s=><Option key={s.id} title={bank?s.name:displayChoice(s.name,items)} selected={id===s.id} art={bank?'words':'scene'}
+   detail={s.total!==undefined?'已学 '+s.covered+' / '+s.total+' 词 · 未学 '+s.unseen+' 词':s.pending+s.due?'待首练 '+s.pending+' 项 · 复习 '+s.due+' 项':s.next_due_on?'下次复习 · '+s.next_due_on:bank?'选词，添加自己的场景':'记录一条新表达'}
    choose={()=>choose(s.id)}/>)}
   {!rows.length&&<p className="muted small">没有匹配的{bank?'词库':'场景'}</p>}
   <a href={bank?'#wordbanks':'#library/scenes'} className="text-link">{bank?'管理词库':'管理场景'}</a>
@@ -83,22 +88,13 @@ export function useHomeDrafts(){
  return drafts;
 }
 
-export function WordPicker({bank,draft}:{bank:HomeScope;draft?:string}){
- const {remember}=useWordPreferences();
+export function WordPicker({bank}:{bank:HomeScope}){
  const [text,setText]=useState(''),[term,setTerm]=useState(''),[offset,setOffset]=useState(0);
  useEffect(()=>{const timer=setTimeout(()=>{setTerm(text.trim());setOffset(0)},180);return ()=>clearTimeout(timer)},[text]);
  const list=useQuery({queryKey:['bank-learning',bank.id,'all','bank',term,offset/20],
   queryFn:()=>wordApi.learning(bank.id,'all','bank',term,offset)});
  function choose(word:string,meaning:string){
-  if(list.data?.sense_mode){
-   window.location.hash='learn/word/'+encodeURIComponent(word)+'/'+encodeURIComponent(meaning);
-   return;
-  }
-  if(bank.id==='unassigned'){window.location.hash='manual/word/'+encodeURIComponent(word);return}
-  const next=JSON.stringify({bankId:bank.id,word,scene:''});
-  if(draft&&draft!==next&&!window.confirm('已有未保存的词汇草稿。确定用这个词开始并替换原草稿吗？'))return;
-  remember('ownwords:word-start',next);
-  window.location.hash='new/word';
+  window.location.hash='learn/word/'+encodeURIComponent(word)+'/'+encodeURIComponent(meaning);
  }
  return <>
   <input type="search" aria-label="搜索单词或释义" placeholder="搜索单词或释义" value={text} onChange={e=>setText(e.target.value)}/>

@@ -1,6 +1,7 @@
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from ownwords.scene_catalog import is_mode
 from ownwords.learning import LearningSupport, validate_support
 
 
@@ -14,6 +15,8 @@ def clean_names(field, values):
             if not all(parts) or len(parts) > 2:
                 raise ValueError('场景最多两层，每级名称不能为空')
             value = ' / '.join(parts)
+            if is_mode(value):
+                raise ValueError('请选择实际场景')
         if not value or len(value) > limit:
             raise ValueError(f'每项必须非空，且不超过 {limit} 字符')
         key = value.casefold()
@@ -72,8 +75,43 @@ class ConfirmedLink(BaseModel):
         return clean_names('scenes', [name])[0]
 
 
+class IntentAssignment(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
+    mode: Literal['create', 'reuse']
+    scene_id: str | None = Field(default=None, min_length=1, max_length=36)
+    scene_version: str | None = Field(default=None, pattern=r'^[a-f0-9]{64}$')
+    intent_id: str | None = Field(default=None, min_length=1, max_length=36)
+    ref_version: str | None = Field(default=None, pattern=r'^[a-f0-9]{64}$')
+    matched_alias: str | None = Field(default=None, min_length=2, max_length=24)
+    remember_alias: str | None = Field(default=None, min_length=2, max_length=24)
+
+    @model_validator(mode="after")
+    def references(self):
+        if bool(self.scene_id) != bool(self.scene_version):
+            raise ValueError("场景和版本须同时提供")
+        if self.mode == "reuse":
+            if not (self.scene_id and self.intent_id and self.ref_version):
+                raise ValueError("请选择已有意图")
+        elif self.intent_id or self.ref_version or self.matched_alias or self.remember_alias:
+            raise ValueError("新建不能指定旧意图")
+        return self
+
+
 class SingleExpressionFields(ExpressionFields):
+    # Omission keeps pre-v3.2 nested receipts byte-for-byte compatible.
+    classification: IntentAssignment | None = Field(default=None, exclude_if=lambda value: value is None)
     confirmed_links: list[ConfirmedLink] = Field(default_factory=list, max_length=3)
+
+
+    @model_validator(mode="after")
+    def one_assignment(self):
+        if self.classification:
+            choices = {(c.scene, c.intent_zh) for c in self.confirmed_links}
+            if len(choices) != 1:
+                raise ValueError("一次只能确认同一场景和意图的用法")
+            if self.classification.mode == "create" and not 2 <= len(self.confirmed_links[0].intent_zh) <= 24:
+                raise ValueError("新意图使用 2 至 24 个字")
+        return self
 
 
 class ExpressionCreate(SingleExpressionFields):
@@ -89,6 +127,8 @@ class ExpressionBatchCreate(BaseModel):
 
     @model_validator(mode='after')
     def limit_batch_size(self):
+        if any(item.classification for item in self.items):
+            raise ValueError("批量导入请在保存后逐条确认归类")
         if sum(len(item.sentences) for item in self.items) > 200:
             raise ValueError('每次最多保存 200 个句子')
         if len(self.model_dump_json(exclude={'items': {'__all__': {'confirmed_links'}}})) > 100_000:

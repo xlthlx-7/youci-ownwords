@@ -71,7 +71,9 @@ def single_result(db, expression, request, summary=None):
     if enabled:
         result['confirmed_links'] = expression_links(db, expression.id)
         if summary is not None:
-            result['link_summary'] = summary
+            result['link_summary'] = {k: v for k, v in summary.items() if k != 'confirmation'}
+            if 'confirmation' in summary:
+                result['confirmation'] = summary['confirmation']
     return result
 
 @router.post('/api/v1/expressions/batch', status_code=201)
@@ -211,7 +213,8 @@ def save_single(db, request, payload, expression_id=None):
             db.flush()
             summary = None
             if payload.confirmed_links:
-                summary = confirm_links(db, expression, payload.confirmed_links, existing_units)
+                summary = confirm_links(db, expression, payload.confirmed_links, existing_units,
+                                        assignment=payload.classification)
             if expression_id:
                 reconcile_examples(db, [expression.id])
             if payload.confirmed_links or (expression_id and payload.client_request_id):

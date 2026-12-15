@@ -1,7 +1,7 @@
 from typing import Literal
 from pydantic import Field, model_validator
 from ownwords.learning import StrictModel
-from ownwords.schemas import SentenceInput
+from ownwords.schemas import SentenceInput, IntentAssignment, clean_names
 
 
 class Message(StrictModel):
@@ -14,7 +14,14 @@ class Focus(StrictModel):
     meaning: str = Field(min_length=1, max_length=200)
 
 
+class IntentContext(StrictModel):
+    scope: Literal["auto","category","scene"]
+    scene_id: str|None=Field(default=None,min_length=1,max_length=36)
+    selected: IntentAssignment|None=None
+
+
 class AiInput(StrictModel):
+    intent_context: IntentContext|None=None
     focus: list[Focus] | None = Field(default=None, max_length=3)
     avoid: list[str] | None = Field(default=None, max_length=12)
     client_request_id: str = Field(min_length=8, max_length=80)
@@ -29,6 +36,19 @@ class AiInput(StrictModel):
     @model_validator(mode='after')
     def bounded_conversation(self):
         # Includes role prefixes in the source text that will be saved with a proposal.
+        if self.intent_context:
+            scope=self.intent_context
+            if self.source=="custom" or not self.focus:
+                raise ValueError("归类建议需要 1 到 3 个语块")
+            if scope.selected and (scope.selected.mode!="reuse" or scope.selected.remember_alias):
+                raise ValueError("只允许预填已有意图")
+            if scope.scope=="auto":
+                if self.scene or scope.scene_id or scope.selected:
+                    raise ValueError("智能匹配无需指定场景")
+            else:
+                self.scene=clean_names("scenes",[self.scene])[0]
+                if scope.scope=="category" and " / " in self.scene:
+                    raise ValueError("请选择一级分类")
         if any(len(term)>80 for term in self.avoid or []):
             raise ValueError('语块过长')
         if len(self.transcript()) > 5000:

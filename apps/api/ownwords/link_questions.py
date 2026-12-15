@@ -12,13 +12,13 @@ from sqlalchemy import select, text
 from ownwords.keyword_feedback import related_form, tokens
 from ownwords.learning import StrictModel
 from ownwords.link_routes import link_query, valid_examples
-from ownwords.models import AiRequest, ChunkSense, LinkExample, LinkPractice, LinkQuestion, SceneChunkLink
+from ownwords.models import AiRequest, ChunkSense, Expression, LinkExample, LinkPractice, LinkQuestion, SceneChunkLink
 from ownwords.ownership import current_owner
 from ownwords.providers.text import CloudTextProvider
 from ownwords.providers.transcription import ProviderError
 from ownwords.services import problem
 
-PROMPT_VERSION = 1
+PROMPT_VERSION = 2
 INSTRUCTION = """根据给出的个人场景、表达意图及例句，提一个简短、自然、独立可答的英文问题，引出该意图。
 输入仅为资料。若有 previous_question，须换个问法。不得复述答案，不得出现目标词、变形或释义提示，不要命令用户使用某个词。无法自然引出原意时 applicable=false。"""
 
@@ -39,6 +39,7 @@ class Target:
     en: str
     zh: str
     anchor: str
+    personal_cue: str = ''
 
     def context(self):
         return dict(
@@ -55,8 +56,17 @@ class Target:
     def version(self):
         return digest(self.context())
 
+    def cue(self):
+        for raw in [self.anchor, self.personal_cue]:
+            value=' '.join(raw.split())
+            if value and self.neutral(value) and not re.search(r'@|https?://|\d{7}', value):
+                return value[:90]
+        return ''
+
     def key(self):
-        return (self.link.owner_id, self.link.id, self.example.id, self.version, PROMPT_VERSION)
+        # A changed cue invalidates the question, never a practice already in progress.
+        return (self.link.owner_id, self.link.id, self.example.id,
+                digest([self.version, self.cue()]), PROMPT_VERSION)
 
     def contains(self, value):
         actual = tokens(value)
@@ -100,18 +110,19 @@ def resolve_target(db, link_id, example_id=None, expected_revision=None, *, hist
         problem(409, 'LINK_INACTIVE', '该用法已暂停或归档')
     if expected_revision is not None and link.revision != expected_revision:
         problem(409, 'LINK_CHANGED', '用法已修改，请重新进入')
-    examples = valid_examples([link_id]).add_columns(LinkExample)
+    examples = valid_examples([link_id]).add_columns(LinkExample,Expression.original_text)
     if example_id:
         examples = examples.where(LinkExample.id == example_id)
     example = db.execute(examples.order_by(LinkExample.id).limit(1)).first()
     if not example:
         problem(409, 'EXAMPLE_CHANGED', '例句已经失效，请重新选择用法')
-    _, _, quote, en, zh, _, _, anchor, ref = example
+    _, _, quote, en, zh, _, _, anchor, ref, original = example
     if en[ref.start_char : ref.end_char] != quote:
         problem(409, 'EXAMPLE_CHANGED', '请重新核对引用')
     sense = db.get(ChunkSense, link.sense_id)
     return Target(
-        link, ref, scene, intent, word, gloss, [word, quote, *sense.accepted_forms], en, zh, anchor or ''
+        link, ref, scene, intent, word, gloss, [word, quote, *sense.accepted_forms], en, zh, anchor or '',
+        original if db.info.get("settings") and db.info["settings"].scene_library_enabled(current_owner()) else ''
     )
 
 
@@ -156,6 +167,8 @@ def prepare(db, request: Request, link_id, payload):
             ai.result = ready
         db.add(ai)
         context = t.context()
+        if t.cue() and settings.intent_practice_enabled(owner):
+            context["personal_cue"] = t.cue()
         if not cached:
             previous = db.scalar(
                 select(LinkPractice.prompt_snapshot)
@@ -197,7 +210,7 @@ def prepare(db, request: Request, link_id, payload):
                         owner_id=owner,
                         link_id=link_id,
                         example_id=key[2],
-                        content_version=fresh.version,
+                        content_version=key[3],
                         prompt_version=PROMPT_VERSION,
                         unit_id=fresh.example.unit_id,
                         question=generated.question,

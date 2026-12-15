@@ -6,9 +6,10 @@ from dataclasses import dataclass
 
 from sqlalchemy import case, func, or_, select, update
 
-from ownwords.link_routes import valid_examples
 from ownwords import book_targets
 from ownwords.db import uses_learning
+from ownwords.intent_resolution import require_intent, require_scene
+from ownwords.link_routes import valid_examples
 from ownwords.models import (
     ChunkSense,
     Expression,
@@ -17,6 +18,7 @@ from ownwords.models import (
     LinkDailyResult,
     LinkExample,
     LinkPractice,
+    ReviewGroupIntentScope,
     ReviewPreference,
     Scene,
     SceneIntent,
@@ -34,6 +36,7 @@ from ownwords.models import (
 )
 from ownwords.ownership import current_owner
 from ownwords.review_policy import study_day
+from ownwords.scene_catalog import equivalents
 from ownwords.services import problem
 from ownwords.word_library import catalog_entries
 from ownwords.wordbanks import PERSONAL_BANK, learning_catalog
@@ -46,7 +49,7 @@ def size(db):
 
 def scenes(db):
     owner = current_owner()
-    rows = list(db.scalars(select(Scene).where(Scene.owner_id == owner)))
+    rows = list(db.scalars(select(Scene).where(Scene.owner_id == owner, Scene.deleted_at.is_(None))))
     known = {s.normalized_name for s in rows}
     for scene in list(rows):
         parent, sep, _ = scene.name.partition(" / ")
@@ -67,7 +70,39 @@ class BankScope:
     scene: Scene | None = None
 
 
-def scope(db, sid, bid=None, *, existing=False):
+@dataclass(frozen=True)
+class IntentScope:
+    name: str
+    scene_id: str
+    intent_id: str | None
+
+
+def intent_for(db, group):
+    row = db.get(ReviewGroupIntentScope, group.id)
+    return row.intent_id if row else None
+
+
+def for_group(db, group):
+    return scope(db, group.scene_id, group.bank_id, existing=True,
+                 iid=intent_for(db, group), direct=group.direct_only)
+
+
+def scope(db, sid, bid=None, *, existing=False, iid=None, direct=False):
+    if iid or direct:
+        if not sid or bid or (iid and direct):
+            problem(422, "INVALID_SCOPE", "请选择一个具体场景或其下的意图")
+        if not existing:
+            settings = db.info["settings"]
+            if not settings.scene_library_enabled(current_owner()) or (
+                iid and not settings.intent_practice_enabled(current_owner())
+            ):
+                problem(403, "INTENT_PRACTICE_DISABLED", "该范围的练习暂未开放")
+        scene = require_scene(db, sid, historical=existing)
+        if iid:
+            require_intent(db, scene, iid)
+        # A legacy label may contain the English answer. The group only needs its opaque ID.
+        return IntentScope(scene.name, sid, iid)
+
     if bid:
         # A rollback stops new intersections. Allow existing groups to finish in their original scope.
         if uses_learning(db) or (existing and sid):
@@ -75,7 +110,7 @@ def scope(db, sid, bid=None, *, existing=False):
                 select(WordBank.name).filter_by(owner_id=current_owner(), id=bid)))
             if not name:
                 problem(404, "BANK_NOT_FOUND", "词书不存在，请重新选择")
-            selected = scope(db, sid)
+            selected = scope(db, sid, existing=existing)
             return BankScope(name + (" · " + selected.name if selected else ""), bank_id=bid, scene=selected)
         if sid:
             problem(422, "INVALID_SCOPE", "请选择一个词库或一个场景")
@@ -83,15 +118,15 @@ def scope(db, sid, bid=None, *, existing=False):
         return BankScope(bank["name"], catalog)
     if not sid:
         return None
-    scene = db.scalar(select(Scene).filter_by(owner_id=current_owner(), id=sid))
-    if not scene:
-        problem(404, "SCENE_NOT_FOUND", "未找到该场景")
-    return scene
+    return require_scene(db, sid, historical=existing)
 
 
 def in_scope(scene):
     if not scene:
         return True
+    if isinstance(scene, IntentScope):
+        exact = Link.scene_id == scene.scene_id
+        return exact & (Link.intent_id == scene.intent_id) if scene.intent_id else exact
     if isinstance(scene, BankScope):
         if scene.bank_id:
             return Link.sense_id.in_(book_targets.book_senses(scene.bank_id)) & in_scope(scene.scene)
@@ -105,14 +140,18 @@ def in_scope(scene):
             )
         )
         return Link.sense_id.in_(senses)
+    # A historical group must not count a newly created root with the same name.
+    if scene.deleted_at:
+        return False
     if " / " in scene.name:
         return Link.scene_id == scene.id
     return Link.scene_id.in_(
         select(Scene.id).where(
-            Scene.owner_id == current_owner(),
+            Scene.owner_id == current_owner(), Scene.deleted_at.is_(None),
             or_(
-                Scene.id == scene.id,
-                Scene.normalized_name.startswith(scene.normalized_name + " / ", autoescape=True),
+                Scene.normalized_name.in_([key.casefold() for key in equivalents(scene.name)]),
+                *(Scene.normalized_name.startswith(key.casefold() + " / ", autoescape=True)
+                  for key in equivalents(scene.name)),
             ),
         )
     )
@@ -154,7 +193,7 @@ def recent_expressions(db):
             else db.scalar(
                 select(Scene.name)
                 .join(ExpressionScene, Scene.id == ExpressionScene.scene_id)
-                .where(ExpressionScene.expression_id == eid, Scene.owner_id == current_owner())
+                .where(ExpressionScene.expression_id == eid, Scene.owner_id == current_owner(), Scene.deleted_at.is_(None))
                 .order_by(Scene.name)
                 .limit(1)
             )
@@ -225,9 +264,11 @@ def home_scopes(db, day, bank_scene_id=None):
     for sid, wid, due, _, done in db.execute(rows):
         current_scene = by_scene[sid]
         targets = [current_scene]
-        parent, sep, _ = current_scene["name"].partition(" / ")
-        if sep:
-            targets.append(by_name[parent.casefold()])
+        parent, _, _ = current_scene["name"].partition(" / ")
+        for name in equivalents(parent):
+            root = by_name.get(name.casefold())
+            if root and root["id"] != sid:
+                targets.append(root)
         if not bank_scene_id or any(s["id"] == bank_scene_id for s in targets):
             if wid in membership:
                 targets.extend(banks[bid] for bid in membership[wid])
@@ -396,7 +437,7 @@ def refresh(db, g, at):
                         .select_from(LinkExample)
                         .where(
                             Link.status.in_(("pending", "active")),
-                            in_scope(scope(db, g.scene_id, g.bank_id, existing=True)),
+                            in_scope(for_group(db, g)),
                             # Late evidence can move a due date after selection.
                             or_(
                                 Link.due_on.is_(None),
@@ -447,7 +488,7 @@ def current(items):
 
 
 def snapshot(db, g, at, brief=False):
-    scene = scope(db, g.scene_id, g.bank_id, existing=True)
+    scene = for_group(db, g)
     items = refresh(db, g, at)
     visible = [i for i in items if i.state != "invalid"]
     item = current(visible) if g.status == "active" else None
@@ -465,6 +506,11 @@ def snapshot(db, g, at, brief=False):
         "spoken": sum(i.state == "spoken" for i in visible),
         "invalid": len(items) - len(visible),
     }
+    if isinstance(scene, IntentScope):
+        if scene.intent_id:
+            data["intent_id"] = scene.intent_id
+        else:
+            data["direct_only"] = True
     if brief:
         return data
     independent = db.scalar(
@@ -507,12 +553,20 @@ def create_group(db, payload, at):
     day = study_day(at)
     sid = payload.scene_id
     bid = payload.bank_id
+    iid = payload.intent_id
+    direct = payload.direct_only
     mode = payload.mode or "mixed"
     prev = payload.previous_group_id
     if prev:
         prior = find(db, prev)
         if prior.study_day != day:
             problem(409, "GROUP_EXPIRED", "已跨学习日，请返回首页重新开始")
+        previous_intent = intent_for(db, prior)
+        if (iid and iid != previous_intent) or (direct and not prior.direct_only):
+            problem(409, "SCOPE_CHANGED", "下一组须沿用原意图和场景")
+        iid, direct = previous_intent, prior.direct_only
+        if payload.allow_early and (iid or direct):
+            problem(422, "INVALID_SCOPE", "当前范围不支持提前练习")
         if sid and sid != prior.scene_id:
             problem(409, "SCENE_CHANGED", "下一组须沿用原场景")
         if (bid and bid != prior.bank_id) or (payload.mode and mode != prior.mode):
@@ -526,23 +580,29 @@ def create_group(db, payload, at):
             problem(409, "GROUP_NOT_COMPLETE", "请先完成本组，已结束的组请从首页重新开始")
     if (mode != "mixed" and not (sid or bid)) or (bid and mode == "mixed"):
         problem(422, "INVALID_SCOPE", "请选择学习范围和练习类型")
-    scene = scope(db, sid, bid)
+    if (iid and mode != "mixed") or (direct and mode != "review") or ((iid or direct) and payload.allow_early):
+        problem(422, "INVALID_SCOPE", "意图组只练到期和待首练，直属场景组只练到期")
+    scene = scope(db, sid, bid, iid=iid, direct=direct)
     if payload.allow_early and (not sid or bid or mode == "new"):
         problem(422, "SCENE_REQUIRED", "提前练习仅适用于选定场景")
     running = active(db, at)
     if running:
-        if (running.scene_id, running.bank_id, running.mode) != (sid, bid, mode) or prev:
+        if (running.scene_id, running.bank_id, running.mode, intent_for(db, running), running.direct_only) != (
+            sid, bid, mode, iid, direct
+        ) or prev:
             problem(409, "GROUP_IN_PROGRESS", "已有其他复习组，请继续或先结束原组")
         return {"id": running.id}
     limit = size(db)
     chosen = pick(db, scene, day, limit, payload.allow_early, mode)
     if not chosen:
-        return {"id": None, "scene_id": sid, "bank_id": bid, "mode": mode}
+        return {"id": None, "scene_id": sid, "bank_id": bid, "mode": mode,
+                "intent_id": iid, "direct_only": direct}
     g = Group(
         owner_id=owner,
         client_request_id=payload.client_request_id,
         scene_id=sid,
         bank_id=bid,
+        direct_only=direct,
         mode=mode,
         study_day=day,
         previous_group_id=prev,
@@ -551,6 +611,8 @@ def create_group(db, payload, at):
     )
     db.add(g)
     db.flush()
+    if iid:
+        db.add(ReviewGroupIntentScope(owner_id=owner,scene_id=sid,group_id=g.id,intent_id=iid))
     db.add_all(Item(owner_id=owner, group_id=g.id, **item) for item in chosen)
     return {"id": g.id}
 
@@ -568,6 +630,8 @@ def preferred_mode(db, item):
     if not item or not uses_learning(db):
         return None
     group = db.get(Group, item.group_id)
+    if item.reason == "due" and intent_for(db, group):
+        return "free"
     if group.mode != "review":
         return None
     return "recall" if group.bank_id else "free"

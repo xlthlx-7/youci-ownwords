@@ -105,7 +105,7 @@ def suggestions(db, payload):
             SceneChunkLink.owner_id == owner,
             ChunkSense.owner_id == owner,
             Word.owner_id == owner,
-            Scene.owner_id == owner,
+            Scene.owner_id == owner, Scene.deleted_at.is_(None),
             SceneIntent.owner_id == owner,
         )
     )

@@ -1,0 +1,198 @@
+{
+  "base": "47d4471",
+  "migration": "0018_learning_groups",
+  "input": {
+    "single": {
+      "source": "word",
+      "title": "下班散步",
+      "memory_anchor": "小区",
+      "words": [
+        "unwind",
+        "take a walk"
+      ],
+      "scenes": [
+        "下班 / 闲聊",
+        "周末"
+      ],
+      "sentences": [
+        {
+          "en": "🌇 I unwind when I take a walk.",
+          "zh": "我散步时会放松下来。"
+        }
+      ],
+      "confirmed_links": [
+        {
+          "scene": "下班 / 闲聊",
+          "word": "unwind",
+          "gloss_zh": "放松",
+          "intent_zh": "说说怎样放松",
+          "sentence_index": 0,
+          "quote": "unwind",
+          "start_char": 4,
+          "end_char": 10
+        }
+      ],
+      "client_request_id": "request-expression"
+    },
+    "batch_item": {
+      "source": "custom",
+      "title": "下班散步",
+      "memory_anchor": "小区",
+      "words": [
+        "unwind",
+        "take a walk"
+      ],
+      "scenes": [
+        "下班 / 闲聊",
+        "周末"
+      ],
+      "sentences": [
+        {
+          "en": "🌇 I unwind when I take a walk.",
+          "zh": "我散步时会放松下来。"
+        }
+      ],
+      "confirmed_links": [
+        {
+          "scene": "下班 / 闲聊",
+          "word": "unwind",
+          "gloss_zh": "放松",
+          "intent_zh": "说说怎样放松",
+          "sentence_index": 0,
+          "quote": "unwind",
+          "start_char": 4,
+          "end_char": 10
+        }
+      ]
+    },
+    "learn": {
+      "item_id": "it-1",
+      "revision": 1,
+      "client_request_id": "request-learn",
+      "practice_now": false,
+      "expression": {
+        "source": "word",
+        "title": "下班散步",
+        "memory_anchor": "小区",
+        "words": [
+          "unwind",
+          "take a walk"
+        ],
+        "scenes": [
+          "下班 / 闲聊",
+          "周末"
+        ],
+        "sentences": [
+          {
+            "en": "🌇 I unwind when I take a walk.",
+            "zh": "我散步时会放松下来。"
+          }
+        ],
+        "confirmed_links": [
+          {
+            "scene": "下班 / 闲聊",
+            "word": "unwind",
+            "gloss_zh": "放松",
+            "intent_zh": "说说怎样放松",
+            "sentence_index": 0,
+            "quote": "unwind",
+            "start_char": 4,
+            "end_char": 10
+          }
+        ]
+      }
+    },
+    "next": {
+      "previous_group_id": "previous",
+      "client_request_id": "request-next"
+    },
+    "generate": {
+      "client_request_id": "request-gen",
+      "source": "word",
+      "target": "push back",
+      "task": "请求延期",
+      "focus": [
+        {
+          "text": "push back",
+          "meaning": "推迟"
+        }
+      ],
+      "messages": [
+        {
+          "role": "assistant",
+          "content": "你想说什么？"
+        },
+        {
+          "role": "user",
+          "content": "能把例会延后吗"
+        }
+      ]
+    }
+  },
+  "hash": {
+    "single": "61a2cdb55f1f39dbf5d15dca850dbfeef9c94d44d3b0d961589db07fd1538f6a",
+    "batch_item": "ad5391c3fa185c0a73555ed17ee04a60b15ed7741b2e07ce1b65548563ee88d4",
+    "learn": "d9eada67c94125d948051c1ed4dfea6e79e5c1366d381d8b7b404c635262c156",
+    "next": "f11446e4edbd79d27f0ad7952052611a5ddfc992a6c555c590038ea2cace8849",
+    "generate": "4da16c58086d7e9539956402f427ebf124c49337a8129d5fef7ad418d4882e66"
+  },
+  "catalog": {
+    "core": [
+      "工作",
+      "日常",
+      "社交",
+      "旅行",
+      "学习",
+      "兴趣"
+    ],
+    "extra": [
+      "健康",
+      "公共事务"
+    ],
+    "auto": "",
+    "alias": {
+      "旅游": "旅行"
+    }
+  },
+  "cases": [
+    {
+      "scene": "工作 / 项目协作",
+      "intent": "拒绝额外安排",
+      "term": "turn down",
+      "meaning": "拒绝"
+    },
+    {
+      "scene": "社交 / 朋友聚会",
+      "intent": "婉拒邀请",
+      "term": "turn down",
+      "meaning": "拒绝"
+    },
+    {
+      "scene": "日常 / 居家生活",
+      "intent": "请求调低音量",
+      "term": "turn down",
+      "meaning": "调低音量"
+    }
+  ],
+  "errors": {
+    "disabled": 403,
+    "foreign": 404,
+    "changed": 409,
+    "invalid": 422
+  },
+  "no_group": {
+    "group": null,
+    "remaining": 0,
+    "next_due_on": null
+  },
+  "new_assignment": {
+    "mode": "create"
+  },
+  "existing_assignment": {
+    "mode": "reuse",
+    "scene_id": "s1",
+    "intent_id": "i1",
+    "scene_version": "1111111111111111111111111111111111111111111111111111111111111111",
+    "ref_version": "2222222222222222222222222222222222222222222222222222222222222222"
+  }
+}

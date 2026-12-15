@@ -23,6 +23,8 @@ router = APIRouter(prefix="/api/v1/review")
 
 
 class StartGroup(Prepare):
+    intent_id: str | None = Field(default=None, min_length=1, max_length=36, exclude_if=lambda v: v is None)
+    direct_only: bool = Field(default=False, strict=True, exclude_if=lambda v: not v)
     bank_id: str | None = Field(default=None, min_length=1, max_length=36)
     mode: Literal["new", "review", "mixed"] | None = None
     scene_id: str | None = Field(default=None, min_length=1, max_length=36)
@@ -81,13 +83,14 @@ def home(db: GroupSession, scene_id: str | None = None):
 
 
 @router.get("/summary")
-def summary(db: GroupSession, scene_id: str | None = None):
+def summary(db: GroupSession, scene_id: str | None = None, intent_id: str | None = None):
     at = review_routes.now()
     choices = groups.scenes(db)
-    selected = groups.scope(db, scene_id)
+    selected = groups.scope(db, scene_id, iid=intent_id)
     active = groups.active(db, at)
     return dict(
         scene_id=scene_id,
+        **({"intent_id":intent_id} if intent_id else {}),
         scenes=choices,
         group_size=groups.size(db),
         active=groups.snapshot(db, active, at, brief=True) if active else None,
@@ -121,8 +124,11 @@ def start(payload: StartGroup, db: GroupSession):
     return dict(
         group=None,
         reason="no_candidates",
+        **({"intent_id":ref["intent_id"]} if ref.get("intent_id") else {}),
         **groups.summary(
-            db, groups.scope(db, ref["scene_id"], ref.get("bank_id")), study_day(at), ref.get("mode", "mixed")
+            db, groups.scope(db, ref["scene_id"], ref.get("bank_id"), existing=True,
+                             iid=ref.get("intent_id"),direct=ref.get("direct_only",False)),
+            study_day(at), ref.get("mode", "mixed")
         ),
     )
 

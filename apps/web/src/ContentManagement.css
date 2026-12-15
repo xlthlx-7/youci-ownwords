@@ -1,0 +1,21 @@
+.content-tabs,.content-filters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.content-tabs a,.content-filters label,.content-filters select {
+ display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;min-width:0;padding:0 12px;
+ color:#405c80;border:1px solid #e1ebf6;border-radius:14px;background:white;font-size:15px
+}
+.content-tabs a {font-weight:570;border-radius:24px;padding:0 5px}
+.content-tabs a[aria-current] {background:#205df1;color:white;border-color:transparent}
+.content-materials {min-width:0;overflow-wrap:anywhere}
+.content-filters {margin-bottom:4px}
+.content-filters label {grid-column:1/-1;color:#647fa0}
+.content-filters label:focus-within {outline:2px solid #79aafa}
+.content-filters label input {min-width:0;width:100%;padding:0;outline:none;box-shadow:none;border:0;font-size:16px}
+.content-filters select {width:100%;font-size:16px}
+.content-summary {display:flex;align-items:center;justify-content:space-between;min-height:46px}
+.content-summary .text-link {display:flex;align-items:center;gap:5px;min-height:44px;font-size:15px}
+.content-materials .scene-expression-row {padding:15px 16px;border:1px solid #e7eff8;background:white;border-radius:18px;margin-bottom:10px}
+.content-materials .scene-expression-preview {font-size:16px;color:#455d80}
+.content-materials .scene-expression-footer {display:flex;justify-content:space-between;gap:6px}
+.content-materials .scene-expression-footer span:first-child {white-space:nowrap}
+.content-materials .scene-expression-footer span:last-child {max-width:80%}
+@media(max-width:360px){.content-tabs a {font-size:14px;gap:4px}}

@@ -59,6 +59,9 @@ def apply_fields(db: Session, expression: Expression, payload: ExpressionFields)
     expression.original_text = payload.original_text
     expression.learning_support = payload.learning_support.model_dump() if payload.learning_support else None
     expression.tags = attach_named(db, payload.tags, Tag)
+    if getattr(payload, 'classification', None):
+        parents = {name.split(' / ')[0] for name in payload.scenes if ' / ' in name}
+        attach_named(db, sorted(parents), Scene)
     expression.scenes = attach_named(db, payload.scenes, Scene)
     expression.words = attach_named(db, payload.words, Word)
     for word in expression.words:

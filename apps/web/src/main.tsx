@@ -19,9 +19,12 @@ import {TagManager} from './TagManager';
 import {Icon} from './Icon';
 import type {IconName} from './Icon';
 import {ErrorBox,PageTitle,Empty,ExpressionCard} from './UI';
-import {Home} from './Home';
-import {Library} from './Library';
-import {Settings} from './Settings';
+import {StudyHome} from './home/StudyHome';
+const Library=React.lazy(()=>import('./Library').then(m=>({default:m.Library})));
+import {IntentFeatures} from './intent/features';
+const ContentManagement=React.lazy(()=>import('./ContentManagement').then(m=>({default:m.ContentManagement})));
+const IntentLibrary=React.lazy(()=>import('./intent/IntentLibrary').then(m=>({default:m.IntentLibrary})));
+const Settings=React.lazy(()=>import('./Settings').then(m=>({default:m.Settings})));
 import {WordPractice} from './WordPractice';
 
 import {TrainingEnabled} from './review/VisibleTarget';
@@ -39,7 +42,6 @@ const LinkPractice=React.lazy(async()=>({default:(await import('./review/LinkPra
 const client=new QueryClient({defaultOptions:{queries:{retry:1,refetchOnWindowFocus:false},mutations:{retry:false}}});
 function go(path:string){window.location.hash=path}
 function useRoute(){const [route,setRoute]=useState(location.hash.slice(1)||'home');useEffect(()=>{const update=()=>setRoute(location.hash.slice(1)||'home');window.addEventListener('hashchange',update);return()=>window.removeEventListener('hashchange',update)},[]);return route}
-export function LegacyHome(){const list=useQuery({queryKey:['expressions','home'],queryFn:()=>api.list()});return <><PageTitle title="今天，想练什么？" description="把自己的故事，练成自己的英文"/><div className="entry-grid"><a className="entry word-entry" href="#new/word"><span className="entry-symbol">Aa</span><h2>词汇 / 词组练习</h2><p>从想用的表达，整理自己的例句。</p><span>创建词组材料</span></a><a className="entry scene-entry" href="#new/scene"><span className="entry-symbol">“ ”</span><h2>场景练习</h2><p>为面试、会议或留学准备表达。</p><span>创建场景材料</span></a></div><a className="custom-entry" href="#new/custom"><span aria-hidden>＋</span><div><strong>自定义练习</strong><p>粘贴中文、英文或混合内容，智能补齐。</p></div><span className="text-link">添加材料</span></a><div className="notice"><strong>从自己的内容开始</strong><p>先选场景与任务，由 AI 推荐词组、陪你聊聊，再整理为个人表达。也可以直接导入已有内容；保存后可开始四阶段渐进练习。</p></div><div className="section-heading"><h2>我的表达</h2><a href="#library/expressions">查看全部</a></div><ErrorBox error={list.error}/>{list.isPending?<p className="muted">正在读取本地材料……</p>:list.data?.items.length?<div className="material-grid">{list.data.items.slice(0,4).map(e=><ExpressionCard key={e.id} expression={e}/>)}</div>:!list.error?<Empty title="还没有自己的材料"><p>选一个场景聊聊自己，或粘贴已有内容。保存后重新打开，材料仍然在。</p></Empty>:null}<div className="section-heading"><h2>录音与转写验证</h2><span className="tag quiet">M0</span></div><div className="panel row"><div><strong>先试试你的麦克风</strong><p className="muted">可录音、回放或选择音频；云端转写需要额外配置。</p></div><a className="secondary button" href="#diagnostics">进入验证</a></div></>}
 export function LegacyLibrary({tab,filterId}:{tab:string;filterId?:string}) {
   const [search,setSearch]=useState(''),[offset,setOffset]=useState(0);
   const [sort,setSort]=useState('newest'),[wordOffset,setWordOffset]=useState(0),[scenePath,setScenePath]=useState('');
@@ -149,28 +151,40 @@ function App(){
  const account=useAccount();
  const route=useRoute(),[section,sub,id,arg,word]=route.split('/');
  const system=useQuery({queryKey:['system'],queryFn:api.system});
+ const caps=system.data?.capabilities;
+ const v32=!!caps?.scene_library_v32;
+ const features={confirm:v32&&!!caps?.intent_confirmation,assist:v32&&!!caps?.intent_assist,practice:v32&&!!caps?.intent_practice};
  useLayoutEffect(()=>{window.scrollTo(0,0)},[route]);
  let screen:React.ReactNode;
  switch(section){
   case 'home':
-   screen=system.isPending?<p role="status">正在读取学习进度…</p>:<Home reviewEnabled={!!system.data?.capabilities?.link_review}/>;
+   screen=system.isPending?<p role="status">正在读取学习进度…</p>:<StudyHome/>;
    break;
   case 'wordbanks':
    screen=<WordBanks key={route} id={sub} initialWord={decodedWord(id)}/>;
    break;
   case 'settings':
    if(sub==='wordbanks')screen=<Redirect to={id?'wordbanks/'+id:'wordbanks'}/>;
+   else if(sub==='content')screen=system.isPending?<p role="status">正在读取设置…</p>:v32?
+    <React.Suspense fallback={<p>正在读取内容…</p>}><ContentManagement view={id} tag={decodedWord(arg)}/></React.Suspense>:<Redirect to="settings"/>;
    else if(sub==='services')screen=!account.enabled||account.user?.is_admin?<React.Suspense fallback={<p>正在读取服务设置…</p>}><ServiceSettings/></React.Suspense>:<><PageTitle title="AI 与语音服务" backHref="#settings" backLabel="返回设置"/><Empty title="公共服务由管理员配置"/></>;
    else if((sub==='paused'||sub==='archived')&&system.data?.capabilities?.review_groups)
     screen=<><PageTitle title={sub==='paused'?'已暂停的用法':'已归档的用法'} backHref="#settings" backLabel="返回设置"/>
      <UsageList key={sub} scope={{status:sub}}/></>;
    else if(sub==='accounts')screen=<AccountManagement/>;
    else if(sub==='password')screen=<PasswordSettings/>;
-   else screen=<Settings/>;
+   else screen=<React.Suspense fallback={<p>正在读取设置…</p>}><Settings/></React.Suspense>;
    break;
   case 'library':
    if(sub==='words')screen=id?<LegacyWordLink key={id} id={id}/>:<Redirect to="wordbanks"/>;
-   else if(sub==='scenes')screen=<Library key={route} tab="scenes" filterId={id} direct={arg==='direct'}/>;
+   else if(system.isPending)screen=<p role="status">正在读取场景库…</p>;
+   else if(v32&&sub==='scenes'&&id==='unclassified')
+    screen=<React.Suspense fallback={<p>正在读取表达…</p>}><ContentManagement library/></React.Suspense>;
+   else if(v32&&['scenes','category','scene','intent','saved'].includes(sub))
+    screen=<React.Suspense fallback={<p>正在读取场景库…</p>}><IntentLibrary section={sub} id={decodedWord(id)} arg={arg}/></React.Suspense>;
+   else if(v32&&['manage','expressions','tags'].includes(sub))screen=<Redirect to={sub==='tags'?'settings/content/tags':'settings/content'}/>;
+   else if(['manage','expressions','tags'].includes(sub))screen=<React.Suspense fallback={<p>正在读取表达…</p>}><Library key={route} tab="scenes"/></React.Suspense>;
+   else if(sub==='scenes')screen=<React.Suspense fallback={<p>正在读取表达…</p>}><Library key={route} tab="scenes" filterId={id} direct={arg==='direct'}/></React.Suspense>;
    else screen=<Redirect to="library/scenes"/>;
    break;
   case 'expression':
@@ -218,17 +232,17 @@ function App(){
   section==='settings'&&sub==='wordbanks'||section==='library'&&sub==='words'?'wordbanks':section;
  const linkMode=!!system.data?.capabilities?.link_confirmation;
  const links=navigation.map(({section,path,label,icon})=><a key={path} href={'#'+path} className={active===section?'active':undefined}
-  aria-current={active===section?'page':undefined}><span className="nav-icon"><Icon name={icon}/></span>{linkMode&&section==='wordbanks'?'语块库':label}</a>);
+  aria-current={active===section?'page':undefined}><span className="nav-icon"><Icon name={icon}/></span>{linkMode&&section==='wordbanks'?'语块库':v32&&section==='library'?'场景库':label}</a>);
  const fallback=<><PageTitle title="页面不存在" backHref="#home" backLabel="返回首页"/><Empty title="找不到这个页面"><a href="#home">返回首页</a></Empty></>;
  return <>
   <header className="app-header"><a href="#home" className="brand">有词 <span>· OwnWords</span></a>
    <span className="local-badge">{system.data?.mobile_network==='server'?'个人服务':system.data?.mobile_access?'连接电脑':'本地运行'}</span>
   </header>
   <div className="layout">
-   <aside className="sidebar"><p className="slogan">把自己的故事，<br/>练成自己的英文</p><nav aria-label="主导航">{links}</nav>
+   <aside className="sidebar">{section!=='home'&&<p className="slogan">把自己的故事，<br/>练成自己的英文</p>}<nav aria-label="主导航">{links}</nav>
     <div className="sidebar-status"><span className="status-dot"/>{system.isError?'后端连接失败':system.data?(system.data.mobile_network==='server'?'服务器已连接':'本地数据服务已连接'):'正在连接服务'}</div>
    </aside>
-   <main className="main-content" key={route}><LinkMode.Provider value={linkMode}><TrainingEnabled.Provider value={!!system.data?.capabilities?.link_training}><GroupsEnabled.Provider value={!!system.data?.capabilities?.review_groups}>{screen||fallback}</GroupsEnabled.Provider></TrainingEnabled.Provider></LinkMode.Provider></main>
+   <main className="main-content" key={route}><LinkMode.Provider value={linkMode}><TrainingEnabled.Provider value={!!system.data?.capabilities?.link_training}><GroupsEnabled.Provider value={!!system.data?.capabilities?.review_groups}><IntentFeatures.Provider value={features}>{screen||fallback}</IntentFeatures.Provider></GroupsEnabled.Provider></TrainingEnabled.Provider></LinkMode.Provider></main>
   </div>
   <nav className="mobile-nav" aria-label="底部导航">{links}</nav>
  </>;

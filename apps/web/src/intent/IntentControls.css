@@ -1,0 +1,22 @@
+.intent-controls .lesson-row {margin-top:0}
+.intent-summary,.intent-suggestion,.lesson-page .intent-empty {display:grid;gap:6px;background:#f2f7ff;border-radius:17px;padding:14px;margin-top:11px;overflow-wrap:anywhere}
+.intent-summary small,.intent-summary p,.intent-empty small {display:block;color:#526d91;font-size:14px;line-height:1.55}
+.intent-summary>div {display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.intent-summary strong {font-size:17px;line-height:1.5}
+.intent-summary span {padding:4px 8px;background:#def6f1;color:#007260;font-size:12px;border-radius:9px;white-space:nowrap}
+.lesson-page .intent-empty {border:0;width:100%;grid-template-columns:minmax(0,1fr) 23px;text-align:left;align-items:center;font-size:16px;font-weight:600;color:#193861}
+.intent-empty small {font-weight:400;margin-top:5px}
+.intent-suggestion button,.intent-editor button {color:#1756d3;background:none;font-size:15px;font-weight:560}
+.intent-editor {display:grid;gap:10px;line-height:1.5;color:#112849;padding-top:3px}
+.intent-editor label {display:grid;gap:7px;font-size:15px;font-weight:590}
+.intent-editor input:not([type=checkbox]) {width:100%;padding:11px 13px;background:#f2f6fc;border-radius:14px;border:1px solid #dce7f6;min-height:46px;font:inherit;font-size:16px;font-weight:440}
+.intent-editor small {color:#526d91;display:block;font-size:13px;font-weight:400}
+.intent-editor .intent-choice {display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;border:1px solid #e1ebf8;color:#112849;padding:12px;border-radius:14px;min-height:46px;overflow-wrap:anywhere}
+.intent-choice .icon {flex:none;color:#205df1}
+.intent-editor .intent-choice[aria-pressed=true] {background:#eaf1ff;border-color:#6093f6}
+.intent-picked {display:grid;gap:11px;padding:12px;background:#f5f9ff;border-radius:14px;overflow-wrap:anywhere}
+.intent-picked label {display:flex;align-items:center;min-height:36px}
+.intent-apply {position:sticky;bottom:0;padding:10px 0 3px;background:white;display:grid;gap:10px;grid-template-columns:1fr 2fr;box-shadow:0 -10px 20px #ffffffdf}
+.intent-apply button {border-radius:24px;min-height:46px;background:#eef5ff}
+.intent-apply button:last-child {background:#205df1;color:white}
+.intent-apply button:disabled {opacity:.48}

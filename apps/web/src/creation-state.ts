@@ -4,7 +4,7 @@ export interface Message {role:'user'|'assistant';content:string}
 export interface WordChoice {text:string;meaning_zh:string;reason_zh:string}
 export type Operation='tasks'|'words'|'chat'|'generate'|'complete';
 export interface AiInput {client_request_id:string;source:Source;scene:string;task:string;target:string;length:'sentence'|'paragraph';original_text:string;messages:Message[]}
-export interface Proposal {status:'ready'|'needs_input';missing_information:string[];warnings:string[];material:Omit<ExpressionInput,'source'|'original_text'>|null}
+export interface Proposal {suggestion?:import('./intent/api').Suggestion;status:'ready'|'needs_input';missing_information:string[];warnings:string[];material:Omit<ExpressionInput,'source'|'original_text'>|null}
 export interface ChatReply {reply:string;ready_to_generate:boolean;missing_information:string[]}
 export interface Workflow {
   version:1; id:string; step:'context'|'words'|'chat'|'import'|'review';scene:string;task:string;target:string;length:'sentence'|'paragraph';

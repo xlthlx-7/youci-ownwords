@@ -231,6 +231,7 @@ def create(db, payload, at):
 def advance(db, group, payload, at):
     items, targets = refresh(db, group, at)
     item = current(items)
+    result = {"id": group.id}
     if group.status != "active" or group.revision != payload.revision or not item:
         problem(409, "LEARNING_CHANGED", "这组新词已更新，请同步进度后继续")
     if payload.action == "end":
@@ -244,13 +245,15 @@ def advance(db, group, payload, at):
         elif payload.action == "next" and item.state == "practice":
             item.state = "done"
         elif payload.action == "confirm" and item.state == "pending":
-            confirm(db, group, item, targets[item.term_key, item.gloss_key], payload)
+            summary = confirm(db, group, item, targets[item.term_key, item.gloss_key], payload)
+            if "confirmation" in summary:
+                result["confirmation"] = summary["confirmation"]
         else:
             problem(409, "LEARNING_STEP_CHANGED", "当前步骤已变化，请同步进度")
     group.revision += 1
     finish_if_ready(group, items, at)
     db.flush()
-    return {"id": group.id}
+    return result
 
 
 def confirm(db, group, item, target, payload):
@@ -278,9 +281,10 @@ def confirm(db, group, item, target, payload):
     with db.no_autoflush:
         apply_fields(db, expression, material)
     db.flush()
-    confirm_links(db, expression, material.confirmed_links)
+    summary = confirm_links(db, expression, material.confirmed_links, assignment=material.classification)
     (reference,) = expression_links(db, expression.id)
     item.link_id = reference["link_id"]
     item.example_id = reference["example_id"]
     item.unit_id = reference["unit_id"]
-    item.state = "practice" if payload.practice_now else "done"
+    item.state = "practice" if payload.practice_now and reference["status"] in ("active", "pending") else "done"
+    return summary

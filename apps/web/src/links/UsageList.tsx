@@ -23,17 +23,19 @@ function UsageRow({link,fromWord,showGloss}:{link:Usage;fromWord:boolean;showGlo
  const change=useMutation({mutationFn:()=>linkApi.change(link),onSettled:()=>refreshMaterialViews(cache)});
  const canPractice=useContext(TrainingEnabled)&&['pending','active'].includes(link.status);
  const paused=link.status==='paused';
+ const removed=link.scene_removed||detail.data?.scene_removed;
  return <li>
   {showGloss&&<h4><VisibleTarget ids={[link.id]} source="detail">{link.word}</VisibleTarget> · {link.gloss_zh}</h4>}
   <button type="button" className="usage-row" aria-expanded={open} onClick={()=>setOpen(!open)}>
    <span><strong>{fromWord?link.scene:<VisibleTarget ids={[link.id]} source="detail">{link.word}</VisibleTarget>}</strong>{!fromWord&&' · '+link.gloss_zh}{!fromWord&&(paused||link.status==='archived')&&' · '+link.scene}
     <small>{link.intent_zh}</small></span>
-   <span>{states[link.status]}<small>{link.example_count} 条例句 {open?'⌃':'⌄'}</small></span>
+   <span>{removed?'场景已删除':states[link.status]}<small>{link.example_count} 条例句 {open?'⌃':'⌄'}</small></span>
   </button>
   {open&&<div className="usage-content">
-   <a className="text-link" href={fromWord?'#library/scenes/'+link.scene_id:'#library/words/'+link.word_id}>
-    {fromWord?'查看场景 · '+link.scene:'查看语块 · '+link.word}</a>
-   {link.due_on&&<p>下次复习　{link.due_on}{paused?'（暂停中）':''}</p>}
+   {(!removed||!fromWord)&&<a className="text-link" href={fromWord?'#library/scenes/'+link.scene_id:'#library/words/'+link.word_id}>
+    {fromWord?'查看场景 · '+link.scene:'查看语块 · '+link.word}</a>}
+   {removed&&<p className="small">原场景已删除，历史成绩保留。这条用法不再参加复习。</p>}
+   {!removed&&link.due_on&&<p>下次复习　{link.due_on}{paused?'（暂停中）':''}</p>}
    {detail.isPending&&<p role="status">正在读取例句…</p>}
    <ErrorBox error={detail.error||change.error}/>
    {detail.data?.examples.map((example,i)=><article key={example.unit_id+'-'+i}>
@@ -44,9 +46,9 @@ function UsageRow({link,fromWord,showGloss}:{link:Usage;fromWord:boolean;showGlo
     <a className="text-link" href={'#train/'+example.expression_id+'/'+example.unit_id}>练原句</a>
    </article>)}
    <Pages page={page} total={link.example_count} onChange={setPage}/>
-   {(canPractice||link.status==='archived'||paused)&&<UsageHistory linkId={link.id}/>}
-   {paused&&!link.example_count&&<p className="small">暂无有效例句。请在表达中补充同一场景、意图和义项的例句后恢复。</p>}
-   {link.status!=='archived'&&<button type="button" className="text-button" disabled={change.isPending||(paused&&!link.example_count)}
+   {(canPractice||link.status==='archived'||paused)&&<UsageHistory linkId={link.id} readOnly={removed}/>}
+   {!removed&&paused&&!link.example_count&&<p className="small">暂无有效例句。请在表达中补充同一场景、意图和义项的例句后恢复。</p>}
+   {!removed&&link.status!=='archived'&&<button type="button" className="text-button" disabled={change.isPending||(paused&&!link.example_count)}
      onClick={()=>change.mutate()}>{paused?'恢复用法':'暂停用法'}</button>}
   </div>}
  </li>;

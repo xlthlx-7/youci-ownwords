@@ -3,6 +3,10 @@ import {afterEach,it,expect,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {Library} from './Library';
+import {ContentManagement} from './ContentManagement';
+import {UsageList} from './links/UsageList';
+import {linkApi} from './links/usage';
+import {reviewApi} from './review/api';
 import {api} from './api';
 import type {Expression} from './api';
 
@@ -130,4 +134,45 @@ it('pages previews by 20 and clears the offset for a new filter',async()=>{
  fireEvent.click(screen.getByRole('button',{name:'主动担责'}));
  await screen.findByRole('link',{name:'首页材料'});
  expect(api.previews).toHaveBeenCalledWith('','',0,'工作 / 项目讨论','t');
+});
+
+it('manages all expressions from settings and drops the selection on filter changes',async()=>{
+ setup();
+ const first=material('e','跨场景的一条表达',5);
+ const other=material('missing','待分类',3);
+ vi.mocked(api.previews).mockResolvedValue({total:1,items:[first]});
+ vi.spyOn(api,'unclassified').mockResolvedValue({total:1,items:[other]});
+ render(<QueryClientProvider client={new QueryClient()}><ContentManagement/></QueryClientProvider>);
+ expect(await screen.findByRole('link',{name:first.title})).toBeTruthy();
+ expect(api.previews).toHaveBeenCalledWith('','',0,'','');
+ expect(screen.getByRole('link',{name:'管理标签'}).getAttribute('href')).toBe('#settings/content/tags');
+ expect(screen.queryByRole('button',{name:'管理场景与标签'})).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'批量选择'}));
+ fireEvent.click(screen.getByRole('checkbox',{name:'全选本页'}));
+ expect(screen.getByText('已选 1 份')).toBeTruthy();
+ fireEvent.change(screen.getByRole('combobox',{name:'筛选场景'}),{target:{value:'scene:工作 / 项目讨论'}});
+ await waitFor(()=>expect(api.previews).toHaveBeenCalledWith('','',0,'工作 / 项目讨论',''));
+ expect(screen.queryByRole('checkbox')).toBeNull();
+ fireEvent.change(screen.getByRole('combobox',{name:'筛选标签'}),{target:{value:'t'}});
+ await waitFor(()=>expect(api.previews).toHaveBeenCalledWith('','',0,'工作 / 项目讨论','t'));
+ fireEvent.change(screen.getByRole('combobox',{name:'筛选场景'}),{target:{value:'unclassified'}});
+ expect(await screen.findByRole('link',{name:other.title})).toBeTruthy();
+ expect((screen.getByRole('combobox',{name:'筛选标签'}) as HTMLSelectElement).disabled).toBe(true);
+ expect(api.unclassified).toHaveBeenCalledWith('',0);
+});
+
+it('retains practice history for a removed scene without offering an invalid path or resume action',async()=>{
+ const removed={id:'l',revision:3,scene:'原场景',scene_id:'s',word_id:'w',word:'test',sense_id:'sense',gloss_zh:'测试',
+  example_count:0,scene_removed:true,status:'paused' as const,intent_zh:'请求确认',due_on:null};
+ vi.spyOn(linkApi,'list').mockResolvedValue({items:[removed],total:1});
+ vi.spyOn(linkApi,'detail').mockResolvedValue({...removed,examples:[]});
+ vi.spyOn(reviewApi,'history').mockResolvedValue({more:false,items:[{
+  practice_id:'p',example_id:'ex',study_day:'2026-12-15',outcome:'forgot',mode:'guided',
+ }]});
+ render(<QueryClientProvider client={new QueryClient()}><UsageList scope={{word_id:'w'}}/></QueryClientProvider>);
+ fireEvent.click(await screen.findByRole('button',{name:/场景已删除/}));
+ fireEvent.click(screen.getByRole('button',{name:'练习记录'}));
+ expect((await screen.findByText('2026-12-15 · 这次没想起来')).closest('a')).toBeNull();
+ expect(screen.queryByRole('link',{name:/查看场景/})).toBeNull();
+ expect(screen.queryByRole('button',{name:'恢复用法'})).toBeNull();
 });

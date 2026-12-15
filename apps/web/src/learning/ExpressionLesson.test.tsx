@@ -37,7 +37,7 @@ it('preserves the same confirmation on retry, restores only the active owner, an
  const save=vi.fn().mockRejectedValueOnce(new ApiError(0,'offline','网络中断')).mockResolvedValueOnce(undefined);
  const mount=show({save});
  write('说说你的情况','把会议推迟半小时');
- click('工作');click('旅游');click('用这个场景');
+ click('工作');click('旅行');click('用这个场景');
  click('手动填写双语表达');
  write('英文','Could we push back our trip?');
  write('中文','可以推迟旅行吗？');
@@ -55,7 +55,7 @@ it('preserves the same confirmation on retry, restores only the active owner, an
  const data=save.mock.calls[0][0];
  expect(save.mock.calls[1][0]).toEqual(data);
  expect(data.practice_now).toBe(false);
- expect(data.expression.confirmed_links[0]).toMatchObject({word:'push back',scene:'旅游',gloss_zh:'推迟',start_char:9,end_char:18});
+ expect(data.expression.confirmed_links[0]).toMatchObject({word:'push back',scene:'旅行',gloss_zh:'推迟',start_char:9,end_char:18});
  expect(context.scene).toBe('工作');
  expect(localStorage.getItem('ownwords:user:userA:'+state.draftPrefix+'word1')).toBeNull();
 });

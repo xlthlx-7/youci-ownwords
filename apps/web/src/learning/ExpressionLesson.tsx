@@ -1,5 +1,7 @@
-import {useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {useMutation,useQuery} from '@tanstack/react-query';
+import {sceneTopics as topics} from './sceneCatalog';
+import {IntentFeatures} from '../intent/api';
+import {useContext,useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,ApiError} from '../api';
 import {useAccountStorage} from '../account-context';
 import {Icon} from '../Icon';
@@ -18,12 +20,9 @@ type Props={
  save:(data:Save)=>Promise<void>;skip?:()=>void;sync?:()=>void;
 };
 type Action='ideas'|'more'|'ai'|'compose'|'practice'|'later'|'only';
-const topics=(name:string)=>/工作|会议|上班|同事|周会/.test(name)?
- ['调整会议时间','同步进度','说明遇到的困难','请同事帮忙','讨论下一步','提出不同意见']:
- /旅游|旅行|机场|酒店/.test(name)?['更改行程','询问路线','确认预订','办理入住','购买车票','请求帮助']:
- ['约个时间','介绍近况','说说自己的喜好','请朋友帮忙','分享计划','解释原因'];
-
 export function ExpressionLesson({context,draftId,group,save,skip,sync,locked=false}:Props){
+ const features=useContext(IntentFeatures);
+ const cache=useQueryClient();
  const storage=useAccountStorage();
  const key=draftPrefix+draftId;
  const [draft,setDraft]=useState<Draft>(()=>{
@@ -34,6 +33,9 @@ export function ExpressionLesson({context,draftId,group,save,skip,sync,locked=fa
   }catch{/* An unreadable draft cannot change the server-side step. */}
   return initialDraft(context);
  });
+ const alive=useRef(true);
+ const editNumber=useRef(draft.editNumber||0);
+ useEffect(()=>{alive.current=true;return ()=>{alive.current=false}},[]);
  const {target,bankId}=context;
  const [storageError,setStorageError]=useState(false);
  const [recording,setRecording]=useState(false);
@@ -53,7 +55,17 @@ export function ExpressionLesson({context,draftId,group,save,skip,sync,locked=fa
   catch{setStorageError(true);return false}
  }
  function patch(change:Partial<Draft>){
-  const next={...draft,...change,saveKey:crypto.randomUUID()};
+  if(!alive.current||draft.pendingSave)return;
+  const changed=change.idea!==undefined&&change.idea!==draft.idea||change.scene!==undefined&&change.scene!==draft.scene
+   ||change.focus!==undefined&&JSON.stringify(change.focus)!==JSON.stringify(draft.focus);
+  const reset=changed&&change.stage!=='confirm';
+  // JSON storage removes object identity. Compare the explicit entry reference after reload.
+  const selected=draft.selection?.classification;
+  const original=draft.context.preset?.classification;
+  const preset=selected?.mode==='reuse'&&original?.mode==='reuse'&&selected.intent_id===original.intent_id
+   &&selected.scene_id===original.scene_id&&(change.scene??draft.scene)===draft.context.scene?draft.context.preset:undefined;
+  const next={...draft,...change,saveKey:crypto.randomUUID(),editNumber:++editNumber.current,
+   ...(reset?{suggestion:undefined,selection:preset,task:undefined,intent:preset?.label||'',reviewScene:'',anchor:''}:{})};
   setDraft(next);store(next);
   if(!action.isPending)action.reset();
  }
@@ -87,20 +99,45 @@ export function ExpressionLesson({context,draftId,group,save,skip,sync,locked=fa
    return;
   }
   if(kind==='compose'){
-   const proposal=await compose(draft,question);
+   const revision=editNumber.current;
+   const proposal=await compose(draft,question,features.assist);
+   if(!alive.current||revision!==editNumber.current)return;
    if(!proposal.material){
     if(draft.followUp)throw new Error('信息还不够，请补充细节或手动填写双语表达。');
     patch({stage:'input',followUp:proposal.missing_information[0]||'可以补充一个细节吗？'});
-   }else patch(reviewDraft(draft,proposal));
+   }else patch(reviewDraft(draft,proposal,features.confirm));
    return;
   }
-  const expression=saveMaterial(draft,kind==='only');
-  // The persisted request key remains stable across reloads until the user edits this draft.
-  await save({expression,practice_now:kind==='practice',client_request_id:draft.saveKey});
+  if(!features.confirm&&draft.selection&&kind!=='only'&&!draft.pendingSave)
+   throw new Error('意图确认暂未开放，已保留草稿。');
+  const payload=draft.pendingSave||{
+   expression:saveMaterial(draft,kind==='only',features.confirm),practice_now:kind==='practice',client_request_id:draft.saveKey,
+   ...(group&&context.itemId?{item_id:context.itemId,revision:group.revision}:{}),
+  };
+  // Until the server returns a definite result, retry exactly the same payload and request key.
+  const pending={...draft,pendingSave:payload};
+  store(pending);setDraft(pending);
+  try{await save(payload)}
+  catch(error){
+   if(error instanceof ApiError&&error.status>=400&&error.status<500){
+    const stale=draft.selection&&['SCENE_NOT_FOUND','INTENT_NOT_FOUND','SCENE_CHANGED','INTENT_STALE','INTENT_TERM_CONFLICT'].includes(error.code);
+    if(stale){
+     void cache.invalidateQueries({queryKey:['names','scenes']});
+     void cache.invalidateQueries({queryKey:['scene-library']});
+    }
+    const again={...draft,pendingSave:undefined,...(stale?{
+     selection:undefined,suggestion:undefined,saveKey:crypto.randomUUID(),
+     reviewScene:['SCENE_CHANGED','SCENE_NOT_FOUND'].includes(error.code)?'':draft.reviewScene,
+    }:{})};
+    if(alive.current)setDraft(again);
+    store(again);
+   }
+   throw error;
+  }
   try{if(JSON.parse(storage.getItem(key)||'null')?.saveKey===draft.saveKey)storage.removeItem(key)}catch{/* The server has already accepted the request. */}
  }});
  const waiting=action.isPending||refreshQuestion.isPending||locked;
- const busy=waiting||recording;
+ const busy=waiting||recording||!!draft.pendingSave;
  function changeScene(value:string){
   setQuestionError(false);setPromptIndex(0);
   patch({scene:value,reviewScene:'',question:'',followUp:'',hints:emptyHints});
@@ -112,7 +149,7 @@ export function ExpressionLesson({context,draftId,group,save,skip,sync,locked=fa
   else if(draft.stage==='choose')patch({stage:'input'});
   else if(!storageError||store(draft))location.hash='home';
  }
- const manual=()=>patch(reviewDraft(draft));
+ const manual=()=>patch(reviewDraft(draft,undefined,features.confirm));
  const title=draft.stage==='confirm'?'确认用法':word?'词汇新学':'场景新学';
  const buttons=<div className="lesson-links">
   {group&&<button onClick={exit} disabled={busy}>存草稿</button>}
@@ -133,6 +170,7 @@ export function ExpressionLesson({context,draftId,group,save,skip,sync,locked=fa
     </div></>:<>
     <Hero label={scene||'我的场景'} heading={draft.followUp||<>这一次，<br/>你想说什么？</>} art={/工作|会议|周会/.test(scene)?'meeting':'walk'}/>
     <SceneField value={draft.scene} disabled={busy} change={changeScene}/>
+    {features.confirm&&draft.selection&&<p className="lesson-note">已选意图 · {draft.selection.label}，确认用法时可以调整</p>}
     <div className="lesson-row"><h3>从一个话题开始</h3>
      <button disabled={busy} onClick={()=>setBatch(batch===0?3:0)}><Icon name="refresh"/>换一批</button></div>
     <div className="lesson-tags">{topics(scene).slice(batch,batch+3).map(t=><button key={t} disabled={busy} onClick={()=>{
@@ -163,7 +201,7 @@ export function ExpressionLesson({context,draftId,group,save,skip,sync,locked=fa
     <button disabled={busy} className="lesson-primary" onClick={ai?()=>action.mutate('compose'):manual}>
      {ai?draft.focus.length?'用选中的说法整理表达':'只整理表达':'手动填写双语表达'} <Icon name="arrow"/>
     </button>
-    {draft.focus.length>0&&<button className="lesson-text" disabled={busy} onClick={()=>patch(reviewDraft({...draft,focus:[],quotes:[]}))}>跳过选词，只保存表达</button>}
+    {draft.focus.length>0&&<button className="lesson-text" disabled={busy} onClick={()=>patch(reviewDraft({...draft,focus:[],quotes:[]},undefined,features.confirm))}>跳过选词，只保存表达</button>}
     {buttons}
    </div>
   </>}
@@ -180,6 +218,11 @@ export function ExpressionLesson({context,draftId,group,save,skip,sync,locked=fa
   {storageError&&<p className="error" role="alert">本机无法保存草稿，请不要关闭此页，填写后直接保存表达。</p>}
   <ErrorBox error={action.error}/>
   {action.isError&&action.error instanceof ApiError&&action.error.status===409&&sync&&<button className="lesson-text" onClick={sync}>同步本组进度</button>}
-  {action.isError&&action.error instanceof ApiError&&action.error.status===0&&<button className="lesson-text" disabled={busy} onClick={()=>action.mutate(action.variables)}>重试本次操作</button>}
+  {draft.pendingSave&&!action.isPending&&<div className="lesson-box" role="status">
+   <p>上次保存结果尚未确认。重试会核对同一次提交，保留原来的选择。</p>
+   <button type="button" className="lesson-primary" disabled={waiting} onClick={()=>action.mutate(draft.pendingSave?.practice_now?'practice':'later')}>重试本次操作</button>
+   <a className="lesson-text" href="#home">保留草稿，回到首页</a>
+  </div>}
+  {!draft.pendingSave&&action.isError&&action.error instanceof ApiError&&action.error.status===0&&<button className="lesson-text" disabled={busy} onClick={()=>action.mutate(action.variables)}>重试本次操作</button>}
  </LessonFrame>;
 }

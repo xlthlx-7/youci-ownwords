@@ -428,3 +428,13 @@ def test_mutated_material_blocks_judgement(app, web, use):
     with app.state.session_factory() as db:
         assert count(db, LinkDailyResult) == 0
         assert db.get(LinkAssessment, (p['practice_id'], 2)).outcome == 'invalidated'
+
+
+def test_exposure_at_open_survives_beijing_day_change(app,web,use):
+    link,clock=use
+    web.post(X,json=request(source='detail',link_ids=[link['link_id']])).raise_for_status()
+    prompt=start(web,link,'free')
+    clock[0]+=timedelta(days=1)
+    submit(app,web,prompt)
+    result=verify(app,web,prompt)
+    assert result['outcome']=='assisted' and not result['independent_streak']

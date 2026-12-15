@@ -1,4 +1,4 @@
-"""Loopback-only v3.1 preview, isolated from the app's normal database and credentials.
+"""Loopback-only v3.2 preview, isolated from the app's normal database and credentials.
 
 Build the web app first. Run with apps/api/.venv/bin/python scripts/preview-learning.py
 from the project root. Each port gets its own persistent, initially synthetic dataset.
@@ -187,7 +187,7 @@ def seed(app):
                             link_id=link.id,
                             example_id=target.example.id,
                             unit_id=target.example.unit_id,
-                            content_version=target.version,
+                            content_version=target.key()[3],
                             prompt_version=PROMPT_VERSION,
                             question=question,
                         )
@@ -237,6 +237,10 @@ def preview(port, folder):
         v3_review_enabled=True,
         v3_groups_enabled=True,
         v31_learning_enabled=True,
+        v32_scene_library_enabled=True,
+        v32_intent_confirmation_enabled=True,
+        v32_intent_assist_enabled=False,
+        v32_intent_practice_enabled=True,
         v3_semantic_enabled=False,
         v3_link_owners="",
         ios_app_enabled=False,

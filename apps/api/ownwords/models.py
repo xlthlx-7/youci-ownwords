@@ -36,6 +36,7 @@ class Scene(Base):
     owner_id: Mapped[str] = mapped_column(ForeignKey('owners.id'))
     name: Mapped[str] = mapped_column(String(40))
     normalized_name: Mapped[str] = mapped_column(String(80))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 class Word(Base):
     __tablename__ = 'words'
@@ -539,6 +540,7 @@ class ReviewGroup(Base):
         CheckConstraint("typeof(group_size)='integer' AND group_size BETWEEN 3 AND 10"),
         CheckConstraint("status IN ('active','completed','ended','expired')"),
         CheckConstraint("previous_group_id IS NULL OR previous_group_id<>id"),
+        Index("ux_review_group_exact_scene", "owner_id", "scene_id", "id", unique=True),
         Index('ux_review_active', 'owner_id', unique=True, sqlite_where=sql_text("status='active'")),
         Index('ux_review_successor','previous_group_id',unique=True,sqlite_where=sql_text('previous_group_id IS NOT NULL')),
         Index('ix_review_day','owner_id','study_day'),
@@ -547,6 +549,7 @@ class ReviewGroup(Base):
     owner_id: Mapped[str] = mapped_column(ForeignKey('owners.id'))
     client_request_id: Mapped[str] = mapped_column(String(80))
     scene_id: Mapped[str | None] = mapped_column(String(36))
+    direct_only: Mapped[bool] = mapped_column(default=False, server_default="0")
     bank_id: Mapped[str | None] = mapped_column(String(36))
     mode: Mapped[str] = mapped_column(String(8), default='mixed', server_default='mixed')
     previous_group_id: Mapped[str | None] = mapped_column(String(36))
@@ -640,3 +643,39 @@ class LearningGroupItem(Base):
     link_id: Mapped[str | None] = mapped_column(String(36))
     example_id: Mapped[str | None] = mapped_column(String(36))
     unit_id: Mapped[str | None] = mapped_column(String(36))
+
+
+class SceneIntentTerm(Base):
+    __tablename__ = "scene_intent_terms"
+    __table_args__ = (
+        ForeignKeyConstraint(["owner_id", "scene_id", "intent_id"],
+                             ["scene_intents.owner_id", "scene_intents.scene_id", "scene_intents.id"]),
+        CheckConstraint("length(trim(normalized_term)) > 0"),
+        CheckConstraint("length(trim(raw_term)) > 0"),
+        CheckConstraint("kind IN ('title', 'alias')"),
+        Index("ux_intent_term_title", "owner_id", "scene_id", "intent_id",
+              unique=True, sqlite_where=sql_text("kind = 'title'")),
+        Index("ix_intent_term_lookup", "owner_id", "scene_id", "intent_id"),
+    )
+    owner_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    scene_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    normalized_term: Mapped[str] = mapped_column(Text, primary_key=True)
+    intent_id: Mapped[str] = mapped_column(String(36))
+    raw_term: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)
+    confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ReviewGroupIntentScope(Base):
+    __tablename__ = "review_group_intent_scopes"
+    __table_args__ = (
+        ForeignKeyConstraint(["owner_id", "scene_id", "group_id"],
+                             ["review_groups.owner_id", "review_groups.scene_id", "review_groups.id"]),
+        ForeignKeyConstraint(["owner_id", "scene_id", "intent_id"],
+                             ["scene_intents.owner_id", "scene_intents.scene_id", "scene_intents.id"]),
+        Index("ix_group_scope_intent", "owner_id", "scene_id", "intent_id"),
+    )
+    group_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(36))
+    scene_id: Mapped[str] = mapped_column(String(36))
+    intent_id: Mapped[str] = mapped_column(String(36))

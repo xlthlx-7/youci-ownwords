@@ -34,3 +34,43 @@ it('only records visible English in an active tab and waits for the event before
  expect(flushed).toHaveBeenCalledTimes(1);
  view.unmount();
 });
+
+it('never treats a failed display as unseen and reuses the original key after a reload',async()=>{
+ const {DisplayQueue}=await import('./VisibleTarget');
+ const {scopedStorage}=await import('../account-context');
+ const show=vi.spyOn(reviewApi,'show').mockRejectedValue(new Error('offline'));
+ const store=scopedStorage('retry','session');
+ const queue=new DisplayQueue(store);
+ queue.show(['l1'],'detail');
+ await expect(queue.flush()).rejects.toMatchObject({code:'EXPOSURE_UNSYNCED'});
+ const key=show.mock.calls[0][2];
+ queue.stop();
+ const other=new DisplayQueue(scopedStorage('another','session'));
+ await other.flush();
+ expect(show).toHaveBeenCalledTimes(1);
+ show.mockResolvedValue(undefined);
+ const restored=new DisplayQueue(store);
+ await restored.flush();
+ expect(show.mock.calls[1].slice(0,3)).toEqual([['l1'],'detail',key]);
+ expect(store.getItem('ownwords:display-receipts')).toBeNull();
+});
+
+it('observes a still visible answer again on the next Beijing day',async()=>{
+ vi.useFakeTimers();
+ try{
+  vi.setSystemTime(new Date('2026-12-14T15:59:59Z'));
+  let intersect=()=>{};
+  vi.stubGlobal('IntersectionObserver',class {
+   constructor(cb:(entries:{isIntersecting:boolean;intersectionRatio:number}[])=>void){
+    intersect=()=>cb([{isIntersecting:true,intersectionRatio:1}]);
+   }
+   observe(){} disconnect(){}
+  });
+  const show=vi.spyOn(reviewApi,'show').mockResolvedValue(undefined);
+  render(<TrainingEnabled.Provider value><VisibleTarget ids={['one']} source="detail">example</VisibleTarget></TrainingEnabled.Provider>);
+  intersect();
+  await vi.advanceTimersByTimeAsync(1300);
+  expect(show).toHaveBeenCalledTimes(2);
+  expect(show.mock.calls[0][2]).not.toEqual(show.mock.calls[1][2]);
+ }finally{vi.useRealTimers()}
+});

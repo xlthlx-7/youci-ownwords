@@ -40,7 +40,7 @@ def stream_anchor(payload:AiInput,request:Request):
             if previous.status=='failed':problem(502,previous.error_code,previous.error_message)
             problem(409,'AI_IN_PROGRESS','上次生成尚未确认，请稍后恢复；不会自动重复调用')
         context['existing_tags']=list(db.scalars(select(Tag.name).where(Tag.owner_id==current_owner()).order_by(Tag.name).limit(100)))
-        context['existing_scenes']=list(db.scalars(select(Scene.name).where(Scene.owner_id==current_owner()).order_by(Scene.name).limit(100)))
+        context['existing_scenes']=list(db.scalars(select(Scene.name).where(Scene.owner_id==current_owner(), Scene.deleted_at.is_(None)).order_by(Scene.name).limit(100)))
         record=AiRequest(owner_id=current_owner(),client_request_id=payload.client_request_id,request_hash=digest,operation='anchor');db.add(record)
         try:db.commit()
         except IntegrityError:

@@ -1,3 +1,5 @@
+import {intentHref,libraryApi} from '../intent/api';
+import type {Receipt} from '../intent/api';
 import {useEffect,useLayoutEffect,useState} from 'react';
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import {api} from '../api';
@@ -30,10 +32,20 @@ export function LearningSession({kind,id,arg}:{kind:string;id?:string;arg?:strin
   if(restored.context.groupId)return <RestoreDraft draft={restored} id={id}/>;
   return <Standalone context={restored.context} id={id}/>;
  }
+ if(kind==='intent'&&id&&arg)return <FromIntent sid={id} iid={arg}/>;
  if(kind==='scene')return <Standalone context={{scene:id||''}} id={'scene:'+encodeURIComponent(id||'')}/>;
  if(kind==='word'&&id&&!arg)return <EnterMeaning term={id}/>;
  if(kind==='word'&&id&&arg)return <Standalone context={{scene:'',target:{text:id,meaning:arg}}} id={'word:'+JSON.stringify([id,arg])}/>;
  return <p>这份草稿已保存或不在本机。<a className="text-link" href="#home">返回首页</a></p>;
+}
+
+function FromIntent({sid,iid}:{sid:string;iid:string}){
+ const info=useQuery({queryKey:['scene-library','prefill',sid,iid],queryFn:()=>libraryApi.intent(sid,iid),retry:false,refetchOnMount:'always'});
+ if(info.error)return <><ErrorBox error={info.error}/><a href="#library/scenes">回到场景库</a></>;
+ if(!info.data||!info.isFetchedAfterMount)return <p role="status">正在核对表达意图…</p>;
+ const {scene,intent}=info.data;
+ return <Standalone context={{scene:scene.name,preset:{scene:scene.name,label:intent.label,classification:intent.classification}}}
+   id={'intent:'+sid+':'+iid}/>;
 }
 
 function EnterMeaning({term}:{term:string}){
@@ -96,12 +108,14 @@ function Standalone({context,id}:{context:Context;id:string}){
   <Hero label={saved.scenes[0]?.name||'我的表达'} heading="表达已保存" detail={saved.title} art="call"/>
   {latest.isError&&<button className="lesson-text" onClick={()=>void latest.refetch()}>暂时无法刷新练习状态，点击重试</button>}
   <div className="lesson-box">
+   {saved.confirmation?.items.some(i=>!i.created)&&<p role="status">已添加例句，原复习进度保留。</p>}
    {links.length?<p>新增 {saved.link_summary?.created??0} 项用法，复用 {saved.link_summary?.reused??0} 项。其他用法的进度保持不变。</p>:<p>这次只记录了表达，未加入练习。</p>}
    {links.map(l=> <p key={l.link_id}>{l.status==='pending'||l.status==='active'?
-    <a className="lesson-text" href={practiceHref(l.link_id,l.example_id)}>{l.word} · {l.status==='pending'?'待首练':'练习'} ›</a>:
+    <a className="lesson-text" href={practiceHref(l.link_id,l.example_id)}>{l.word} · {l.status==='pending'?'待首练':'补练'} ›</a>:
     <span>{l.word} · {l.status==='archived'?'已归档':'已暂停'}</span>}</p>)}
   </div>
-  <a href={'#expression/'+saved.id} className="lesson-primary">查看表达</a>
+  {saved.confirmation&&<a className="lesson-primary" href={intentHref(saved.confirmation.scene_id,saved.confirmation.intent_id)}>查看这个意图</a>}
+  <a href={'#expression/'+saved.id} className={saved.confirmation?'lesson-text':'lesson-primary'}>查看表达</a>
   <a className="lesson-text" href="#home">返回首页</a>
  </LessonFrame>;
 }
@@ -110,6 +124,7 @@ function GroupSession({id}:{id:string}){
  const cache=useQueryClient();
  const [busy,setBusy]=useState(false);
  const [feedback,setFeedback]=useState(false);
+ const [receipt,setReceipt]=useState<Receipt>();
  const [released,setReleased]=useState(0);
  const query=useQuery({queryKey:groupKey(id),queryFn:()=>learningApi.get(id),refetchOnMount:'always',refetchOnWindowFocus:true,retry:false});
  // Never launch practice from an earlier visit's cached cursor. Background refetches preserve an active recording.
@@ -117,7 +132,7 @@ function GroupSession({id}:{id:string}){
  useEffect(()=>{if(query.isFetchedAfterMount&&query.isSuccess)setSynced(true)},[query.isFetchedAfterMount,query.isSuccess]);
  const g=synced?query.data:undefined,item=g?.current;
  const update=(next:LearningGroup)=>{
-  setBusy(false);cache.setQueryData(groupKey(id),next);
+  setReceipt(next.confirmation);setBusy(false);cache.setQueryData(groupKey(id),next);
   void refreshMaterialViews(cache);
  };
  const sync=()=>{void query.refetch()};
@@ -130,11 +145,15 @@ function GroupSession({id}:{id:string}){
  useLayoutEffect(()=>{window.scrollTo(0,0)},[item?.id,item?.step,g?.status]);
  useEffect(()=>{setBusy(false);setFeedback(false)},[item?.id]);
  return <>
+  {receipt?.items.some(i=>!i.created)&&<p className="intent-receipt" role="status">已添加例句，原复习进度保留。
+   {receipt.items[0]?.status==='active'&&'本次可以补练。'}
+   {receipt.items[0]?.status==='paused'&&'此用法仍为暂停状态。'}
+   {receipt.items[0]?.status==='archived'&&'此用法仍已归档。'}</p>}
   <ErrorBox error={query.error||change.error}/>
   {(query.error||change.error)&&<button className="lesson-text" onClick={()=>{change.reset();sync()}}>同步本组进度</button>}
   {!g&&!query.isError&&<p role="status">正在恢复本组…</p>}
   {g&&(!item?<Summary group={g}/>:item.step==='practice'?
-   <LessonFrame title="首次练习" group={g}>
+   <LessonFrame title={receipt?.items[0]?.status==='active'?'补练':'首次练习'} group={g}>
     {!feedback&&<p className="lesson-note">已保存用法。这次先看词说一句。</p>}
     <LinkPractice key={item.id} linkId={item.link_id} exampleId={item.example_id} practiceId={item.practice_id||undefined}
      group={{learning:true,learningItemId:item.id,last:g.total===g.processed+1,busy:setBusy,onFeedback:setFeedback,refresh:()=>void cache.invalidateQueries({queryKey:['review']}),next:()=>move('next')}}/>

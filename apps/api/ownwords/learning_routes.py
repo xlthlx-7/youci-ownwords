@@ -11,6 +11,7 @@ from ownwords import review_routes
 from ownwords.db import uses_learning
 from ownwords.group_routes import GroupSession, once
 from ownwords.scenes import path_parts
+from ownwords.scene_catalog import is_mode
 from ownwords.schemas import SingleExpressionFields
 from ownwords.services import problem
 from ownwords.training_schemas import Prepare
@@ -27,7 +28,14 @@ class Start(Prepare):
     @field_validator("scene")
     @classmethod
     def normalize_scene(cls, value):
-        return " / ".join(path_parts(value)) if value else value
+        if not value:
+            return value
+        path = " / ".join(path_parts(value))
+        if is_mode(path):
+            if " / " in path:
+                raise ValueError("请选择实际场景")
+            return ""
+        return path
 
 
 class End(Prepare):
@@ -75,10 +83,13 @@ def change(db, gid, payload):
     at = review_routes.now()
     group = groups.find(db, gid)
     try:
-        once(db, "learn.advance", payload, gid, lambda: groups.advance(db, group, payload, at))
+        ref = once(db, "learn.advance", payload, gid, lambda: groups.advance(db, group, payload, at))
     except IntegrityError:
         problem(409, "SAVE_CONFLICT", "这项用法刚刚发生变化，请同步进度")
-    return groups.snapshot(db, group, at)
+    snapshot = groups.snapshot(db, group, at)
+    if "confirmation" in ref:
+        snapshot["confirmation"] = ref["confirmation"]
+    return snapshot
 
 
 @router.post("/{gid}/step")

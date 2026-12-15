@@ -1,11 +1,13 @@
-import {useEffect,useId,useState} from 'react';
+import {api} from '../api';
+import {IntentFeatures} from '../intent/api';
+import {useContext,useEffect,useId,useState} from 'react';
 import type {ReactNode} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {Icon} from '../Icon';
 import {Art,HomeSheet} from '../home/HomeSheet';
 import {groupApi} from '../review/groups';
-import {categories} from './StudyOptions';
-import {normalizeScene} from './draft';
+import {SceneChoices} from './StudyOptions';
+import {catalog,displayChoice,matchScene,normalizeScene,pathKey,validScene} from './sceneCatalog';
 import type {LearningBrief} from './api';
 
 export function LessonFrame({title,group,children,back,action}:{title:string;group?:LearningBrief;children:ReactNode;back?:()=>void;action?:ReactNode}){
@@ -29,7 +31,7 @@ export function Hero({label,heading,detail,art='agenda',book=false}:{label:strin
   <Art name={art}/>
  </div>;
 }
-export function Listen({text,lang='en-US'}:{text:string;lang?:string}){
+export function Listen({text,lang='en-US',onStart}:{text:string;lang?:string;onStart?:()=>void}){
  const [error,setError]=useState('');
  useEffect(()=>{
   // Some browsers populate their voice list asynchronously after the first call.
@@ -46,6 +48,7 @@ export function Listen({text,lang='en-US'}:{text:string;lang?:string}){
   if(!voice){setError('暂未找到对应的本地语音，可稍后再试。');return}
   const line=new SpeechSynthesisUtterance(text);
   line.lang=lang;line.rate=.9;line.voice=voice;
+  if(onStart)line.onstart=onStart;
   line.onerror=e=>{if(!['canceled','interrupted'].includes(e.error))setError('暂时无法朗读，可继续学习')};
   synth.speak(line);
  }
@@ -56,17 +59,22 @@ export function Listen({text,lang='en-US'}:{text:string;lang?:string}){
  </button>{error&&<small role="status">{error}</small>}</>;
 }
 export function SceneField({value,change,disabled,preference=false}:{value:string;change:(s:string)=>void;disabled:boolean;preference?:boolean}){
- const {data}=useQuery({queryKey:['review','home'],queryFn:groupApi.home,staleTime:15000});
+ const features=useContext(IntentFeatures);
+ const home=useQuery({queryKey:['review','home'],queryFn:groupApi.home,staleTime:15000,enabled:!features.confirm});
+ const saved=useQuery({queryKey:['names','scenes'],queryFn:()=>api.names('scenes'),staleTime:15000,enabled:features.confirm});
+ const data=features.confirm?{scenes:saved.data?.items.flatMap(s=>s.name?[{id:s.id,name:s.name}]:[])??[]}:home.data;
  const [open,setOpen]=useState(false);
  const [edit,setEdit]=useState('');
  const id=useId();
- const choices=[...new Set([...categories.slice(1),...(data?.scenes.map(s=>s.name)??[])])];
- const key=(s:string)=>normalizeScene(s).toLocaleLowerCase();
- const selected=(s:string)=>choices.find(v=>key(v)===key(s))||normalizeScene(s);
+ const parent=normalizeScene(value).split(' / ')[0] as keyof typeof catalog.paths;
+ const examples=features.confirm&&Object.hasOwn(catalog.paths,parent)?catalog.paths[parent].map(n=>parent+' / '+n):[];
+ const choices=[...new Set([...catalog.core,...catalog.extra,...(data?.scenes.map(s=>s.name)??[]),...examples])];
+ const key=pathKey;
+ const selected=(s:string)=>matchScene(data?.scenes,{id:'',name:s})?.name||normalizeScene(s);
  const normalized=key(preference?edit:value);
  const related=normalized&&!choices.some(v=>key(v)===normalized&&v.includes(' / '))?choices.filter(s=>key(s)!==normalized&&(key(s).includes(normalized)||normalized.includes(key(s))||key(s).split(' / ').at(-1)===normalized.split(' / ').at(-1))).slice(0,4):[];
  const options=<datalist id={id}>{choices.map(s=><option key={s} value={s}/>)}</datalist>;
- const relatedScenes=related.length>0&&<div className="lesson-tags" aria-label="已有的相关场景">
+ const relatedScenes=related.length>0&&<div className="lesson-tags" aria-label="相关场景">
   {related.map(s=><button type="button" key={s} disabled={disabled} onClick={()=>preference?setEdit(s):change(s)}>{s}</button>)}
  </div>;
  if(!preference)return <>
@@ -75,13 +83,13 @@ export function SceneField({value,change,disabled,preference=false}:{value:strin
   {options}{relatedScenes}
  </>;
  return <>
-  <button type="button" disabled={disabled} className="lesson-change" onClick={()=>{setEdit(value);setOpen(true)}}><Icon name="pin"/>{value||'默认场景'} <Icon name="down"/></button>
+  <button type="button" disabled={disabled} className="lesson-change" onClick={()=>{setEdit(value);setOpen(true)}}><Icon name="pin"/>{value?displayChoice(value,data?.scenes):catalog.auto} <Icon name="down"/></button>
   {open&&<HomeSheet title="只为当前词换场景" close={()=>setOpen(false)}>
    <p>下一个词沿用本组的学习场景。</p>
-   <div className="lesson-tags">{categories.map(v=><button type="button" key={v} aria-pressed={edit===v} onClick={()=>setEdit(v)}>{v||'默认'}</button>)}</div>
-   <input aria-label="当前词的场景" maxLength={40} value={edit} placeholder="选择或输入具体场景" list={id} onChange={e=>setEdit(e.target.value)}/>
-   {options}{relatedScenes}
-   <button type="button" className="primary full" onClick={()=>{change(edit.trim()?selected(edit):'');setOpen(false)}}>用这个场景</button>
+   <SceneChoices scene={edit} scenes={data?.scenes} pick={setEdit} temporary/>
+   <div className="scene-apply"><small>本词使用 · {edit?displayChoice(edit,data?.scenes):catalog.auto}</small>
+    <button type="button" className="primary full" disabled={!!edit&&!validScene(edit)} onClick={()=>{change(edit?selected(edit):'');setOpen(false)}}>用这个场景</button>
+   </div>
   </HomeSheet>}
  </>;
 }

@@ -21,8 +21,8 @@ type Preferences={available:boolean;semantic_enabled:boolean;revision:number};
 type History={items:{practice_id:string;example_id:string;study_day:string;outcome:Feedback['outcome'];mode:Mode}[];more:boolean};
 export type Source=Hint['hint']|'guided'|'detail'|'feedback'|'saved';
 
-function post<T>(path:string,body:object){
- return request<T>('/api/v1/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+function post<T>(path:string,body:object,signal?:AbortSignal){
+ return request<T>('/api/v1/'+path,{signal,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 }
 export const reviewApi={
  next:()=>request<{link_id:string|null}>('/api/v1/review-next'),
@@ -37,8 +37,8 @@ export const reviewApi={
   post<{ready:boolean}>('links/'+encodeURIComponent(linkId)+'/prepare',{example_id,client_request_id}),
  event:<T>(id:string,data:object,client_request_id:string)=>
   post<T>('link-practices/'+encodeURIComponent(id)+'/events',{...data,client_request_id}),
- show:(link_ids:string[],source:Source,client_request_id:string)=>
-  post('sense-exposures',{link_ids,source,client_request_id}),
+ show:(link_ids:string[],source:Source,client_request_id:string,signal?:AbortSignal)=>
+  post('sense-exposures',{link_ids,source,client_request_id},signal),
 };
 export const practiceHref=(linkId:string,exampleId?:string)=>'#usage/'+linkId+(exampleId?'/'+exampleId:'');
 

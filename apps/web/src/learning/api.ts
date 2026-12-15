@@ -9,6 +9,7 @@ export type LearningBrief={
  group_size:number;revision:number;total:number;invalid:number;confirmed:number;processed:number;step:'pending'|'practice'|null;
 };
 export type LearningGroup=LearningBrief & {
+ confirmation?:import('../intent/api').Receipt;
  draft_items:string[];current:WordItem|PracticeItem|null;remaining:number|null;next_size:number;successor_id:string|null;
  pending_first:number;spoken:number;all_skipped:boolean;
 };

@@ -14,9 +14,9 @@ export function forgetDeletedMaterials(cache:QueryClient,storage:Pick<Storage,'g
  }
 }
 
-const materialViews=new Set(['review','learning','meanings','links','expression','expressions','training','names','words','word','collected-word',
+const materialViews=new Set(['scene-library','review','learning','meanings','links','expression','expressions','training','names','words','word','collected-word',
  'wordbanks','bank','bank-management','bank-learning','bank-word-learning','tags']);
 
-export function refreshMaterialViews(cache:QueryClient){
- return cache.invalidateQueries({predicate:query=>materialViews.has(String(query.queryKey[0]))});
+export function refreshMaterialViews(cache:QueryClient,refetchType:'active'|'none'='active'){
+ return cache.invalidateQueries({refetchType,predicate:query=>materialViews.has(String(query.queryKey[0]))});
 }

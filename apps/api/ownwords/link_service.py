@@ -3,6 +3,7 @@
 from sqlalchemy import exists, select, update
 from sqlalchemy.orm import Session
 
+from ownwords.intent_resolution import normalized, resolve_intent
 from ownwords.keyword_feedback import grounded_quote
 from ownwords.models import (
     ChunkSense,
@@ -57,12 +58,8 @@ def resolve(db, model, key, **extra):
     return row, True
 
 
-def normalized(value: str) -> str:
-    return ' '.join(value.casefold().split())
-
-
 def confirm_links(
-    db: Session, expression: Expression, choices: list[ConfirmedLink], existing_units=frozenset()
+    db: Session, expression: Expression, choices: list[ConfirmedLink], existing_units=frozenset(), *, assignment=None
 ):
     owner = current_owner()
     initialize_progress(db, owner)
@@ -78,6 +75,7 @@ def confirm_links(
     words = {w.normalized_text: w for w in expression.words if w.owner_id == owner}
     created, reused, added = set(), set(), 0
     seen = set()
+    confirmation = None
     for item in choices:
         unit = units.get(item.sentence_index)
         word = words.get(item.word.casefold())
@@ -102,12 +100,7 @@ def confirm_links(
         )
         if not any(grounded_quote(form, item.quote, unit.en) for form in [word.text, *sense.accepted_forms]):
             problem(422, 'LINK_FORM_INVALID', '请选中这个语块在英文中的实际词形')
-        intent, _ = resolve(
-            db,
-            SceneIntent,
-            dict(scene_id=scene_id, normalized_label=normalized(item.intent_zh)),
-            label_zh=item.intent_zh,
-        )
+        intent = resolve_intent(db, scene_id, item.intent_zh, assignment)
         link, new = resolve(
             db, SceneChunkLink, dict(scene_id=scene_id, intent_id=intent.id, sense_id=sense.id)
         )
@@ -120,6 +113,11 @@ def confirm_links(
             quote=item.quote,
             verified_revision=expression.revision,
         )
+        if assignment:
+            if confirmation is None:
+                confirmation = dict(scene_id=scene_id, intent_id=intent.id, items=[])
+            confirmation["items"].append(dict(link_id=link.id, created=new, status=link.status,
+                                              example_id=example.id, added=fresh or not example.active))
         if fresh or not example.active:
             added += 1
         example.active = True
@@ -134,7 +132,10 @@ def confirm_links(
             db.add(SenseExposure(owner_id=owner, sense_id=sid, client_request_id=uid(), source="saved",
                                  shown_at=at, study_day=study_day(at)))
     db.flush()
-    return {'created': len(created), 'reused': len(reused - created), 'examples_added': added}
+    result = {'created': len(created), 'reused': len(reused - created), 'examples_added': added}
+    if confirmation:
+        result['confirmation'] = confirmation
+    return result
 
 
 def reconcile_examples(db: Session, expression_ids: list[str]):

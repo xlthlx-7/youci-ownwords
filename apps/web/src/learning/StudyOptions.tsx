@@ -1,94 +1,134 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {Icon} from '../Icon';
 import {HomeSheet} from '../home/HomeSheet';
 import {useWordPreferences} from '../word-api';
 import type {Order} from './api';
-import {normalizeScene} from './draft';
+import {catalog,categoryKey,displayChoice,displayScene,isMode,matchScene,normalizeScene,uniqueRoots,validScene} from './sceneCatalog';
+import type {Scene} from './sceneCatalog';
 
 const sceneKey='ownwords:learning-scene';
 const idKey='ownwords:learning-scene-id';
+const recentKey='ownwords:recent-scenes';
 const orderKey='ownwords:learning-order';
-export const categories=['','工作','日常','旅游'];
-type Scene={id:string;name:string};
-const key=(name:string)=>normalizeScene(name).toLocaleLowerCase();
+const presets=[...catalog.core,...catalog.extra];
+
+function readRecent(raw:string,scenes?:Scene[]):Scene[]{
+ try{
+  const list:Scene[]=JSON.parse(raw||'[]');
+  if(!Array.isArray(list))return [];
+  return uniqueRoots(list.flatMap(item=>{
+   if(typeof item?.id!=='string'||typeof item.name!=='string'||!validScene(item.name))return [];
+   const found=matchScene(scenes,item);
+   return found?[found]:item.id&&scenes?[]:[item];
+  })).slice(0,3);
+ }catch{return []}
+}
 
 export function useStudyOptions(scenes:Scene[]|undefined,initial?:{scene:string;order:Order}){
  const {preference,remember}=useWordPreferences();
  const [choice,setChoice]=useState(()=>{
   const name=preference(sceneKey,initial?.scene);
   const id=preference(idKey);
-  return {name:name==='default'&&!id?'':name,id:id==='custom'?'':id};
+  return {name:isMode(name)?'':name,id:id==='custom'||isMode(name)?'':id};
  });
  const [order,setOrder]=useState<Order>(()=>preference(orderKey,initial?.order)==='random'?'random':'ordered');
- // Existing scenes follow their id through renames. Unused categories may have no server id yet.
- const match=scenes?.find(s=>s.id===choice.id)??scenes?.find(s=>key(s.name)===key(choice.name));
- // A newly typed category gets an id only after the first expression is saved.
+ const match=matchScene(scenes,choice);
+ const recentRaw=preference(recentKey);
+ const recent=readRecent(recentRaw,scenes);
+ const updatedRecent=JSON.stringify(recent.map(({id,name})=>({id,name})));
  useEffect(()=>{
-  if(match&&match.id!==choice.id){
-   remember(idKey,match.id);
-   setChoice({id:match.id,name:match.name});
+  if(scenes&&recentRaw&&updatedRecent!==recentRaw)remember(recentKey,updatedRecent);
+  if(!scenes||(!choice.id&&!match))return;
+  const id=match?.id||'',name=match?.name||'';
+  if(id!==choice.id||name!==choice.name){
+   remember(sceneKey,name||'default');remember(idKey,id);
+   setChoice({id,name});
   }
- },[match,choice.id,remember]);
+ },[choice,match,scenes,remember,recentRaw,updatedRecent]);
  const scene=match?.name??(choice.id&&scenes?'':choice.name);
- function chooseScene(name:string){
-  const id=scenes?.find(s=>s.name===name)?.id||'';
+ function chooseScene(value:string){
+  const selected=matchScene(scenes,{name:value,id:''});
+  const name=selected?.name??displayScene(value);
+  const id=selected?.id||'';
   remember(sceneKey,name||'default');remember(idKey,id||(name?'custom':''));
+  if(name){
+   const rest=recent.filter(s=>s.name!==name&&(!id||s.id!==id));
+   remember(recentKey,JSON.stringify([{name,id},...rest.map(({id,name})=>({id,name}))].slice(0,3)));
+  }
   setChoice({name,id});
  }
- return {scene,sceneId:match?.id,scenes,order,chooseScene,chooseOrder:(v:Order)=>{remember(orderKey,v);setOrder(v)}};
+ return {scene,sceneId:match?.id,scenes,order,recent,chooseScene,chooseOrder:(v:Order)=>{remember(orderKey,v);setOrder(v)}};
 }
 
 type Options=ReturnType<typeof useStudyOptions>;
-function ScenePicker({options,close}:{options:Options;close:()=>void}){
- const {scene,scenes,chooseScene}=options;
+type PickerProps={scenes?:Scene[];recent?:Scene[];scene:string;pick:(name:string)=>void;temporary?:boolean};
+export function SceneChoices({scene,scenes=[],recent=[],pick,temporary=false}:PickerProps){
  const [search,setSearch]=useState('');
+ const input=useRef<HTMLInputElement>(null);
+ const [custom,setCustom]=useState(false);
  const query=normalizeScene(search);
- const names=new Map(categories.slice(1).map(name=>[key(name),name]));
- if(scene)names.set(key(scene),scene);
- for(const s of scenes||[])names.set(key(s.name),s.name);
- const needle=key(query);
- const rows=[...names.values()].filter(name=>key(name).includes(needle)).sort((a,b)=>a.localeCompare(b,'zh-CN'));
- const parts=query.split(' / ');
- const valid=parts.length<=2&&parts.every(Boolean)&&Array.from(query).length<=40;
- function pick(name:string){chooseScene(name);close()}
- return <HomeSheet title="选择学习场景" close={close}>
+ const needle=categoryKey(query);
+ const saved=uniqueRoots(scenes.filter(s=>!isMode(s.name)),scenes.find(s=>s.name===scene)?.id);
+ const names=new Set(saved.map(s=>s.name));
+ if(scene&&!isMode(scene))names.add(scene);
+ const present=new Set(Array.from(names,categoryKey));
+ for(const name of presets)if(!present.has(categoryKey(name)))names.add(name);
+ const rows=[...names].filter(name=>categoryKey(name).includes(needle)).sort((a,b)=>a.localeCompare(b,'zh-CN'));
+ function option(value:string,quick=false){
+  const name=names.has(value)?value:matchScene(saved,{id:'',name:value})?.name??value;
+  const title=displayChoice(name,scenes);
+  const selected=scene===name;
+  return <button key={name} type="button" className="scene-option"
+    aria-label={(quick?'最近使用，':'')+title} aria-pressed={selected} onClick={()=>pick(name)}>
+   <span>{title}</span>{selected&&<Icon name="check"/>}
+  </button>;
+ }
+ const others=rows.filter(name=>!presets.includes(displayScene(name)));
+ return <div className="scene-catalog">
   <div className="scene-search">
    <Icon name="search"/>
-   <input type="search" aria-label="搜索或输入学习场景" placeholder="搜索或输入新场景" value={search} onChange={e=>setSearch(e.target.value)}/>
+   <input type="search" ref={input} aria-label="搜索或输入学习场景" placeholder={custom?'例如 亲子 / 睡前聊天':'搜索或输入新场景'} value={search} onChange={e=>setSearch(e.target.value)}/>
   </div>
-  {(!query||'默认'.includes(query))&&<button type="button" className="scene-option" aria-pressed={!scene} onClick={()=>pick('')}>
-   <span>默认<small>新学时按词推荐场景，复习时包含所有场景</small></span>{!scene&&<Icon name="check"/>}
+  {custom&&!query&&<p className="scene-help" role="status">输入场景名称，可用「/」添加第二层。确认保存表达后才会创建。</p>}
+  {(!query||catalog.auto.includes(query)||isMode(query)&&!query.includes(' / '))&&<button type="button" className="scene-option" aria-pressed={!scene} onClick={()=>pick('')}>
+   <span>{catalog.auto}<small>{temporary?'按这次想说的事推荐场景':'按词推荐场景，复习时包含所有场景'}</small></span>{!scene&&<Icon name="check"/>}
   </button>}
-  {rows.map(name=>{
-   const [parent,child]=name.split(' / ');
-   const nested=child&&!query&&names.has(key(parent));
-   return <button key={name} type="button" className={'scene-option'+(nested?' scene-child':'')}
-    aria-label={name} aria-pressed={scene===name} onClick={()=>pick(name)}>
-    <span>{nested?child:name}</span>{scene===name&&<Icon name="check"/>}
-   </button>;
-  })}
-  {query&&!names.has(needle)&&query!=='默认'&&(valid?
-   <button type="button" className="scene-option scene-custom" onClick={()=>pick(query)}>
-    <Icon name="plus"/><span>使用「{query}」<small>保存表达后加入场景库</small></span>
-   </button>:<p role="status">场景最多两层，共 40 字。例如「工作 / 周会」。</p>)}
- </HomeSheet>;
+  {query?<>{rows.map(name=>option(name))}
+   {!rows.some(n=>categoryKey(n)===needle)&&!isMode(query)&&(validScene(query)?
+    <button type="button" className="scene-option scene-custom" onClick={()=>pick(displayScene(query))}>
+     <Icon name="plus"/><span>使用「{displayScene(query)}」<small>保存表达后加入场景库</small></span>
+    </button>:<p role="status">场景最多两层，共 40 字。例如「工作 / 周会」。</p>)}
+   {isMode(query)&&query.includes(' / ')&&<p role="status">智能匹配是一种选择方式，请换一个场景名称。</p>}
+  </>:<>
+   {!!recent.length&&<><h3>最近使用</h3><div className="scene-quick">{recent.map(s=>option(s.name,true))}</div></>}
+   <h3>常用场景</h3><div className="scene-grid">{catalog.core.map(n=>option(n))}</div>
+   <h3>更多场景</h3><div className="scene-grid">{catalog.extra.map(n=>option(n))}</div>
+   <button type="button" className="scene-option scene-custom" onClick={()=>{setCustom(true);input.current?.focus()}}>
+    <Icon name="plus"/><span>自定义场景</span>
+   </button>
+   {!!others.length&&<><h3>我的场景</h3>{others.map(n=>option(n))}</>}
+  </>}
+ </div>;
 }
 
 export function StudyOptions({options,disabled}:{options:Options;disabled:boolean}){
  const {scene,order,chooseOrder}=options;
  const [open,setOpen]=useState(false);
+ const label=scene?displayChoice(scene,options.scenes):catalog.auto;
  return <>
   <div className="learn-options">
    <div><span>学习场景</span>
-    <button className="scene-trigger" type="button" aria-label={'学习场景，当前'+(scene||'默认')}
+    <button className="scene-trigger" type="button" aria-label={'学习场景，当前'+label}
      aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={()=>setOpen(true)}>
-     <Icon name="pin"/><span>{scene||'默认'}</span><Icon name="down"/>
+     <Icon name="pin"/><span>{label}</span><Icon name="down"/>
     </button>
    </div>
    <div><span>新学顺序</span><div role="group" aria-label="新学顺序">
     {(['ordered','random'] as const).map(v=><button type="button" key={v} aria-pressed={v===order} disabled={disabled} onClick={()=>chooseOrder(v)}>{v==='ordered'?'顺序':'乱序'}</button>)}
    </div></div>
   </div>
-  {open&&<ScenePicker options={options} close={()=>setOpen(false)}/>}
+  {open&&<HomeSheet title="选择学习场景" close={()=>setOpen(false)}>
+   <SceneChoices {...options} pick={name=>{options.chooseScene(name);setOpen(false)}}/>
+  </HomeSheet>}
  </>;
 }

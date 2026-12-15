@@ -13,7 +13,7 @@ import {uploadPracticeRecording} from '../practice/recording-api';
 import {PracticeFeedback} from './PracticeFeedback';
 import {reviewApi} from './api';
 import type {Decision,Feedback,Hint,Resumed,Mode} from './api';
-import {VisibleTarget,flushDisplays} from './VisibleTarget';
+import {VisibleTarget,useDisplayQueue} from './VisibleTarget';
 import {refreshMaterialViews} from '../expression-cache';
 import {Art} from '../home/HomeSheet';
 import {Icon} from '../Icon';
@@ -30,6 +30,7 @@ type GroupRound={
 };
 export function LinkPractice({linkId,exampleId,practiceId,group}:{linkId:string;exampleId?:string;practiceId?:string;group?:GroupRound}){
  const storage=useAccountStorage('session');
+ const displays=useDisplayQueue();
  const pointer='ownwords:current-use:'+linkId+':'+(exampleId||'');
  const [prompt,setPrompt]=useState<Resumed>();
  const [locked,setLocked]=useState(false);
@@ -41,7 +42,7 @@ export function LinkPractice({linkId,exampleId,practiceId,group}:{linkId:string;
  useEffect(()=>{group?.onFeedback?.(finished)},[finished,group?.onFeedback]);
  const opening=useMutation({
   mutationFn:async({mode,key,prepare,resume}:Start)=>{
-   await flushDisplays();
+   if(mode!=='guided'||resume)await displays.flush();
    if(resume){
     let stored:Resumed;
     try{stored=await reviewApi.resume(resume)}
@@ -93,6 +94,8 @@ export function LinkPractice({linkId,exampleId,practiceId,group}:{linkId:string;
    {opening.isPending&&<p role="status">{opening.variables.prepare?'正在准备英文问题…':'正在准备练习…'}</p>}
    {opening.isError&&<div className="notice">
     <ErrorBox error={opening.error}/>
+    {opening.error instanceof ApiError&&opening.error.code==='EXPOSURE_UNSYNCED'&&
+     <button type="button" className="text-link" disabled={locked} onClick={()=>open('guided')}>改用给词练习</button>}
     {missing?<button className="text-link" disabled={locked} onClick={()=>open('free',true)}>用 AI 准备英文问题</button>:
      opening.error instanceof ApiError&&opening.error.status===0&&<button className="text-link"
       onClick={()=>opening.mutate(opening.variables)}>重试本次请求</button>}
@@ -110,6 +113,7 @@ export function LinkPractice({linkId,exampleId,practiceId,group}:{linkId:string;
 function Round({prompt,linkId,opening,onLock,again,pointer,group,finished}:{group?:GroupRound;finished:(value:boolean)=>void;prompt:Resumed;pointer:string;linkId:string;opening:boolean;onLock:(busy:boolean)=>void;again:(mode:Mode)=>void}){
  const id=prompt.practice_id;
  const storage=useAccountStorage('session');
+ const displays=useDisplayQueue();
  const system=useQuery({queryKey:['system'],queryFn:api.system});
  const device=isIOSApp&&!!system.data?.transcription.device_transcript_available&&Capacitor.isPluginAvailable('OwnWordsSpeech');
  const webSpeech=!isIOSApp&&!!system.data?.transcription.configured;
@@ -158,7 +162,7 @@ function Round({prompt,linkId,opening,onLock,again,pointer,group,finished}:{grou
  },[job,jobId,draftKey,storage]);
  const event=useMutation({
   mutationFn:async({data,key}:{data:object;key:string})=>{
-   await flushDisplays();
+   if(prompt.mode!=='guided')await displays.flush();
    return reviewApi.event<Feedback|Hint|{job_id:string}>(id,data,key);
   },
   onSuccess:value=>{

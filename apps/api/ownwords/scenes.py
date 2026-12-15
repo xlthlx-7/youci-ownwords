@@ -1,23 +1,27 @@
-from ownwords.ownership import current_owner
-"""Manage path-based scene trees without changing material associations."""
+"""Manage the owner's two-level scene tree and preserve learning history."""
 import hashlib
 import json
+from itertools import batched
+from typing import Annotated
 from uuid import uuid4
-from fastapi import APIRouter, Depends, Request
+
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select, func, text
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, lazyload, load_only
 from sqlalchemy.orm.exc import StaleDataError
 
-from ownwords.models import Scene, Expression, ExpressionScene, Tag, ExpressionTag
+from ownwords.dependencies import db_session as session
+from ownwords.models import Expression, ExpressionScene, ExpressionTag, Scene, Tag, now
+from ownwords.ownership import current_owner
+from ownwords.scene_catalog import is_mode
 from ownwords.services import problem
 
 router = APIRouter(prefix='/api/v1/scenes', tags=['scenes'])
 
 
-def session(request: Request):
-    with request.app.state.session_factory() as db:
-        yield db
+SceneDB = Annotated[Session, Depends(session)]
 
 
 def path_parts(path: str) -> list[str]:
@@ -47,10 +51,14 @@ class SceneMove(SceneChange):
     source_path: str = Field(min_length=1, max_length=40)
 
 
+def live_scenes():
+    return select(Scene).where(Scene.owner_id == current_owner(), Scene.deleted_at.is_(None))
+
+
 def load_tree(db, expected_version):
     # Serialize category writes before checking the tree version (SQLite local mode).
     db.execute(text('BEGIN IMMEDIATE'))
-    rows = list(db.scalars(select(Scene).where(Scene.owner_id == current_owner())))
+    rows = list(db.scalars(live_scenes()))
     if version(rows) != expected_version:
         problem(409, 'SCENE_TREE_CHANGED', '分类已发生变化，请重新载入分类后再保存')
     return rows
@@ -65,6 +73,8 @@ def destination(payload, rows):
         problem(409, 'PARENT_NOT_FOUND', '所选上级已不存在，请重新选择')
     target = (parent + ' / ' if parent else '') + payload.name
     path_parts(target)
+    if is_mode(target):
+        problem(422, 'INVALID_SCENE_NAME', '请选择实际场景')
     return target
 
 
@@ -85,8 +95,10 @@ def commit(db):
 
 
 @router.get('')
-def list_scenes(db=Depends(session)):
-    rows = list(db.scalars(select(Scene).where(Scene.owner_id == current_owner()).order_by(Scene.name)))
+def list_scenes(db: SceneDB):
+    from ownwords.intent_resolution import scene_version
+    versions = db.info["settings"].scene_library_enabled(current_owner())
+    rows = list(db.scalars(live_scenes().order_by(Scene.name)))
     active = (Expression.owner_id == current_owner(), Expression.deleted_at.is_(None))
     counts = dict(db.execute(select(ExpressionScene.scene_id, func.count(ExpressionScene.expression_id))
         .join(Expression, Expression.id == ExpressionScene.expression_id)
@@ -97,12 +109,12 @@ def list_scenes(db=Depends(session)):
     unclassified_count = db.scalar(select(func.count()).select_from(Expression).where(*active, ~Expression.scenes.any()))
     tags={}
     for sid,tid,name in pairs: tags.setdefault(sid,{})[tid]={'id':tid,'name':name}
-    return {'items': [{'id': s.id, 'name': s.name, 'expression_count': counts.get(s.id, 0), 'tags':list(tags.get(s.id,{}).values())} for s in rows],
+    return {'items': [{'id': s.id, 'name': s.name, **({'scene_version':scene_version(s)} if versions else {}), 'expression_count': counts.get(s.id, 0), 'tags':list(tags.get(s.id,{}).values())} for s in rows],
             'version': version(rows), 'unclassified_count': unclassified_count}
 
 
 @router.post('', status_code=201)
-def create_scene(payload: SceneChange, db=Depends(session)):
+def create_scene(payload: SceneChange, db: SceneDB):
     rows = load_tree(db, payload.expected_version)
     target = destination(payload, rows)
     if any(p.casefold() == target.casefold() for s in rows for p in prefixes(s.name)):
@@ -113,7 +125,7 @@ def create_scene(payload: SceneChange, db=Depends(session)):
 
 
 @router.patch('')
-def change_scene(payload: SceneMove, db=Depends(session)):
+def change_scene(payload: SceneMove, db: SceneDB):
     rows = load_tree(db, payload.expected_version)
     source = ' / '.join(path_parts(payload.source_path))
     affected = [s for s in rows if s.name == source or s.name.startswith(source + ' / ')]
@@ -144,11 +156,69 @@ def change_scene(payload: SceneMove, db=Depends(session)):
         scene.name = changes[scene.id]
         scene.normalized_name = scene.name.casefold()
     db.flush()
-    current = list(db.scalars(select(Scene).where(Scene.owner_id == current_owner())))
+    current = list(db.scalars(live_scenes()))
     for parent in old_parents:
         ensure_paths(db, current, parent)
         db.flush()
-        current = list(db.scalars(select(Scene).where(Scene.owner_id == current_owner())))
+        current = list(db.scalars(live_scenes()))
     ensure_paths(db, current, target)
     commit(db)
     return {'path': target}
+
+
+def removal_plan(db, sid, *, writing=False):
+    from ownwords.intent_resolution import fingerprint, require_scene
+
+    if not db.info["settings"].scene_library_enabled(current_owner()):
+        problem(403, "SCENE_LIBRARY_DISABLED", "场景库暂未开放")
+    db.execute(text("BEGIN IMMEDIATE" if writing else "BEGIN"))
+    scene = require_scene(db, sid)
+    children = live_scenes().where(Scene.normalized_name.startswith(
+        scene.normalized_name + " / ", autoescape=True
+    ))
+    if db.scalar(children.limit(1)):
+        problem(409, "SCENE_HAS_CHILDREN", "请先移动或删除这个分类下的子场景")
+    # The same count can hide different expressions. Check IDs and revisions too.
+    rows = db.execute(
+        select(Expression.id, Expression.revision, Expression.scenes.any(Scene.id != sid))
+        .join(ExpressionScene, ExpressionScene.expression_id == Expression.id)
+        .where(ExpressionScene.scene_id == sid, Expression.owner_id == current_owner(),
+               Expression.deleted_at.is_(None))
+        .order_by(Expression.id)
+    ).all()
+    return scene, [eid for eid, _, _ in rows], {
+        "name": scene.name,
+        "expressions": len(rows),
+        "unclassified": sum(not other for _, _, other in rows),
+        "version": fingerprint(scene.owner_id, sid, scene.name, [tuple(row) for row in rows]),
+    }
+
+
+@router.get("/{sid}/removal")
+def preview_removal(sid: str, db: SceneDB):
+    return removal_plan(db, sid)[2]
+
+
+@router.delete("/{sid}")
+def remove_scene(sid: str, expected_version: Annotated[str, Query(min_length=64, max_length=64)], db: SceneDB):
+    from ownwords.expression_changes import adjust_expression_associations
+
+    scene, ids, plan = removal_plan(db, sid, writing=True)
+    if plan["version"] != expected_version:
+        problem(409, "SCENE_TREE_CHANGED", "场景或关联表达有变化，请重新确认删除范围")
+    for batch in batched(ids, 300):
+        expressions = db.scalars(
+            select(Expression)
+            .where(Expression.owner_id == current_owner(), Expression.id.in_(batch))
+            .options(
+                load_only(Expression.id, Expression.revision),
+                lazyload(Expression.tags), lazyload(Expression.words), lazyload(Expression.sentences),
+            )
+        ).all()
+        adjust_expression_associations(db, expressions, "scenes", "remove", [scene.name])
+    # Groups and attempts still reference the original ID and display name. The
+    # leading slash cannot occur in a valid path, so a new namesake gets a new ID.
+    scene.deleted_at = now()
+    scene.normalized_name = "/removed/" + scene.id
+    commit(db)
+    return {"removed": sid, "expressions": plan["expressions"]}

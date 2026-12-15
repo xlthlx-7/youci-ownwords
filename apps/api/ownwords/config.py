@@ -11,10 +11,14 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ROOT / '.env', extra='ignore')
     app_mode: str = 'local'
     auth_enabled: bool = False
-    v3_links_enabled: bool = False
-    v3_review_enabled: bool = False
-    v3_groups_enabled: bool = False
-    v31_learning_enabled: bool = False
+    v3_links_enabled: bool = True
+    v3_review_enabled: bool = True
+    v3_groups_enabled: bool = True
+    v31_learning_enabled: bool = True
+    v32_scene_library_enabled: bool = True
+    v32_intent_confirmation_enabled: bool = True
+    v32_intent_assist_enabled: bool = False
+    v32_intent_practice_enabled: bool = True
     v3_semantic_enabled: bool = False
     v3_link_owners: str = ''
 
@@ -42,6 +46,18 @@ class Settings(BaseSettings):
     text_api_key: SecretStr = SecretStr('')
     text_timeout_seconds: int = Field(default=90, ge=10, le=300)
     text_json_mode: bool = True
+
+    def scene_library_enabled(self, owner_id: str) -> bool:
+        return self.v32_scene_library_enabled and self.learning_enabled(owner_id)
+
+    def intent_confirmation_enabled(self, owner_id: str) -> bool:
+        return self.v32_intent_confirmation_enabled and self.scene_library_enabled(owner_id)
+
+    def intent_assist_enabled(self, owner_id: str) -> bool:
+        return self.v32_intent_assist_enabled and self.intent_confirmation_enabled(owner_id)
+
+    def intent_practice_enabled(self, owner_id: str) -> bool:
+        return self.v32_intent_practice_enabled and self.scene_library_enabled(owner_id)
 
     def learning_enabled(self, owner_id: str) -> bool:
         return self.v31_learning_enabled and self.groups_enabled(owner_id)

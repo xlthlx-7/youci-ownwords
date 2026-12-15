@@ -289,6 +289,7 @@ def start(db, payload):
     t = resolve_target(db, payload.link_id, payload.example_id, payload.expected_revision)
     mode = payload.mode
     question = t.question(db)
+    seen_at_start = seen(db, t, now())
     if mode == 'auto':
         recent = db.scalars(
             latest_query(current_owner(), t.link.id)
@@ -304,7 +305,7 @@ def start(db, payload):
         last = recent[0] if recent else t.link.last_outcome
         preference = review_groups.preferred_mode(db, item)
         if (
-            seen(db, t, now())
+            seen_at_start
             or last == 'needs_practice'
             or len(recent) == 2
             and all(outcome in ('recall_only', 'prompted_recall') for outcome in recent)
@@ -327,6 +328,9 @@ def start(db, payload):
         else:
             mode = 'recall'
     view = prompt(t, mode, question)
+    if item and review_groups.intent_for(db, db.get(review_groups.Group,item.group_id)):
+        if mode == 'recall' and t.cue():
+            view['intent'] = t.cue()
     if (
         payload.mode == 'auto'
         and mode == 'recall'
@@ -350,7 +354,7 @@ def start(db, payload):
     db.flush()
     if item:
         item.practice_id = p.id
-    log(db, p, 'start', payload.client_request_id, mode=mode)
+    log(db, p, 'start', payload.client_request_id, mode=mode, prior_exposure=seen_at_start)
     return {'practice_id': p.id, **view}
 
 
@@ -412,7 +416,9 @@ def media(db, p):
 
 def finish(db, p, t, event, request):
     at = now()
-    exposed = seen(db, t, at)
+    opening = db.scalar(select(LinkEvent.data).filter_by(owner_id=p.owner_id, kind="start",
+        practice_id=p.id, client_request_id=p.client_request_id))
+    exposed = bool((opening or {}).get("prior_exposure")) or seen(db, t, at)
     action = event.action
     source = 'self_report'
     answer = ''

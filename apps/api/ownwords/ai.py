@@ -1,4 +1,5 @@
 from ownwords.ownership import current_owner
+from ownwords import intent_assist
 import hashlib
 import json
 from datetime import datetime, timezone
@@ -71,6 +72,8 @@ def anchor_context(payload):
 
 
 def validate_operation(operation, payload):
+    if payload.intent_context and operation != 'generate':
+        problem(422, 'INVALID_INTENT_CONTEXT', '只有新学英文生成支持意图建议')
     if operation not in OUTPUTS:
         problem(404, 'NOT_FOUND', 'AI 操作不存在')
     if operation == 'suggest' and (payload.source!='scene' or not payload.scene or not payload.original_text):
@@ -119,14 +122,14 @@ def perform(operation: str, payload: AiInput, request: Request):
     if (operation=='suggest' or payload.focus is not None or payload.avoid is not None) and not settings.learning_enabled(current_owner()):
         problem(403,'LEARNING_DISABLED','新学功能暂未开放')
     provider = request.app.state.text_provider
-    if provider is None and not settings.text_configured:
-        problem(503, 'TEXT_NOT_CONFIGURED', '请在设置 → AI 与语音服务中配置文本 AI；输入已保留')
+    assist = settings.intent_assist_enabled(current_owner())
     context = anchor_context(payload) if operation == 'anchor' else payload.request_data()
+    context.pop("intent_context",None)
     if operation in ('generate', 'complete', 'anchor') and payload.focus is None:
         from ownwords.models import Tag, Scene
         with request.app.state.session_factory() as db:
             context['existing_tags'] = list(db.scalars(select(Tag.name).where(Tag.owner_id == current_owner()).order_by(Tag.name).limit(100)))
-            context['existing_scenes'] = list(db.scalars(select(Scene.name).where(Scene.owner_id == current_owner()).order_by(Scene.name).limit(100)))
+            context['existing_scenes'] = list(db.scalars(select(Scene.name).where(Scene.owner_id == current_owner(), Scene.deleted_at.is_(None)).order_by(Scene.name).limit(100)))
     digest = hashlib.sha256(json.dumps([operation, payload.request_data()], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     factory = request.app.state.session_factory
     with factory() as db:
@@ -135,13 +138,28 @@ def perform(operation: str, payload: AiInput, request: Request):
             if previous.request_hash != digest:
                 problem(409, 'AI_REQUEST_CONFLICT', '请求编号对应的输入已变化，请重新发起')
             if previous.status == 'succeeded':
-                return previous.result
+                return intent_assist.replay(db,previous.result,assist) if payload.intent_context else previous.result
             if previous.status == 'failed':
                 problem(502, previous.error_code, previous.error_message)
             created = previous.created_at.replace(tzinfo=timezone.utc)
             if (datetime.now(timezone.utc) - created).total_seconds() > settings.text_timeout_seconds + 30:
                 problem(409, 'AI_INTERRUPTED', '上次请求中断或尚未确认结果，请核对后手动重新生成；不会自动重试')
             problem(409, 'AI_IN_PROGRESS', '该请求仍在处理中，请稍后恢复结果')
+        if payload.intent_context and not assist:
+            problem(403,'INTENT_ASSIST_DISABLED','意图建议暂未开放，请保留原稿或手动归类')
+        if provider is None and not settings.text_configured:
+            problem(503, 'TEXT_NOT_CONFIGURED', '请在设置 → AI 与语音服务中配置文本 AI；输入已保留')
+        prompt = BASE_PROMPT + PROMPTS[operation] + (MATERIAL_PROMPT if operation in ('complete', 'generate', 'anchor') else '')
+        if operation=='generate' and payload.focus is not None:
+            prompt += (' 用户正在创建一条个人用法。focus 中每个 text 都要按其 meaning 自然出现在英文中，优先使用原词形。'
+                       '场景为空时按用户原意建议具体场景。指定一级分类时在该分类下建议合适的具体场景，格式如 工作 / 周会。'
+                       '意图不明时只追问一次，避免编造经历。')
+        schema = OUTPUTS[operation].model_json_schema()
+        plan = None
+        if payload.intent_context:
+            plan = intent_assist.build(db,payload,prompt,context,schema,
+                request.app.state.intent_token_counter,settings.text_model)
+            prompt,context,schema=plan.prompt,plan.context,plan.schema
         record = AiRequest(owner_id=current_owner(), client_request_id=payload.client_request_id, request_hash=digest, operation=operation)
         db.add(record)
         try:
@@ -153,12 +171,16 @@ def perform(operation: str, payload: AiInput, request: Request):
     error = None
     result = None
     try:
-        prompt = BASE_PROMPT + PROMPTS[operation] + (MATERIAL_PROMPT if operation in ('complete', 'generate', 'anchor') else '')
-        if operation=='generate' and payload.focus is not None:
-            prompt += (' 用户正在创建一条个人用法。focus 中每个 text 都要按其 meaning 自然出现在英文中，优先使用原词形。'
-                       '场景为空时按用户原意建议具体场景。指定一级分类时在该分类下建议合适的具体场景，格式如 工作 / 周会。'
-                       '意图不明时只追问一次，避免编造经历。')
-        result = checked_result(operation, payload, (provider or CloudTextProvider(settings)).complete(prompt, context, OUTPUTS[operation].model_json_schema()))
+        provider = provider or CloudTextProvider(settings)
+        response = provider.complete(prompt,context,schema)
+        raw = None
+        if plan and isinstance(response,dict):
+            response=dict(response)
+            raw=response.pop("classification",None)
+        result = checked_result(operation,payload,response)
+        if plan:
+            with factory() as db:
+                result = plan.finish(db,payload,result,raw,getattr(provider,"last_total_tokens",None))
     except ProviderError as exc:
         error = exc
     except (ValidationError, ValueError, TypeError):
