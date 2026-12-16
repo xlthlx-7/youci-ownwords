@@ -28,6 +28,9 @@ PUBLIC_SEGMENTS = (
 行程调整 机场 酒店 入住 酒店入住 交通 预订 课堂 课后讨论 学习计划 课程 作业
 家庭 运动 电影 音乐 徒步 摄影 问诊 就医 医院 药店 预约 挂号 银行 账单 办理业务
 个人安排 日程安排 时间调整 生活服务 工作沟通 预订酒店 汇报 计划
+团队沟通 项目沟通 职场沟通 工作会议 会议协调 日程协调 项目进展 工作安排 任务分配
+朋友聊天 兴趣爱好 休闲娱乐 下班后 餐厅点餐 餐厅 超市 购物交流 咖啡店 交通出行
+出行安排 行程变更 酒店预订 旅行计划 问路导航 学习交流 日常交流 日常生活 家人沟通
 """
     )
     | PRESETS
@@ -43,6 +46,16 @@ PUBLIC_WORDS = PUBLIC_SEGMENTS | vocabulary(
 请假 任务 分工 进度 报告 风险 同步 汇报 跟进 结果 下一步 交付 其他 额外 新 计划
 账单 费用 办理条件 所需材料 不适 描述 身体 检查 咨询 教师 请教 问题 课程 解释 作业
 发言 开始 结束 餐点 位置 状态 爱好 看法 再次 继续 退房 预订 预定 订票
+延长 改动 推进 分配 负责 承担 交接 责任 项目进度 协调 延期交付 澄清 提出 不同
+了解 进展 最新 情况 任务分配 沟通 同意 做法 发现 解决 方案 补充 信息 核实 查清
+自己 对方 家人 客户 需求 选择 表明 态度 主动 道谢 关心 联系 支持 理解
+下班 放松 方式 习惯 偏好 喜好 喜欢 生活 经历 讲述 叙述 购买 水果 顺路 买 取
+确定 调整时间 碰面 打车 乘车 问路 指路 到达 方向 换房 续住 取消预订 晚到
+上门 维修 服务 点餐 咖啡 饮品 菜品 口味 外卖 打包 加入 参加 约会 聚会 建立
+聊天 近况 打招呼 初次 认识 自我 迟到 请客 邀请 对话 练习 方法 技能 目标 同学
+推荐 理由 书籍 读书 书 观影 感受 评价 运动 训练 比赛 购票 车票 票价 票务
+就诊 症状 药品 用药 注意事项 预约时间 联系方式 支付 证件 租金 手续 材料 所需
+问题 说明原因 说明情况 申请帮助 延后时间 通话 接受 拒绝 改约 延期安排 更改时间
 """
 )
 
@@ -62,7 +75,7 @@ def public_label(value):
 
 
 OBJECTS = {
-    "meeting": r"周会|开会|会议|例会|碰头会|晨会|meeting",
+    "meeting": r"周会|开会|会议|例会|碰头会|晨会|晚点开|再开(?:吧|行|，|。|[吗？?]|$)|meeting",
     "trip": r"行程|旅行|度假|出发|旅程|trip|itinerary",
     "booking": r"酒店|订房|房间|宾馆|入住|hotel",
     "invite": r"聚餐|聚会|邀请|赴约|邀约|party|invitat",
@@ -71,7 +84,7 @@ OBJECTS = {
     "delivery": r"交付|交稿|截止|deadline",
 }
 DIRECTIONS = {
-    "later": r"延后|推迟|延期|往后|改晚|推后|晚点|晚些|推到|postpone|push back|delay",
+    "later": r"延后|推迟|延期|往后|改晚|推后|晚点|晚些|推到|等.{1,15}再开|postpone|push back|delay",
     "earlier": r"提前|往前|改早|早些|早点|earlier|move up",
     "cancel": r"取消|cancel",
     "down": r"调低|小声|小点|quieter",
@@ -87,10 +100,10 @@ def flags(value):
     direction = {k for k, pattern in DIRECTIONS.items() if re.search(pattern, v)}
     if re.search(NEGATION, re.sub(r"能不能|可不可以|会不会", "", v)):
         action = "refuse"
-    elif re.search(r"通知|告知|已[经确]?|决定了|请[大各]家注意|confirmed|already|has been", v):
+    elif re.search(r"通知|告知|已(?:经)?(?:确认|确定|决定|推迟|延期|提前|改|取消)|决定了|请[大各]家注意|confirmed|already|has been", v):
         action = "announce"
     elif re.search(
-        r"请求|请问|提议|征求|可以|能否|能不能|可不可以|会不会|[么吗嘛？?]|行不行|能把|希望|想请|could|would|can we",
+        r"请求|请问|提议|征求|可以|能否|能不能|可不可以|会不会|[吗嘛？?]|行不行|能把|希望|想请|could|would|can we",
         v,
     ):
         action = "request"
@@ -171,7 +184,7 @@ def validate_context(db, payload):
             current["ref_version"] != selected.ref_version
             or selected.scene_version != current["scene_version"]
         ):
-            problem(409, "INTENT_STALE", "请核对最新意图")
+            problem(409, "INTENT_STALE", "请核对最新情景")
         if selected.matched_alias:
             term = db.get(SceneIntentTerm, (current_owner(), scene.id, normalized(selected.matched_alias)))
             if not term or term.kind != "alias" or term.intent_id != intent.id:
@@ -191,7 +204,7 @@ def retrieve(db, payload):
     ):
         terms[t.intent_id].append(t)
     matching_senses = set()
-    focus = {(normalized(f.text), normalized(f.meaning)) for f in payload.focus}
+    focus = {(normalized(f.text), normalized(f.meaning)) for f in payload.focus or ()}
     if focus:
         stmt = (
             select(SceneChunkLink.intent_id, Word.text, ChunkSense.gloss_zh)
@@ -225,7 +238,8 @@ def retrieve(db, payload):
             exact
             or overlap
             or (signals[0] and (signals[1] or signals[2]))
-            or (scene_hits and intent.id in matching_senses)
+            or ((scene_hits or payload.intent_context.scope == "scene" or any(signals))
+                and intent.id in matching_senses)
         ):
             continue
         score = (int(exact), sum(signals), overlap, scene_hits, int(intent.id in matching_senses))

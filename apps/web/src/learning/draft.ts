@@ -6,12 +6,13 @@ import type {Proposal,WordChoice} from '../creation-state';
 import {send} from './api';
 import type {Save} from './api';
 import type {Selection,Suggestion} from '../intent/api';
+import {fallbackNote,scopeFor} from '../intent/assignment';
 
 export type Sense={text:string;meaning:string;reason?:string;link_id?:string|null};
 export type Hints={items:Sense[];next_offset:number|null};
 export type Context={scene:string;preset?:Selection;target?:Sense;book?:string;bankId?:string;groupId?:string;itemId?:string;question?:string};
 export type Draft={
- task?:string;selection?:Selection;suggestion?:Suggestion;editNumber?:number;pendingSave?:Save;
+ task?:string;selection?:Selection;suggestion?:Suggestion;assistNote?:string;editNumber?:number;pendingSave?:Save;
  context:Context;stage:'input'|'choose'|'confirm';scene:string;idea:string;intent:string;question:string;
  en:string;zh:string;focus:Sense[];quotes:Choice[];hints:Hints;anchor:string;followUp:string;
  saveKey:string;warnings:string[];reviewScene:string;
@@ -49,7 +50,7 @@ export function compose(d:Draft,question:string,assist=false){
   client_request_id:crypto.randomUUID(),source:d.context.target?'word':'scene',scene:d.scene,
   original_text:d.idea,task:d.idea.trim().slice(0,300),target:d.focus[0]?.text||'',length:'sentence',
   focus:d.focus.map(({text,meaning})=>({text,meaning})),
-  ...(assist&&d.focus.length?{intent_context:{scope:!d.scene?'auto':d.scene.includes(' / ')?'scene':'category',
+  ...(assist&&d.focus.length?{intent_context:{scope:selected?'scene':scopeFor(d.scene),
    ...(selected?{selected}:{})}}:{}),
   messages:[{role:'assistant',content:question.slice(0,500)},{role:'user',content:d.idea.trim()}],
  });
@@ -86,7 +87,7 @@ export function reviewDraft(d:Draft,proposal?:Proposal,classified=false){
  const selection=useIntent?(d.selection??(suggestion?.cross_category?undefined:suggestion)):undefined;
  const task=(m?.task||d.idea.trim()).slice(0,300);
  const draft={...d,stage:'confirm' as const,reviewScene:selection?.scene||suggested||d.reviewScene||d.scene,
-  selection,suggestion,task:classified?task:undefined,
+  selection,suggestion,assistNote:useIntent&&!selection?fallbackNote(proposal):'',task:classified?task:undefined,
   intent:useIntent?(selection?.label??d.intent):m?.task||d.intent||task,en:m?.sentences.map(s=>s.en).join('\n')??d.en,
   zh:m?.sentences.map(s=>s.zh).join('\n')??(d.zh||(/\p{Script=Han}/u.test(d.idea)?d.idea.replace(/\s*\n\s*/g,' '):'')),
   warnings:proposal?.warnings||[],anchor:m?.memory_anchor||'',followUp:''};
@@ -97,7 +98,7 @@ export function saveMaterial(d:Draft,only=false,classified=false){
  if(!validScene(scene))throw new Error('请填写这句话的实际场景。');
  if(classified&&!only){
   if(!d.selection||d.selection.label!==d.intent||normalizeScene(d.selection.scene)!==normalizeScene(scene))
-   throw new Error('请先确认这次表达的场景和意图。');
+   throw new Error('请先确认这次表达的情景。');
  }
  const quotes=only?[]:quotesFor(d);
  if(quotes.some(q=>q.sentence<0||q.occurrence<0))throw new Error('同一个语块出现多次，请选择要练习的那一处。');

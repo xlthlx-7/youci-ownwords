@@ -23,9 +23,10 @@ class TextProvider(Protocol):
 
 
 class CloudTextProvider:
-    def __init__(self, settings: Settings, transport=None):
+    def __init__(self, settings: Settings, transport=None, *, max_output_tokens=6000):
         self.settings = settings
         self.transport = transport
+        self.max_output_tokens = max_output_tokens
         self.owner_id = current_owner()
         self.last_total_tokens = None
 
@@ -51,7 +52,7 @@ class CloudTextProvider:
         url = urlsplit(s.text_base_url)
         if url.scheme != 'https' or not url.hostname or url.username or url.password or url.query or url.fragment:
             raise ProviderError('TEXT_INVALID_URL', '文本 AI 根地址必须是无账号、查询参数或片段的 HTTPS 地址')
-        body = {'model': s.text_model, 'messages': message_payload(system,context,schema), 'max_tokens': 6000}
+        body = {'model': s.text_model, 'messages': message_payload(system,context,schema), 'max_tokens': self.max_output_tokens}
         self._apply_fast_mode(body, url.hostname)
         if s.text_json_mode:
             body['response_format'] = {'type': 'json_object'}

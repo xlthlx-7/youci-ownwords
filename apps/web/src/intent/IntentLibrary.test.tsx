@@ -91,7 +91,7 @@ it('highlights the actual second occurrence after an emoji, fetches examples on 
  await screen.findByText('另一个例子');
  expect(screen.getAllByText('周会改期')).toHaveLength(1);
  expect(screen.getByRole('link',{name:'添加表达'}).getAttribute('href')).toBe('#learn/intent/s1/i1');
- click('练这个意图');
+ click('练这个情景');
  await waitFor(()=>expect(start).toHaveBeenCalledWith('s1','i1',false,expect.any(String)));
  expect(await screen.findByText('暂无可练用法')).toBeTruthy();
 });
@@ -115,7 +115,7 @@ it('isolates a cancelled edit, drops a stale reference on a new path, and replay
  expect(screen.queryByText('沿用「请求推迟会议」')).toBeNull();
  click('取消');
  expect(screen.getByText('请求推迟会议')).toBeTruthy();
- click('调整归类');fireEvent.change(screen.getByLabelText('具体场景'),{target:{value:'工作 / 客户沟通'}});input(/新建意图/,'请求延长通话');
+ click('调整归类');fireEvent.change(screen.getByLabelText('具体场景'),{target:{value:'工作 / 客户沟通'}});input(/新建情景/,'请求延长通话');
  await waitFor(()=>expect(button('确认归类').hasAttribute('disabled')).toBe(false));
  click('确认归类');
  expect(save).not.toHaveBeenCalled();
@@ -142,7 +142,7 @@ it('selects a local intent and only registers an alias with the explicit checkbo
  const sheet=within(screen.getByRole('dialog'));
  fireEvent.click(await sheet.findByRole('button',{name:'请求推迟会议'}));
  fireEvent.click(sheet.getByRole('checkbox'));
- input('意图别名','请求会议改晚');
+ input('情景别名','请求会议改晚');
  click('确认归类');
  click('保存，稍后练习');
  await waitFor(()=>expect(save).toHaveBeenCalledTimes(1));

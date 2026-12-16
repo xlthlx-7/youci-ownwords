@@ -1,0 +1,2 @@
+# Upstream tokenizer vocabulary. Its source, license and SHA-256 are in the same directory.
+apps/api/ownwords/token_data/deepseek_flash.json -diff

@@ -90,7 +90,7 @@ def for_group(db, group):
 def scope(db, sid, bid=None, *, existing=False, iid=None, direct=False):
     if iid or direct:
         if not sid or bid or (iid and direct):
-            problem(422, "INVALID_SCOPE", "请选择一个具体场景或其下的意图")
+            problem(422, "INVALID_SCOPE", "请选择一个具体场景或其下的情景")
         if not existing:
             settings = db.info["settings"]
             if not settings.scene_library_enabled(current_owner()) or (
@@ -563,7 +563,7 @@ def create_group(db, payload, at):
             problem(409, "GROUP_EXPIRED", "已跨学习日，请返回首页重新开始")
         previous_intent = intent_for(db, prior)
         if (iid and iid != previous_intent) or (direct and not prior.direct_only):
-            problem(409, "SCOPE_CHANGED", "下一组须沿用原意图和场景")
+            problem(409, "SCOPE_CHANGED", "下一组须沿用原情景和场景")
         iid, direct = previous_intent, prior.direct_only
         if payload.allow_early and (iid or direct):
             problem(422, "INVALID_SCOPE", "当前范围不支持提前练习")
@@ -581,7 +581,7 @@ def create_group(db, payload, at):
     if (mode != "mixed" and not (sid or bid)) or (bid and mode == "mixed"):
         problem(422, "INVALID_SCOPE", "请选择学习范围和练习类型")
     if (iid and mode != "mixed") or (direct and mode != "review") or ((iid or direct) and payload.allow_early):
-        problem(422, "INVALID_SCOPE", "意图组只练到期和待首练，直属场景组只练到期")
+        problem(422, "INVALID_SCOPE", "情景组只练到期和待首练，直属场景组只练到期")
     scene = scope(db, sid, bid, iid=iid, direct=direct)
     if payload.allow_early and (not sid or bid or mode == "new"):
         problem(422, "SCENE_REQUIRED", "提前练习仅适用于选定场景")

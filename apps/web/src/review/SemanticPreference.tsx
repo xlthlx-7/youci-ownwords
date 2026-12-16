@@ -15,7 +15,7 @@ export function SemanticPreference(){
   <h2>用法练习</h2>
   <div className="settings-list"><div>
    <strong>语义核验</strong>
-   <p>开启后，提交完整回答时会向文本 AI 发送本题问题、表达意图、目标语块及义项和本次转写，消耗 AI 额度。不会发送录音。</p>
+   <p>开启后，提交完整回答时会向文本 AI 发送本题问题、情景、目标语块及义项和本次转写，消耗 AI 额度。不会发送录音。</p>
    <p className="footnote">关闭后仍能自查，无法记为独立使用。已经发出的请求无法撤回。</p>
    {value&&!value.available&&<p>服务暂未开放或未配置。</p>}
    {value&&<button className="secondary" disabled={change.isPending||(!value.available&&!value.semantic_enabled)}

@@ -50,7 +50,7 @@ def test_upgrade_to_study_home_keeps_existing_web_and_ios_sessions(tmp_path):
             caps = session.get("/api/v1/system").raise_for_status().json()["capabilities"]
             assert caps["learning_groups"] and caps["review_groups"] and caps["link_review"]
             assert caps["scene_library_v32"] and caps["intent_practice"] and caps["intent_confirmation"]
-            assert not caps["intent_assist"]
+            assert caps["intent_assist"]
             data = session.get(HOME).raise_for_status().json()
             assert data["learning_enabled"] and data["group_size"] == 5
             assert data["active"] is None and data["learning"] is None

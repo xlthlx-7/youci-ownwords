@@ -40,7 +40,7 @@ def seed(db):
     add(Scene, lambda i: dict(id=i, owner_id=owner, name='场景' + i, normalized_name='场景' + i), 2)
     add(
         SceneIntent,
-        lambda i: dict(id=i, owner_id=owner, scene_id=i, label_zh='意图', normalized_label='意图'),
+        lambda i: dict(id=i, owner_id=owner, scene_id=i, label_zh='情景', normalized_label='情景'),
         2,
     )
     add(Word, lambda i: dict(id=i, owner_id=owner, text='word' + i, normalized_text='word' + i))

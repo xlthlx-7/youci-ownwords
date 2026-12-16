@@ -1,5 +1,6 @@
 import {useAccountStorage} from './account-context';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import {IntentFeatures} from './intent/features';
 import { useQuery } from '@tanstack/react-query';
 import { api, ApiError, request } from './api';
 import type { Source } from './api';
@@ -11,6 +12,7 @@ import { PageTitle } from './UI';
 
 interface Props {initialScene?:string;source:Source; renderReview:(form:Form,id:string,onBack:()=>void,onSaved:()=>void,notes:React.ReactNode)=>React.ReactNode}
 export function Creation({source,renderReview,initialScene}:Props){
+ const features=useContext(IntentFeatures);
  const localStorage=useAccountStorage();
   const key=`ownwords:creation:v1:${source}`+(initialScene?':'+encodeURIComponent(initialScene):'');
   const manualPath='#manual/'+source+(source==='scene'&&initialScene?'/'+encodeURIComponent(initialScene):'');
@@ -27,6 +29,10 @@ export function Creation({source,renderReview,initialScene}:Props){
     if(inFlight.current)return;
     inFlight.current=true;setBusy(true);setError(null);
     const body=payload||inputFor(stateRef.current,source);
+    if(!payload&&operation==='complete'&&features.confirm&&features.assist){
+      body.scene='';
+      body.intent_context={scope:'auto'};
+    }
     const pending={operation,payload:body};
     // Persist before the network call so reload can retrieve the same durable request.
     const snapshot={...stateRef.current,pending};

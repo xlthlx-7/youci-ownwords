@@ -47,7 +47,7 @@ function UsageRow({link,fromWord,showGloss}:{link:Usage;fromWord:boolean;showGlo
    </article>)}
    <Pages page={page} total={link.example_count} onChange={setPage}/>
    {(canPractice||link.status==='archived'||paused)&&<UsageHistory linkId={link.id} readOnly={removed}/>}
-   {!removed&&paused&&!link.example_count&&<p className="small">暂无有效例句。请在表达中补充同一场景、意图和义项的例句后恢复。</p>}
+   {!removed&&paused&&!link.example_count&&<p className="small">暂无有效例句。请在表达中补充同一场景、情景和义项的例句后恢复。</p>}
    {!removed&&link.status!=='archived'&&<button type="button" className="text-button" disabled={change.isPending||(paused&&!link.example_count)}
      onClick={()=>change.mutate()}>{paused?'恢复用法':'暂停用法'}</button>}
   </div>}

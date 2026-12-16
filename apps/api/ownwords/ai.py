@@ -57,7 +57,7 @@ MATERIAL_PROMPT = '''
 可生成时 status=ready，material 只包含 memory_anchor、title、task、scenes、tags、words、sentences。不要生成 learning_support、练习问题、提纲、短语分块、引用或索引；练习数据由保存后的独立服务准备。
 英文和中文一一对应，每个 sentences 元素只放一个完整英文句子及中文对照；段落按语意拆成逐句数组。只根据用户实质回答，不捏造事实、情绪或立场，不把写作要求改成正文。
 如有 target，words 必须包含其原始标准形式，正文自然使用该词或合法词形变化，不为使用目标词歪曲用户原意。
-优先复用 existing_tags 和 existing_scenes 中匹配的名称。tags 推荐2至4个中文表达意图，如「主动担责」「解释原因」，不重复场景路径，不标注难度或练习状态，单项不超过30字符。
+优先复用 existing_tags 和 existing_scenes 中匹配的名称。tags 推荐2至4个中文表达标签，如「主动担责」「解释原因」，不重复场景路径，不标注难度或练习状态，单项不超过30字符。
 标题、任务和场景用中文。场景最多两层，以「 / 」分隔，完整路径不超过40字符。优先复用用户 scene 和已有名称，不另建英文同义标签。
 不回传 source 或用户原文为新字段，应用自行保留真实依据。warnings 仅提示需要核对的歧义，不掩盖捏造。
 '''
@@ -72,8 +72,13 @@ def anchor_context(payload):
 
 
 def validate_operation(operation, payload):
-    if payload.intent_context and operation != 'generate':
-        problem(422, 'INVALID_INTENT_CONTEXT', '只有新学英文生成支持意图建议')
+    if operation == "classify":
+        if (not payload.intent_context or payload.source != "custom" or not payload.original_text
+                or payload.target or payload.task or payload.avoid is not None):
+            problem(422, "INVALID_INTENT_CONTEXT", "请提供需要归纳的表达和场景范围")
+        return
+    if payload.intent_context and operation not in ('generate', 'complete'):
+        problem(422, 'INVALID_INTENT_CONTEXT', '此操作不支持情景建议')
     if operation not in OUTPUTS:
         problem(404, 'NOT_FOUND', 'AI 操作不存在')
     if operation == 'suggest' and (payload.source!='scene' or not payload.scene or not payload.original_text):
@@ -125,7 +130,8 @@ def perform(operation: str, payload: AiInput, request: Request):
     assist = settings.intent_assist_enabled(current_owner())
     context = anchor_context(payload) if operation == 'anchor' else payload.request_data()
     context.pop("intent_context",None)
-    if operation in ('generate', 'complete', 'anchor') and payload.focus is None:
+    standalone = operation == "classify"
+    if operation in ('generate', 'complete', 'anchor') and payload.focus is None and not payload.intent_context:
         from ownwords.models import Tag, Scene
         with request.app.state.session_factory() as db:
             context['existing_tags'] = list(db.scalars(select(Tag.name).where(Tag.owner_id == current_owner()).order_by(Tag.name).limit(100)))
@@ -146,20 +152,25 @@ def perform(operation: str, payload: AiInput, request: Request):
                 problem(409, 'AI_INTERRUPTED', '上次请求中断或尚未确认结果，请核对后手动重新生成；不会自动重试')
             problem(409, 'AI_IN_PROGRESS', '该请求仍在处理中，请稍后恢复结果')
         if payload.intent_context and not assist:
-            problem(403,'INTENT_ASSIST_DISABLED','意图建议暂未开放，请保留原稿或手动归类')
-        if provider is None and not settings.text_configured:
-            problem(503, 'TEXT_NOT_CONFIGURED', '请在设置 → AI 与语音服务中配置文本 AI；输入已保留')
-        prompt = BASE_PROMPT + PROMPTS[operation] + (MATERIAL_PROMPT if operation in ('complete', 'generate', 'anchor') else '')
+            problem(403,'INTENT_ASSIST_DISABLED','情景建议暂未开放，请保留原稿或手动归类')
+        if standalone:
+            prompt, schema = intent_assist.CLASSIFY_PROMPT, intent_assist.CLASSIFY_SCHEMA
+            context = {k: v for k, v in context.items() if k in {"scene", "original_text", "focus"}}
+        else:
+            prompt = BASE_PROMPT + PROMPTS[operation] + (MATERIAL_PROMPT if operation in ('complete', 'generate', 'anchor') else '')
+            schema = OUTPUTS[operation].model_json_schema()
         if operation=='generate' and payload.focus is not None:
             prompt += (' 用户正在创建一条个人用法。focus 中每个 text 都要按其 meaning 自然出现在英文中，优先使用原词形。'
                        '场景为空时按用户原意建议具体场景。指定一级分类时在该分类下建议合适的具体场景，格式如 工作 / 周会。'
-                       '意图不明时只追问一次，避免编造经历。')
-        schema = OUTPUTS[operation].model_json_schema()
+                       '情景不明时只追问一次，避免编造经历。')
         plan = None
         if payload.intent_context:
             plan = intent_assist.build(db,payload,prompt,context,schema,
-                request.app.state.intent_token_counter,settings.text_model)
+                request.app.state.intent_token_counter,settings.text_model,standalone=standalone)
             prompt,context,schema=plan.prompt,plan.context,plan.schema
+        local_only = standalone and plan.metrics["source"] != "model"
+        if not local_only and provider is None and not settings.text_configured:
+            problem(503, 'TEXT_NOT_CONFIGURED', '请在设置 → AI 与语音服务中配置文本 AI；输入已保留')
         record = AiRequest(owner_id=current_owner(), client_request_id=payload.client_request_id, request_hash=digest, operation=operation)
         db.add(record)
         try:
@@ -171,16 +182,28 @@ def perform(operation: str, payload: AiInput, request: Request):
     error = None
     result = None
     try:
-        provider = provider or CloudTextProvider(settings)
-        response = provider.complete(prompt,context,schema)
+        response, usage = {}, None
+        if not local_only:
+            if provider is None:
+                provider = (CloudTextProvider(settings, max_output_tokens=intent_assist.OUTPUT_RESERVE)
+                            if standalone else CloudTextProvider(settings))
+            response = provider.complete(prompt,context,schema)
+            usage = getattr(provider, "last_total_tokens", None)
         raw = None
         if plan and isinstance(response,dict):
             response=dict(response)
             raw=response.pop("classification",None)
-        result = checked_result(operation,payload,response)
+            # If a model misplaced the optional suggestion, discard it without
+            # invalidating otherwise valid English. Never accept two decisions.
+            if isinstance(response.get("material"), dict) and "classification" in response["material"]:
+                material = dict(response["material"])
+                material.pop("classification")
+                response["material"] = material
+                raw = None
+        result = {"status":"ready"} if standalone else checked_result(operation,payload,response)
         if plan:
             with factory() as db:
-                result = plan.finish(db,payload,result,raw,getattr(provider,"last_total_tokens",None))
+                result = plan.finish(db,payload,result,raw,usage)
     except ProviderError as exc:
         error = exc
     except (ValidationError, ValueError, TypeError):

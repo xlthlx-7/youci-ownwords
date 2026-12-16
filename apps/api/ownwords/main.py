@@ -47,7 +47,8 @@ def create_app(settings: Settings | None = None):
     app.state.session_factory = factory
     app.state.settings = settings
     app.state.text_provider = None
-    app.state.intent_token_counter = None  # Optional model-bound local counter. Do not guess costs.
+    from ownwords.intent_tokens import count_messages
+    app.state.intent_token_counter = count_messages
     app.include_router(batch_enrich_router)
     app.include_router(ai_router)
     app.include_router(training_router)

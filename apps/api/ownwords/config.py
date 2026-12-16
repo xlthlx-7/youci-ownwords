@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     v31_learning_enabled: bool = True
     v32_scene_library_enabled: bool = True
     v32_intent_confirmation_enabled: bool = True
-    v32_intent_assist_enabled: bool = False
+    v32_intent_assist_enabled: bool = True
     v32_intent_practice_enabled: bool = True
     v3_semantic_enabled: bool = False
     v3_link_owners: str = ''

@@ -3,7 +3,7 @@
 from sqlalchemy import exists, select, update
 from sqlalchemy.orm import Session
 
-from ownwords.intent_resolution import normalized, resolve_intent
+from ownwords.intent_resolution import normalized, reference, resolve_intent
 from ownwords.keyword_feedback import grounded_quote
 from ownwords.models import (
     ChunkSense,
@@ -138,7 +138,7 @@ def confirm_links(
     return result
 
 
-def reconcile_examples(db: Session, expression_ids: list[str]):
+def reconcile_examples(db: Session, expression_ids: list[str], *, replaced=frozenset()):
     """Recheck only touched materials, including metadata-only edits and bulk removals.
 
     A changed bilingual sentence gets a new unit. Never move evidence to guessed text.
@@ -181,7 +181,8 @@ def reconcile_examples(db: Session, expression_ids: list[str]):
     invalid = set()
     for example, unit, revision, deleted, scene, word in rows:
         if (
-            not deleted
+            example.id not in replaced
+            and not deleted
             and scene
             and word
             and unit.active
@@ -216,14 +217,15 @@ def reconcile_examples(db: Session, expression_ids: list[str]):
 
 
 def expression_links(db: Session, expression_id: str):
+    show_reference = db.info["settings"].intent_confirmation_enabled(current_owner())
     rows = db.execute(
         select(
             LinkExample,
             SceneChunkLink,
-            Scene.name,
+            Scene,
             Word.text,
             ChunkSense.gloss_zh,
-            SceneIntent.label_zh,
+            SceneIntent,
             TrainingUnit.position,
         )
         .join(TrainingUnit, TrainingUnit.id == LinkExample.unit_id)
@@ -243,10 +245,11 @@ def expression_links(db: Session, expression_id: str):
     return [
         dict(
             link_id=link.id,
-            scene=scene,
+            scene=scene.name,
             word=word,
             gloss_zh=gloss,
-            intent_zh=intent,
+            intent_zh=intent.label_zh,
+            **({"classification": reference(scene, intent)} if show_reference else {}),
             example_id=example.id,
             unit_id=example.unit_id,
             sentence_index=position,

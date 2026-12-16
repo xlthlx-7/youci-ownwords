@@ -12,6 +12,7 @@ dependencies = [
   "httpx>=0.28,<1",
   "python-multipart>=0.0.20,<1",
   "argon2-cffi>=25.1,<26",
+  "tokenizers>=0.22.2,<0.24",
 ]
 [dependency-groups]
 dev = ["pytest>=8,<10", "ruff>=0.9,<1"]

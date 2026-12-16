@@ -9,6 +9,7 @@ export interface ConfirmedLink {
   unit_id?:string; quote:string; start_char:number; end_char:number;
 }
 export interface SavedLink extends ConfirmedLink {
+  classification?:import('./intent/api').Reference;
   example_id?:string;
   link_id:string; unit_id:string; status:'pending'|'active'|'paused'|'archived'; due_on:string|null;
 }
@@ -25,6 +26,7 @@ export interface Expression {
   sentences: Sentence[]; created_at: string; updated_at: string; training_status: 'not_started'|null; training_summary:{stage:number;focus:string;target:string;total:number;independent:number;assisted:number;needs_practice:number}[]; learning_support:LearningSupport|null;
 }
 export interface ExpressionInput {
+  replace_example_ids?:string[];
   classification?:import('./intent/api').Assignment;
   confirmed_links?:ConfirmedLink[];
   title: string; source: Source; memory_anchor?:string;word_bank_id?:string;bank_word?:string; task: string; original_text: string; tags?:string[]; scenes: string[]; words: string[];

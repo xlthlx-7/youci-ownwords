@@ -42,7 +42,7 @@ export function LearningSession({kind,id,arg}:{kind:string;id?:string;arg?:strin
 function FromIntent({sid,iid}:{sid:string;iid:string}){
  const info=useQuery({queryKey:['scene-library','prefill',sid,iid],queryFn:()=>libraryApi.intent(sid,iid),retry:false,refetchOnMount:'always'});
  if(info.error)return <><ErrorBox error={info.error}/><a href="#library/scenes">回到场景库</a></>;
- if(!info.data||!info.isFetchedAfterMount)return <p role="status">正在核对表达意图…</p>;
+ if(!info.data||!info.isFetchedAfterMount)return <p role="status">正在核对情景…</p>;
  const {scene,intent}=info.data;
  return <Standalone context={{scene:scene.name,preset:{scene:scene.name,label:intent.label,classification:intent.classification}}}
    id={'intent:'+sid+':'+iid}/>;
@@ -114,7 +114,7 @@ function Standalone({context,id}:{context:Context;id:string}){
     <a className="lesson-text" href={practiceHref(l.link_id,l.example_id)}>{l.word} · {l.status==='pending'?'待首练':'补练'} ›</a>:
     <span>{l.word} · {l.status==='archived'?'已归档':'已暂停'}</span>}</p>)}
   </div>
-  {saved.confirmation&&<a className="lesson-primary" href={intentHref(saved.confirmation.scene_id,saved.confirmation.intent_id)}>查看这个意图</a>}
+  {saved.confirmation&&<a className="lesson-primary" href={intentHref(saved.confirmation.scene_id,saved.confirmation.intent_id)}>查看这个情景</a>}
   <a href={'#expression/'+saved.id} className={saved.confirmation?'lesson-text':'lesson-primary'}>查看表达</a>
   <a className="lesson-text" href="#home">返回首页</a>
  </LessonFrame>;

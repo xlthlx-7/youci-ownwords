@@ -20,7 +20,7 @@ import {Icon} from '../Icon';
 import './LinkPractice.css';
 
 const names={recall:'场景回忆',guided:'给词表达',free:'自由问答'};
-const hintLabels={intent:'表达意图',anchor:'记忆锚点',target:'目标语块',sentence:'你的原句'};
+const hintLabels={intent:'情景',anchor:'记忆锚点',target:'目标语块',sentence:'你的原句'};
 type Choice=Mode|'auto';
 type Start={mode:Choice;key:string;prepare?:boolean;resume?:string};
 

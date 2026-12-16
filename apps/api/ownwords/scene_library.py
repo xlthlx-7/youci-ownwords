@@ -420,7 +420,7 @@ def intent_detail(sid: str, iid: str, db: Reader, limit: Limit = 20, cursor: Cur
     intent = require_intent(db, scene, iid)
     index = Index(db, sid, iid)
     if iid not in index.by_intent:
-        problem(404, "INTENT_EMPTY", "这个意图暂无有效例证，请返回场景库")
+        problem(404, "INTENT_EMPTY", "这个情景暂无有效例证，请返回场景库")
     rows = (
         db.execute(
             usage_rows(sid, [iid]).order_by(Word.normalized_text, ChunkSense.normalized_gloss, Link.id)

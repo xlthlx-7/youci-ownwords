@@ -38,16 +38,20 @@ class AiInput(StrictModel):
         # Includes role prefixes in the source text that will be saved with a proposal.
         if self.intent_context:
             scope=self.intent_context
-            if self.source=="custom" or not self.focus:
+            # A pasted or edited expression already contains the evidence.
+            # Guided learning only assigns a purpose to selected senses.
+            if self.source != "custom" and not self.focus:
                 raise ValueError("归类建议需要 1 到 3 个语块")
+            if self.source == "custom" and (not self.original_text or self.messages or scope.selected):
+                raise ValueError("请提供本次要归纳的表达")
             if scope.selected and (scope.selected.mode!="reuse" or scope.selected.remember_alias):
-                raise ValueError("只允许预填已有意图")
+                raise ValueError("只允许预填已有情景")
             if scope.scope=="auto":
                 if self.scene or scope.scene_id or scope.selected:
                     raise ValueError("智能匹配无需指定场景")
             else:
                 self.scene=clean_names("scenes",[self.scene])[0]
-                if scope.scope=="category" and " / " in self.scene:
+                if scope.scope=="category" and (" / " in self.scene or scope.scene_id or scope.selected):
                     raise ValueError("请选择一级分类")
         if any(len(term)>80 for term in self.avoid or []):
             raise ValueError('语块过长')

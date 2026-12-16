@@ -77,7 +77,7 @@ it('confirms the actual inflection and retains the selected use and request id o
  fireEvent.click(screen.getByRole('button',{name:'发送，生成我的记忆'}));
  fireEvent.click(await screen.findByRole('button',{name:'选择要练的用法'}));
  expect(screen.getByDisplayValue('took ownership')).toBeTruthy();
- fireEvent.change(screen.getByLabelText('我想说什么'),{target:{value:'说说项目交接'}});
+ fireEvent.change(screen.getByLabelText('表达情景'),{target:{value:'说说项目交接'}});
  fireEvent.click(screen.getByRole('button',{name:'确认用法并保存'}));
  await screen.findByText('请重试保存');
  cleanup();mount();
@@ -101,7 +101,7 @@ it('supports manual entry, selects the second occurrence by Unicode code point a
  fireEvent.click(screen.getByText('选择要练的用法'));
  fireEvent.change(screen.getByLabelText('英文原文片段'),{target:{value:'ownership'}});
  fireEvent.change(screen.getByLabelText('引用位置'),{target:{value:'1'}});
- fireEvent.change(screen.getByLabelText('我想说什么'),{target:{value:'谈论主动承担责任'}});
+ fireEvent.change(screen.getByLabelText('表达情景'),{target:{value:'谈论主动承担责任'}});
  fireEvent.click(screen.getByText('再选一项'));
  fireEvent.click(screen.getByText('再选一项'));
  expect(screen.queryByText('再选一项')).toBeNull();
@@ -125,7 +125,7 @@ it('keeps an invalid choice visible until the learner explicitly chooses materia
  fireEvent.change(screen.getByLabelText('说说你的想法或经历'),{target:{value:'我负责。'}});
  fireEvent.click(screen.getByRole('button',{name:'发送，生成我的记忆'}));
  fireEvent.click(await screen.findByText('选择要练的用法'));
- fireEvent.change(screen.getByLabelText('我想说什么'),{target:{value:'交接'}});
+ fireEvent.change(screen.getByLabelText('表达情景'),{target:{value:'交接'}});
  fireEvent.change(screen.getByLabelText('属于你的英文'),{target:{value:'I did it.'}});
  fireEvent.click(screen.getByText('确认用法并保存'));
  await screen.findByText(/引用已变化/);
@@ -156,7 +156,7 @@ it('keeps unsubmitted use drafts scoped to the active account',async()=>{
  fireEvent.click(await screen.findByText('手动填写双语表达'));
  fireEvent.change(screen.getByLabelText('属于你的英文'),{target:{value:'I take ownership.'}});
  fireEvent.click(screen.getByText('选择要练的用法'));
- fireEvent.change(screen.getByLabelText('我想说什么'),{target:{value:'仅第一个账号可见'}});
+ fireEvent.change(screen.getByLabelText('表达情景'),{target:{value:'仅第一个账号可见'}});
  cleanup();login('two');
  await screen.findByText('手动填写双语表达');
  expect(screen.queryByDisplayValue('仅第一个账号可见')).toBeNull();

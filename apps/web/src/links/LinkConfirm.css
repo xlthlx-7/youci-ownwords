@@ -16,3 +16,10 @@
   .link-confirm .link-pair { grid-template-columns: 1fr; }
   .link-confirm fieldset { padding-inline: 12px; }
 }
+
+.expression-fields {margin:0;padding:0;border:0;min-width:0}
+.expression-fields .panel>.link-confirm {border:0;margin:0;padding:0}
+.expression-fields details>summary {cursor:pointer;font-weight:600;font-size:15px;color:#36547b;padding:6px 0}
+.expression-fields details[open]>summary {margin-bottom:12px}
+.expression-fields .expression-extra {margin-top:16px}
+.expression-fields .panel .intent-controls + p {margin:6px 0 0}

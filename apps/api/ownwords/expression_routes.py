@@ -186,10 +186,20 @@ def save_single(db, request, payload, expression_id=None):
                 return single_result(db, saved, request, receipt.result['summary'])
 
             existing_units = set()
+            replaced = set()
             if expression_id:
                 expression = find_expression(db, expression_id)
                 if expression.revision != payload.expected_revision:
                     problem(409, 'REVISION_CONFLICT', '材料已被更新，请重新载入后再编辑；当前输入仍保留')
+                if payload.replace_example_ids:
+                    # Only the evidence the user picked on this expression can move.
+                    # Never transfer a link's review progress to a new purpose.
+                    replaced = set(payload.replace_example_ids)
+                    current = [link for link in expression_links(db, expression_id)
+                               if link['example_id'] in replaced]
+                    if (len(current) != len(replaced)
+                            or len({(link['scene'], link['intent_zh']) for link in current}) != 1):
+                        problem(409, 'EXAMPLE_CHANGED', '原句的归类已变化，请重新打开这份表达')
                 remember_expression_learning(db, expression)
                 if payload.confirmed_links:
                     existing_units = set(db.scalars(select(TrainingUnit.id).filter_by(
@@ -216,7 +226,9 @@ def save_single(db, request, payload, expression_id=None):
                 summary = confirm_links(db, expression, payload.confirmed_links, existing_units,
                                         assignment=payload.classification)
             if expression_id:
-                reconcile_examples(db, [expression.id])
+                if replaced:
+                    replaced.difference_update(i['example_id'] for i in summary['confirmation']['items'])
+                reconcile_examples(db, [expression.id], replaced=replaced)
             if payload.confirmed_links or (expression_id and payload.client_request_id):
                 db.add(OperationReceipt(owner_id=owner, operation=operation,
                     client_request_id=payload.client_request_id, request_hash=digest,

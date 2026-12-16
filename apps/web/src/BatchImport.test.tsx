@@ -241,7 +241,7 @@ it('only attaches the selected usage to its own batch item and preserves the ori
  fireEvent.change(second.getByLabelText('场景分类'),{target:{value:'工作 / 项目讨论'}});
  fireEvent.change(second.getByLabelText('重点词汇 / 词组'),{target:{value:'changed direction'}});
  fireEvent.click(await second.findByRole('button',{name:/＋ changed direction/}));
- fireEvent.change(second.getByLabelText('我想说什么'),{target:{value:'说明方向调整'}});
+ fireEvent.change(second.getByLabelText('表达情景'),{target:{value:'说明方向调整'}});
  fireEvent.change(second.getByLabelText('这个语块的意思'),{target:{value:'改变方向'}});
  fireEvent.click(screen.getByRole('button',{name:'保存 2 份材料'}));
  await waitFor(()=>expect(save).toHaveBeenCalledTimes(1));

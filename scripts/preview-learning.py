@@ -213,7 +213,29 @@ def seed(app):
         ) == (30, 24, 6, 6, 1)
 
 
-def preview(port, folder):
+class SituationFixture:
+    """Single deterministic answer for the disposable browser check, never a network provider."""
+
+    def complete(self, prompt, context, schema):
+        path, label = "工作 / 会议沟通", "请求推迟会议"
+        choices = context["candidates"]
+        match = next((key for key, scene, item in choices if (scene, item) == (path, label)), None)
+        if "已决定" in context["original_text"]:
+            assert not match, "a request cannot be a candidate for an announcement"
+            answer = dict(action="create", scene=path, label="通知会议延期", why="already_decided")
+        elif match:
+            answer = dict(action="reuse", ref=match, why="same_request")
+        else:
+            answer = dict(action="create", scene=path, label=label, why="new_intent")
+        if "material" not in schema["properties"]:
+            return dict(classification=answer)
+        sentence = dict(en="Could we push back our meeting?", zh=context["original_text"])
+        return dict(status="ready", classification=answer, missing_information=[], warnings=[],
+                    material=dict(title="周会改期", task="商量会议时间", words=["push back"],
+                                  scenes=[path], sentences=[sentence]))
+
+
+def preview(port, folder, *, situations=False):
     if not (ROOT / "apps/web/dist/index.html").is_file():
         raise SystemExit("Build the local UI with npm run build first.")
     first_run = not (folder / "ownwords.sqlite3").exists()
@@ -230,16 +252,16 @@ def preview(port, folder):
         stt_provider="cloud",
         whisper_model_path="",
         whisper_preview_model_path="",
-        text_base_url="",
-        text_api_key="",
-        text_model="",
+        text_base_url="https://test.invalid" if situations else "",
+        text_api_key="fixture" if situations else "",
+        text_model="deepseek-flash" if situations else "",
         v3_links_enabled=True,
         v3_review_enabled=True,
         v3_groups_enabled=True,
         v31_learning_enabled=True,
         v32_scene_library_enabled=True,
         v32_intent_confirmation_enabled=True,
-        v32_intent_assist_enabled=False,
+        v32_intent_assist_enabled=situations,
         v32_intent_practice_enabled=True,
         v3_semantic_enabled=False,
         v3_link_owners="",
@@ -249,6 +271,8 @@ def preview(port, folder):
     cfg.attributes["settings"] = settings
     command.upgrade(cfg, "head")
     app = create_app(settings)
+    if situations:
+        app.state.text_provider = SituationFixture()
     if first_run:
         seed(app)
     uvicorn.run(app, host="127.0.0.1", port=port, access_log=False)
@@ -258,11 +282,14 @@ if __name__ == "__main__":
     parser = ArgumentParser()
     parser.add_argument("--port", type=int, default=8017)
     parser.add_argument("--temporary", action="store_true", help="Use a fresh disposable fixture for UI checks")
+    parser.add_argument("--situations", action="store_true", help="Use deterministic AI replies for UI checks")
     args = parser.parse_args()
     if not 1024 <= args.port <= 65535:
         parser.error("Choose a port between 1024 and 65535.")
     if args.temporary:
         with TemporaryDirectory(prefix="ownwords-ui-") as tmp:
-            preview(args.port, Path(tmp))
+            preview(args.port, Path(tmp), situations=args.situations)
+    elif args.situations:
+        parser.error("The simulated AI requires --temporary")
     else:
         preview(args.port, ROOT / ".cache" / f"learning-preview-{args.port}")

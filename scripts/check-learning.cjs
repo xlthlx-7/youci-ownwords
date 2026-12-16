@@ -6,13 +6,14 @@ const { once } = require('node:events');
 const { join, resolve } = require('node:path');
 const assert = require('node:assert/strict');
 const root = resolve(__dirname, '..');
-const port = 18936;
+const situations = process.argv.includes('--situations');
+const port = situations ? 18937 : 18936;
 const url = 'http://127.0.0.1:' + port + '/';
 const output = join(root, '.cache', 'learning-check');
 async function main() {
   const child = spawn(
     join(root, 'apps/api/.venv/bin/python'),
-    ['scripts/preview-learning.py', '--temporary', '--port', String(port)],
+    ['scripts/preview-learning.py', '--temporary', '--port', String(port), ...(situations ? ['--situations'] : [])],
     { cwd: root, stdio: ['ignore', 'ignore', 'pipe'] },
   );
   let browser;
@@ -42,7 +43,8 @@ async function main() {
       headless: true,
       args: ['--disable-background-networking', '--no-first-run', '--disable-sync'],
     });
-    for (const test of [homeScreens, wordStudy, sceneStudy, review, sceneLibrary, manageScenes]) await run(browser, test);
+    const tests = situations ? [situationFlows] : [homeScreens, wordStudy, sceneStudy, review, sceneLibrary, manageScenes];
+    for (const test of tests) await run(browser, test);
     console.log('Browser checks passed. Screenshots in ' + output);
   } finally {
     if (browser) await browser.close();
@@ -106,6 +108,72 @@ async function run(browser, test) {
     await context.close();
   }
 }
+async function situationFlows({page, click, snap, goto, fill, expectText, url}) {
+  const path = '工作 / 会议沟通';
+  const calls = [];
+  const saved = [];
+  page.on('request', (req) => {
+    if (req.url().startsWith(url + 'api/v1/ai/')) calls.push(req.url().split('/').pop());
+  });
+  page.on('response', async (res) => {
+    if (res.url().startsWith(url + 'api/v1/expressions') && ['POST', 'PUT'].includes(res.request().method()))
+      saved.push(await res.json());
+  });
+  await page.setViewportSize({width: 375, height: 812});
+  await goto('learn/word/push%20back/' + encodeURIComponent('推迟'));
+  await fill('说说你的情况', '可以把今天的周会推迟半小时吗？');
+  await click('整理成英文表达');
+  await expectText('建议新建');
+  await expectText('请求推迟会议');
+  await snap('situation-create');
+  await click('保存，稍后练习');
+  await expectText('表达已保存');
+  await goto('learn/scene/' + encodeURIComponent(path));
+  await fill('用自己的话说', '客户电话还没结束，能把会议推迟一小时吗？');
+  await click('看看可以怎么说');
+  await click(/push back · 推迟/);
+  await click('用选中的说法整理表达');
+  await expectText('沿用已有');
+  await snap('situation-reuse');
+  await click('调整归类');
+  await page.getByRole('dialog').getByText('请求推迟会议', {exact:true}).waitFor();
+  await snap('situation-picker');
+  await page.getByRole('dialog').getByRole('button',{name:'取消'}).click();
+  await click('保存，稍后练习');
+  await expectText('已添加例句，原复习进度保留。');
+  await goto('new/custom');
+  await fill('你的原始材料', '我们能推迟会议吗？');
+  await click('整理并补齐材料');
+  await expectText('沿用已有');
+  await click(/＋ push back/);
+  await page.getByLabel('这个语块的意思').pressSequentially('推迟');
+  await snap('situation-paste');
+  await click('确认用法并保存');
+  await page.waitForURL(/#expression\//);
+  const id = page.url().split('/').pop();
+  await goto('edit/' + id);
+  await expectText('沿用已有');
+  await click('AI 重新归纳');
+  await expectText('想做的事相同，时间和原因留在个人表达里。');
+  await fill('中文对照', '已决定推迟会议，请大家留意。');
+  await fill('英文表达', 'We have decided to push back our meeting.');
+  await fill('中文对照', '已决定推迟会议，请大家留意时间。');
+  await click('AI 归纳情景');
+  await expectText('通知会议延期');
+  await snap('situation-edit');
+  await click('确认用法并保存');
+  await page.waitForURL(/#expression\//);
+  await goto('edit/' + id);
+  await expectText('通知会议延期');
+  assert.equal(saved.length, 4);
+  const links = saved.map(item => item.confirmed_links[0]);
+  assert.equal(new Set(links.slice(0,3).map(item => item.link_id)).size, 1);
+  assert.notEqual(links[0].link_id, links[3].link_id);
+  assert.equal(saved[3].confirmed_links.length, 1);
+  assert.deepEqual(calls, ['generate','generate','complete','classify','classify']);
+  console.log('PASS: automatic assignment, shared use, paste and targeted reclassification');
+}
+
 async function homeScreens({ page, click, snap, goto }) {
   await page.setViewportSize({ width:377, height:708 });
   await goto('library/scenes');
@@ -164,7 +232,7 @@ async function classify(page, scene, label) {
   await page.getByRole('button', {name: '选择归类', exact: true}).click();
   const sheet = page.getByRole('dialog');
   await sheet.getByLabel('具体场景').fill(scene);
-  await sheet.getByRole('textbox', {name: /新建意图/}).fill(label);
+  await sheet.getByRole('textbox', {name: /新建情景/}).fill(label);
   await sheet.getByRole('button', {name: '确认归类'}).click();
   await sheet.waitFor({state: 'hidden'});
 }
@@ -409,17 +477,17 @@ async function sceneLibrary({page, find, click, snap, goto, url, expectText}) {
   await page.locator('.il-row').first().waitFor();
   await page.goBack();
   await page.locator('.il-card').filter({hasText:'请求推迟行程'}).click();
-  await find('练这个意图').waitFor();
+  await find('练这个情景').waitFor();
   assert.equal(await page.locator('mark').count(),2);
   await snap('library-intent');
   const [,sid,iid]=page.url().match(/#library\/intent\/([^/]+)\/([^/]+)/);
   await click('添加表达','link');
-  await expectText(/已选意图 · 请求推迟行程/);
+  await expectText(/已选情景 · 请求推迟行程/);
   await snap('library-prefill');
   await goto('library/scenes');
   await page.getByRole('searchbox').fill('push back');
   await page.locator('.il-row').filter({hasText:'语块'}).filter({hasText:'请求推迟行程'}).click();
-  await find('练这个意图').waitFor();
+  await find('练这个情景').waitFor();
   await page.goBack();
   await page.getByRole('searchbox').waitFor();
   assert.equal(await page.getByRole('searchbox').inputValue(), 'push back');
@@ -432,7 +500,7 @@ async function sceneLibrary({page, find, click, snap, goto, url, expectText}) {
   await click('管理标签','link');
   await find('新增标签').waitFor();
   await goto('library/intent/' + sid + '/' + iid);
-  await click('练这个意图');
+  await click('练这个情景');
   await expectText('试着说一遍');
   await snap('library-round');
   const active=async()=> (await (await page.request.get(url+'api/v1/review/home')).json()).active;

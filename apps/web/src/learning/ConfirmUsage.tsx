@@ -1,13 +1,14 @@
 import {useContext,useState} from 'react';
 import {IntentControls} from '../intent/IntentControls';
 import {IntentFeatures} from '../intent/api';
+import type {Assistant} from '../intent/assignment';
 import {positions} from '../links/LinkConfirm';
 import {Icon} from '../Icon';
 import {Listen,SceneField} from './LessonParts';
 import {highlights,quotesFor} from './draft';
 import type {Draft} from './draft';
 
-export function ConfirmUsage({draft:d,patch,busy}:{draft:Draft;patch:(value:Partial<Draft>)=>void;busy:boolean}){
+export function ConfirmUsage({draft:d,patch,busy,assistant}:{draft:Draft;patch:(value:Partial<Draft>)=>void;busy:boolean;assistant:Assistant}){
  const features=useContext(IntentFeatures);
  const [editing,setEditing]=useState(!d.en||!d.zh);
  const lines=d.en.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
@@ -32,7 +33,9 @@ export function ConfirmUsage({draft:d,patch,busy}:{draft:Draft;patch:(value:Part
    {editing&&<>
     <label>英文<textarea lang="en" placeholder="写一句你会说的英语" rows={3} maxLength={4000} value={d.en} disabled={busy}
      onChange={e=>{const en=e.target.value;patch({en,quotes:quotesFor({...d,en},true)})}}/></label>
-    <label>中文<textarea rows={2} value={d.zh} maxLength={4000} placeholder="写下对应的意思" disabled={busy} onChange={e=>patch({zh:e.target.value})}/></label>
+    <label>中文<textarea rows={2} value={d.zh} maxLength={4000} placeholder="写下对应的意思" disabled={busy} onChange={e=>patch({
+     zh:e.target.value,...(d.suggestion?{selection:undefined,suggestion:undefined,intent:'',assistNote:'中文已修改，请重新归纳或手动选择情景。'}:{})
+    })}/></label>
    </>}
    {d.en&&(!editing||quotes.length>0)&&<div lang="en" className="lesson-example">
     {highlights({...d,quotes}).map((row,i)=><p key={i}>{row.map((s,j)=>s.marked?<mark key={j}>{s.text}</mark>:s.text)}</p>)}
@@ -42,9 +45,9 @@ export function ConfirmUsage({draft:d,patch,busy}:{draft:Draft;patch:(value:Part
   </div>
   <div className="lesson-row"><h3>{quotes.length?'这次练什么':'这次说什么'}</h3></div>
   <div className="lesson-box usage-fields">
-   {features.confirm&&quotes.length?<IntentControls draft={d} patch={patch} busy={busy}/>:<>
+   {features.confirm&&quotes.length?<IntentControls draft={d} patch={patch} busy={busy} assistant={assistant}/>:<>
    <SceneField value={d.reviewScene} change={reviewScene=>patch({reviewScene})} disabled={busy}/>
-   {!features.confirm&&<label>表达意图<input value={d.intent} maxLength={300} disabled={busy} placeholder="例如 把周会推迟半小时" onChange={e=>patch({intent:e.target.value})}/></label>}
+   {!features.confirm&&<label>情景<input value={d.intent} maxLength={300} disabled={busy} placeholder="例如 把周会推迟半小时" onChange={e=>patch({intent:e.target.value})}/></label>}
    </>}
    {quotes.map((q,i)=>{
     const matches=positions(lines[q.sentence]||'',q.quote.trim());

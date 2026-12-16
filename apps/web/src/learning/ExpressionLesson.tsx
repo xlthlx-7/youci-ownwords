@@ -1,5 +1,6 @@
 import {sceneTopics as topics} from './sceneCatalog';
 import {IntentFeatures} from '../intent/api';
+import {useAssignmentAssistant} from '../intent/assignment';
 import {useContext,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,ApiError} from '../api';
@@ -65,7 +66,7 @@ export function ExpressionLesson({context,draftId,group,save,skip,sync,locked=fa
   const preset=selected?.mode==='reuse'&&original?.mode==='reuse'&&selected.intent_id===original.intent_id
    &&selected.scene_id===original.scene_id&&(change.scene??draft.scene)===draft.context.scene?draft.context.preset:undefined;
   const next={...draft,...change,saveKey:crypto.randomUUID(),editNumber:++editNumber.current,
-   ...(reset?{suggestion:undefined,selection:preset,task:undefined,intent:preset?.label||'',reviewScene:'',anchor:''}:{})};
+   ...(reset?{suggestion:undefined,selection:preset,assistNote:'',task:undefined,intent:preset?.label||'',reviewScene:'',anchor:''}:{})};
   setDraft(next);store(next);
   if(!action.isPending)action.reset();
  }
@@ -109,7 +110,7 @@ export function ExpressionLesson({context,draftId,group,save,skip,sync,locked=fa
    return;
   }
   if(!features.confirm&&draft.selection&&kind!=='only'&&!draft.pendingSave)
-   throw new Error('意图确认暂未开放，已保留草稿。');
+   throw new Error('情景确认暂未开放，已保留草稿。');
   const payload=draft.pendingSave||{
    expression:saveMaterial(draft,kind==='only',features.confirm),practice_now:kind==='practice',client_request_id:draft.saveKey,
    ...(group&&context.itemId?{item_id:context.itemId,revision:group.revision}:{}),
@@ -136,7 +137,8 @@ export function ExpressionLesson({context,draftId,group,save,skip,sync,locked=fa
   }
   try{if(JSON.parse(storage.getItem(key)||'null')?.saveKey===draft.saveKey)storage.removeItem(key)}catch{/* The server has already accepted the request. */}
  }});
- const waiting=action.isPending||refreshQuestion.isPending||locked;
+ const assistant=useAssignmentAssistant(ai,draft,draft.zh||draft.idea||draft.en,draft.focus,patch);
+ const waiting=action.isPending||refreshQuestion.isPending||locked||assistant.pending;
  const busy=waiting||recording||!!draft.pendingSave;
  function changeScene(value:string){
   setQuestionError(false);setPromptIndex(0);
@@ -170,7 +172,7 @@ export function ExpressionLesson({context,draftId,group,save,skip,sync,locked=fa
     </div></>:<>
     <Hero label={scene||'我的场景'} heading={draft.followUp||<>这一次，<br/>你想说什么？</>} art={/工作|会议|周会/.test(scene)?'meeting':'walk'}/>
     <SceneField value={draft.scene} disabled={busy} change={changeScene}/>
-    {features.confirm&&draft.selection&&<p className="lesson-note">已选意图 · {draft.selection.label}，确认用法时可以调整</p>}
+    {features.confirm&&draft.selection&&<p className="lesson-note">已选情景 · {draft.selection.label}，确认用法时可以调整</p>}
     <div className="lesson-row"><h3>从一个话题开始</h3>
      <button disabled={busy} onClick={()=>setBatch(batch===0?3:0)}><Icon name="refresh"/>换一批</button></div>
     <div className="lesson-tags">{topics(scene).slice(batch,batch+3).map(t=><button key={t} disabled={busy} onClick={()=>{
@@ -186,7 +188,7 @@ export function ExpressionLesson({context,draftId,group,save,skip,sync,locked=fa
      <VoiceNote busy={setRecording} disabled={waiting} append={text=>patch({idea:[draft.idea,text].filter(Boolean).join(' ').slice(0,500)})}/>
     </div>
    </div>
-   <p className="lesson-note">{!word?'下一步先从你的已有用法和词书里找合适的说法。':ai?'点击整理后，AI 会根据你的经历生成可编辑的双语表达。':'当前未配置文本 AI，可以直接填写英文和中文。'}</p>
+   <p className="lesson-note">{!word?'下一步先从你的已有用法和词书里找合适的说法。':ai?features.assist?'AI 会整理双语表达，匹配已有情景或建议新建。':'点击整理后，AI 会根据你的经历生成可编辑的双语表达。':'当前未配置文本 AI，可以直接填写英文和中文。'}</p>
    <div className="lesson-footer">
     <button className="lesson-primary" disabled={busy||(!(word&&!ai)&&!ready)} onClick={()=>{
      if(word&&!ai)manual();else action.mutate(word?'compose':'ideas');
@@ -197,6 +199,7 @@ export function ExpressionLesson({context,draftId,group,save,skip,sync,locked=fa
   </>}
   {draft.stage==='choose'&&<>
    <ChooseSenses draft={draft} patch={patch} busy={busy} more={()=>action.mutate('more')} askAI={ai?()=>action.mutate('ai'):undefined}/>
+   {ai&&features.assist&&draft.focus.length>0&&<p className="lesson-note">AI 会同时归纳情景，保存前可以调整。</p>}
    <div className="lesson-footer">
     <button disabled={busy} className="lesson-primary" onClick={ai?()=>action.mutate('compose'):manual}>
      {ai?draft.focus.length?'用选中的说法整理表达':'只整理表达':'手动填写双语表达'} <Icon name="arrow"/>
@@ -206,7 +209,7 @@ export function ExpressionLesson({context,draftId,group,save,skip,sync,locked=fa
    </div>
   </>}
   {draft.stage==='confirm'&&<>
-   <ConfirmUsage draft={draft} patch={patch} busy={busy}/>
+   <ConfirmUsage draft={draft} patch={patch} busy={busy} assistant={assistant}/>
    <div className="lesson-footer">
     {draft.focus.length?<><button className="lesson-primary" disabled={busy} onClick={()=>action.mutate('practice')}>保存并练习 <Icon name="arrow"/></button>
      <button className="lesson-secondary" disabled={busy} onClick={()=>action.mutate('later')}>{group?group.processed+1===group.total?'保存并查看本组结果':'保存并学下一个词':'保存，稍后练习'}</button>

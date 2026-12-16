@@ -13,7 +13,7 @@ export function TagManager({items,onSelect}:{items:NamedItem[];onSelect:(id:stri
   }});
   return <section className="tag-management" aria-label="管理表达标签">
     <div className="section-heading compact"><h2>表达标签</h2><button className="secondary" disabled={save.isPending} onClick={()=>{save.reset();setNotice('');setEditing({name:''})}}><Icon name="plus"/>新增标签</button></div>
-    <p className="small muted">用于沟通意图或能力主题，可跨场景筛选材料。重命名会同步到关联材料。</p>
+    <p className="small muted">用于沟通情景或能力主题，可跨场景筛选材料。重命名会同步到关联材料。</p>
     {notice&&<p className="small muted" role="status">{notice}</p>}
     {editing&&<form className="panel tag-form" onSubmit={e=>{e.preventDefault();save.mutate(editing)}}>
       <label htmlFor="tag-name">{editing.item?'重命名标签':'新标签名称'}</label>

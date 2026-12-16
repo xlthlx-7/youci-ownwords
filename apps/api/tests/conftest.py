@@ -15,7 +15,7 @@ def app(tmp_path):
         stt_base_url='', stt_model='', stt_api_key='', text_base_url='', text_model='', text_api_key='',
         v3_links_enabled=False, v3_review_enabled=False, v3_groups_enabled=False,
         v31_learning_enabled=False, v32_scene_library_enabled=False,
-        v32_intent_confirmation_enabled=False, v32_intent_practice_enabled=False,
+        v32_intent_confirmation_enabled=False, v32_intent_assist_enabled=False, v32_intent_practice_enabled=False,
     )
     config = Config(str(ROOT / 'apps/api/alembic.ini'))
     config.attributes['settings'] = settings

@@ -48,12 +48,12 @@ def require_scene(db, sid, *, historical=False):
 def require_intent(db, scene, iid):
     intent = db.scalar(select(SceneIntent).filter_by(owner_id=current_owner(), scene_id=scene.id, id=iid))
     if not intent:
-        problem(404, "INTENT_NOT_FOUND", "该场景下没有这个意图，请重新选择")
+        problem(404, "INTENT_NOT_FOUND", "该场景下没有这个情景，请重新选择")
     return intent
 
 
 def conflict():
-    problem(409, "INTENT_TERM_CONFLICT", "同一场景已有这个标题或别名，请选择对应意图或换一个名称")
+    problem(409, "INTENT_TERM_CONFLICT", "同一场景已有这个标题或别名，请选择对应情景或换一个名称")
 
 
 def named(db, sid, key):
@@ -84,7 +84,7 @@ def resolve_intent(db, scene_id, label, assignment=None):
     owner, key = current_owner(), normalized(label)
     if assignment:
         if not db.info["settings"].intent_confirmation_enabled(owner):
-            problem(403, "INTENT_DISABLED", "意图确认暂未开放，请保留草稿")
+            problem(403, "INTENT_DISABLED", "情景确认暂未开放，请保留草稿")
         if assignment.scene_id:
             scene = require_scene(db, assignment.scene_id)
             if scene.id != scene_id or scene_version(scene) != assignment.scene_version:
@@ -100,7 +100,7 @@ def resolve_intent(db, scene_id, label, assignment=None):
                 reference(scene, intent, alias)["ref_version"] != assignment.ref_version
                 or label != intent.label_zh
             ):
-                problem(409, "INTENT_STALE", "意图名称已变化，请重新选择")
+                problem(409, "INTENT_STALE", "情景名称已变化，请重新选择")
             if assignment.remember_alias:
                 register(db, intent, assignment.remember_alias, "alias")
             return intent

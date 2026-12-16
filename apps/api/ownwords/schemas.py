@@ -91,9 +91,9 @@ class IntentAssignment(BaseModel):
             raise ValueError("场景和版本须同时提供")
         if self.mode == "reuse":
             if not (self.scene_id and self.intent_id and self.ref_version):
-                raise ValueError("请选择已有意图")
+                raise ValueError("请选择已有情景")
         elif self.intent_id or self.ref_version or self.matched_alias or self.remember_alias:
-            raise ValueError("新建不能指定旧意图")
+            raise ValueError("新建不能指定旧情景")
         return self
 
 
@@ -108,9 +108,9 @@ class SingleExpressionFields(ExpressionFields):
         if self.classification:
             choices = {(c.scene, c.intent_zh) for c in self.confirmed_links}
             if len(choices) != 1:
-                raise ValueError("一次只能确认同一场景和意图的用法")
+                raise ValueError("一次只能确认同一场景和情景的用法")
             if self.classification.mode == "create" and not 2 <= len(self.confirmed_links[0].intent_zh) <= 24:
-                raise ValueError("新意图使用 2 至 24 个字")
+                raise ValueError("新情景使用 2 至 24 个字")
         return self
 
 
@@ -138,6 +138,15 @@ class ExpressionBatchCreate(BaseModel):
 class ExpressionUpdate(SingleExpressionFields):
     client_request_id: str | None = Field(default=None, min_length=8, max_length=80)
     expected_revision: int = Field(ge=1)
+    replace_example_ids: list[str] = Field(default_factory=list, max_length=3, exclude_if=lambda ids: not ids)
+
+    @model_validator(mode="after")
+    def check_replacements(self):
+        ids = self.replace_example_ids
+        if ids and (not self.classification or len(ids) > len(self.confirmed_links)
+                    or len(set(ids)) != len(ids) or any(not i or len(i) > 36 for i in ids)):
+            raise ValueError("请核对要改归类的原句")
+        return self
 
 
 class ExpressionSelection(BaseModel):

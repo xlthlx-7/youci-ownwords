@@ -17,7 +17,7 @@ import {EditScene} from './SceneManagement';
 import './IntentLibrary.css';
 
 const root='#library/scenes';
-const kindLabels={scene:'场景',intent:'意图',sense:'语块',expression:'表达'};
+const kindLabels={scene:'场景',intent:'情景',sense:'语块',expression:'表达'};
 const chevron=<span className="il-chevron" aria-hidden>›</span>;
 
 function Frame({back,title,children,action}:{back?:string;title:string;children:ReactNode;action?:ReactNode}){
@@ -37,7 +37,7 @@ function SceneRow({scene,index}:{scene:SceneItem;index:number}){
  return <a className="il-row" href={sceneHref(scene.id)}>
   <span className={'il-tile tile-'+index%icons.length}><Icon name={icons[index%icons.length]}/></span>
   <span><b>{direct?display_name+' · 直属':display_name.split(' / ').at(-1)}</b>
-   <small>{counts.intents?counts.intents+' 个意图 · '+counts.senses+' 个语块':counts.expressions+' 份表达'}</small>
+   <small>{counts.intents?counts.intents+' 个情景 · '+counts.senses+' 个语块':counts.expressions+' 份表达'}</small>
   </span>
   {counts.due>0&&<em>待复习 {counts.due}</em>}
   {chevron}
@@ -83,12 +83,12 @@ function Overview({category}:{category?:string}){
  return <Frame title="场景库">
   <div className="il-hero">
    <div><h2 title={selected?.name}>{categoryTitle(selected?.name)}</h2>
-    {selected?<p>{info.scene_count} 个场景 · {selected.counts.intents?selected.counts.intents+' 个表达意图':selected.counts.expressions+' 份表达'}</p>:<p>从想说的一句话开始</p>}
+    {selected?<p>{info.scene_count} 个场景 · {selected.counts.intents?selected.counts.intents+' 个情景':selected.counts.expressions+' 份表达'}</p>:<p>从想说的一句话开始</p>}
    </div>
    <Art name="walk"/>
   </div>
   <label className="il-search"><Icon name="search"/>
-   <input type="search" placeholder="搜索场景、意图、语块或表达" aria-label="搜索场景库" value={input}
+   <input type="search" placeholder="搜索场景、情景、语块或表达" aria-label="搜索场景库" value={input}
     maxLength={80} onChange={e=>setInput(e.target.value)}/>
   </label>
   {input.trim()?q===input.trim()?<Results q={q} restore={restore}/>:<p role="status">正在查找…</p>:<>
@@ -121,7 +121,7 @@ function Start({scene,iid,counts,active}:{active:ActiveScope|null;scene:SceneInf
  return <>
   {active?<a className={'il-button'+(same?'':' il-secondary')} href={'#review/'+active.id}>{same?'继续本组':'继续其他组'}</a>:
    count&&!empty?<button className="il-button" type="button" disabled={start.isPending} onClick={()=>start.mutate(crypto.randomUUID())}>
-    <Icon name="mic"/>{iid?'练这个意图':'复习 '+count+' 项'}
+    <Icon name="mic"/>{iid?'练这个情景':'复习 '+count+' 项'}
    </button>:<small className="il-next">{counts.next_due_on?'下次复习 '+counts.next_due_on:iid?'暂无可练用法':'暂无到期用法'}</small>}
   {start.error&&<div className="il-warning"><ErrorBox error={start.error}/><a href="#home">回首页查看进度</a></div>}
  </>;
@@ -139,15 +139,15 @@ function SceneDetail({sid}:{sid:string}){
   {info&&scene&&<>
    <div className="il-hero">
     <div><h2 title={scene.display_name}>{child||'直属表达'}</h2>
-     <p>{info.counts.intents} 个意图 · {info.counts.senses} 个语块 · {info.counts.expressions} 份表达</p>
+     <p>{info.counts.intents} 个情景 · {info.counts.senses} 个语块 · {info.counts.expressions} 份表达</p>
     </div><Art name={parent==='工作'?'meeting':'walk'}/>
    </div>
    <div className="il-actions">
     <a className="il-button il-secondary" href={learnHref(scene.name)}><Icon name="plus"/>记录表达</a>
     <Start active={info.active} scene={scene} counts={info.counts}/>
    </div>
-   {info.counts.intents>0?<h3 className="il-section">我想说什么<small>按表达意图查看</small></h3>:
-    <p className="il-empty">还没有确认过用法。保存表达时选好意图，就能按想说的事找回来。</p>}
+   {info.counts.intents>0?<h3 className="il-section">我想说什么<small>按情景查看</small></h3>:
+    <p className="il-empty">还没有确认过用法。保存表达时选好情景，就能按想说的事找回来。</p>}
    <div className="il-cards">
     {list.data?.pages.flatMap(p=>p.items).map(i=><a className="il-card" key={i.id} href={intentHref(sid,i.id)}>
      <strong>{i.label}{chevron}</strong>
@@ -232,7 +232,7 @@ function Detail({sid,iid}:{sid:string;iid:string}){
  return <Frame title={info?.scene.display_name.split(' / ').at(-1)||'场景'} back={sceneHref(sid)}>
   <RestorePosition when={!!list.data} restore={restore}/>
   {info&&<>
-   <div className="il-focus"><small>表达意图</small><h2>{info.intent.label}</h2>
+   <div className="il-focus"><small>情景</small><h2>{info.intent.label}</h2>
     <p>{info.counts.senses} 个说法 · {info.counts.expressions} 份个人表达</p>
    </div>
    <div className="il-cards">{list.data?.pages.flatMap(p=>p.items).map(use=><UsageCard key={use.link_id} use={use}/>)}</div>

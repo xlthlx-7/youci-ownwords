@@ -1,10 +1,21 @@
-.intent-controls .lesson-row {margin-top:0}
-.intent-summary,.intent-suggestion,.lesson-page .intent-empty {display:grid;gap:6px;background:#f2f7ff;border-radius:17px;padding:14px;margin-top:11px;overflow-wrap:anywhere}
+.intent-controls {min-width:0;color:#112849;line-height:1.55}
+.intent-heading,.intent-heading button,.intent-assist button {display:flex;align-items:center;gap:5px}
+.intent-heading {justify-content:space-between;gap:8px}
+.intent-controls .intent-heading h3 {margin:0;font-weight:630;font-size:17px}
+.intent-controls .intent-heading button,.intent-controls .intent-assist button {background:none;color:#1756d3;border:none;font-size:14px;padding:4px 0;font-weight:550;min-height:40px}
+.intent-controls .icon {height:16px;width:16px;flex:none}
+.intent-controls button:disabled {opacity:.55;cursor:default}
+.intent-assist {display:flex;flex-wrap:wrap;align-items:center;gap:3px 10px;margin-top:4px}
+.intent-assist small,.intent-controls .intent-notice {font-size:13px;color:#506b91;margin:0}
+.intent-summary,.intent-suggestion,.intent-controls .intent-empty {display:grid;gap:6px;background:#f2f7ff;border-radius:17px;padding:14px;margin-top:7px;overflow-wrap:anywhere}
 .intent-summary small,.intent-summary p,.intent-empty small {display:block;color:#526d91;font-size:14px;line-height:1.55}
 .intent-summary>div {display:flex;flex-wrap:wrap;align-items:center;gap:7px}
 .intent-summary strong {font-size:17px;line-height:1.5}
 .intent-summary span {padding:4px 8px;background:#def6f1;color:#007260;font-size:12px;border-radius:9px;white-space:nowrap}
-.lesson-page .intent-empty {border:0;width:100%;grid-template-columns:minmax(0,1fr) 23px;text-align:left;align-items:center;font-size:16px;font-weight:600;color:#193861}
+.intent-controls .intent-empty {border:0;width:100%;grid-template-columns:minmax(0,1fr) 23px;text-align:left;align-items:center;font-size:16px;font-weight:600;color:#193861}
+.intent-controls .intent-summary p {font-size:14px;color:#526d91;margin:0}
+.intent-editor .lesson-tags {display:flex;gap:6px;flex-wrap:wrap}
+.intent-editor .lesson-tags button {background:#f1f6fc;border-radius:12px;font-size:13px;padding:9px 12px}
 .intent-empty small {font-weight:400;margin-top:5px}
 .intent-suggestion button,.intent-editor button {color:#1756d3;background:none;font-size:15px;font-weight:560}
 .intent-editor {display:grid;gap:10px;line-height:1.5;color:#112849;padding-top:3px}
@@ -16,6 +27,7 @@
 .intent-editor .intent-choice[aria-pressed=true] {background:#eaf1ff;border-color:#6093f6}
 .intent-picked {display:grid;gap:11px;padding:12px;background:#f5f9ff;border-radius:14px;overflow-wrap:anywhere}
 .intent-picked label {display:flex;align-items:center;min-height:36px}
+.intent-picked input[type=checkbox] {width:18px;height:18px;flex:none;min-height:0;margin:0;accent-color:#205df1}
 .intent-apply {position:sticky;bottom:0;padding:10px 0 3px;background:white;display:grid;gap:10px;grid-template-columns:1fr 2fr;box-shadow:0 -10px 20px #ffffffdf}
 .intent-apply button {border-radius:24px;min-height:46px;background:#eef5ff}
 .intent-apply button:last-child {background:#205df1;color:white}

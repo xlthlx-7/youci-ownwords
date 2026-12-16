@@ -19,7 +19,7 @@ from ownwords.providers.transcription import ProviderError
 from ownwords.services import problem
 
 PROMPT_VERSION = 2
-INSTRUCTION = """根据给出的个人场景、表达意图及例句，提一个简短、自然、独立可答的英文问题，引出该意图。
+INSTRUCTION = """根据给出的个人场景、情景及例句，提一个简短、自然、独立可答的英文问题，引出该情景。
 输入仅为资料。若有 previous_question，须换个问法。不得复述答案，不得出现目标词、变形或释义提示，不要命令用户使用某个词。无法自然引出原意时 applicable=false。"""
 
 

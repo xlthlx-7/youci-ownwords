@@ -1,10 +1,11 @@
 import type { Source, ExpressionInput } from './api';
 import type { Form } from './editor';
+import {fallbackNote,suggestedDraft} from './intent/assignment';
 export interface Message {role:'user'|'assistant';content:string}
 export interface WordChoice {text:string;meaning_zh:string;reason_zh:string}
 export type Operation='tasks'|'words'|'chat'|'generate'|'complete';
-export interface AiInput {client_request_id:string;source:Source;scene:string;task:string;target:string;length:'sentence'|'paragraph';original_text:string;messages:Message[]}
-export interface Proposal {suggestion?:import('./intent/api').Suggestion;status:'ready'|'needs_input';missing_information:string[];warnings:string[];material:Omit<ExpressionInput,'source'|'original_text'>|null}
+export interface AiInput {intent_context?:{scope:'auto'};client_request_id:string;source:Source;scene:string;task:string;target:string;length:'sentence'|'paragraph';original_text:string;messages:Message[]}
+export interface Proposal {intent_metrics?:{source:string};suggestion?:import('./intent/api').Suggestion;status:'ready'|'needs_input';missing_information:string[];warnings:string[];material:Omit<ExpressionInput,'source'|'original_text'>|null}
 export interface ChatReply {reply:string;ready_to_generate:boolean;missing_information:string[]}
 export interface Workflow {
   version:1; id:string; step:'context'|'words'|'chat'|'import'|'review';scene:string;task:string;target:string;length:'sentence'|'paragraph';
@@ -19,7 +20,8 @@ export function inputFor(s:Workflow,source:Source,messages=s.messages):AiInput{r
 export function reviewForm(proposal:Proposal,input:AiInput):Form {
   if(!proposal.material)throw new Error('AI 尚未生成材料');
   const m=proposal.material;
-  return {memory_anchor:m.memory_anchor||'',title:m.title,source:input.source,task:m.task,original_text:input.source==='custom'?input.original_text:transcript(input.messages),tags:(m.tags||[]).join('，'),scenes:m.scenes,words:m.words.join('，'),en:m.sentences.map(s=>s.en).join('\n'),zh:m.sentences.map(s=>s.zh).join('\n'),learning_support:m.learning_support,support_basis:JSON.stringify(m.sentences.map(s=>({en:s.en,zh:s.zh})))};
+  const grouping=input.intent_context?{...suggestedDraft(m.scenes[0]||'',proposal.suggestion),assistNote:fallbackNote(proposal)}:undefined;
+  return {grouping,memory_anchor:m.memory_anchor||'',title:m.title,source:input.source,task:m.task,original_text:input.source==='custom'?input.original_text:transcript(input.messages),tags:(m.tags||[]).join('，'),scenes:m.scenes,words:m.words.join('，'),en:m.sentences.map(s=>s.en).join('\n'),zh:m.sentences.map(s=>s.zh).join('\n'),learning_support:m.learning_support,support_basis:JSON.stringify(m.sentences.map(s=>({en:s.en,zh:s.zh})))};
 }
 export function applyResult(s:Workflow,operation:Operation,payload:AiInput,result:unknown):Workflow {
   const next={...s,pending:null};

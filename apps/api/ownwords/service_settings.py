@@ -150,12 +150,25 @@ def update_services(payload:UpdateServices,request:Request):
 def test_text(request:Request):
     from ownwords.accounts import require_admin
     require_admin(request)
+    from ownwords.intent_assist import Reuse, connection_probe, parse_action
+    from ownwords.ownership import current_owner
     from ownwords.providers.text import CloudTextProvider
     from ownwords.providers.transcription import ProviderError
     s=request.state.settings
     if not s.text_configured:problem(422,'TEXT_NOT_CONFIGURED','请先保存完整的文本 AI 配置。')
     provider=request.app.state.text_provider or CloudTextProvider(s.model_copy(update={'text_timeout_seconds':min(s.text_timeout_seconds,20)}))
     try:
+        if s.intent_assist_enabled(current_owner()):
+            probe=connection_probe(request.app.state.intent_token_counter,s.text_model)
+            if len(probe.candidates)==2:
+                result=provider.complete(probe.prompt,probe.context,probe.schema)
+                try:
+                    action=parse_action(result.get("classification"))
+                except ValueError:
+                    action=None
+                if isinstance(action,Reuse) and action.ref=="c2":
+                    return {'ok':True,'message':'文本 AI 连接正常，已将示例归入已有情景「请求推迟会议」。'}
+                return {'ok':True,'message':'文本 AI 已连接，但未能正确复用示例情景。请核对模型设置。'}
         result=provider.complete('连接测试。只返回 JSON 对象 {"ok":true}，不要添加解释。',{}, {'type':'object','properties':{'ok':{'type':'boolean'}},'required':['ok']})
         if not isinstance(result,dict) or result.get('ok') is not True:raise ValueError()
     except ProviderError as exc:
