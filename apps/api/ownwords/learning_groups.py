@@ -259,10 +259,11 @@ def advance(db, group, payload, at):
 def confirm(db, group, item, target, payload):
     """Save the material, validate its cited phrase and advance the cursor in one transaction."""
     data = payload.expression
-    if len(data.confirmed_links) != 1:
-        problem(422, "ONE_SENSE_REQUIRED", "请只确认当前词的一项用法")
-    choice = data.confirmed_links[0]
-    if book_targets.identity(choice.word, choice.gloss_zh) != (item.term_key, item.gloss_key):
+    choices = data.confirmed_links
+    if not choices or len({c.word.casefold() for c in choices}) != len(choices) or len(
+        {(c.scene, c.intent_zh) for c in choices}) != 1:
+        problem(422, "ONE_SENSE_REQUIRED", "请确认同一情景下的目标词及不重复的延伸语块")
+    if (item.term_key, item.gloss_key) not in {book_targets.identity(c.word, c.gloss_zh) for c in choices}:
         problem(422, "SENSE_CHANGED", "请使用本组指定的词义")
     personal = group.bank_id == PERSONAL_BANK
     material = data.model_copy(
@@ -282,7 +283,10 @@ def confirm(db, group, item, target, payload):
         apply_fields(db, expression, material)
     db.flush()
     summary = confirm_links(db, expression, material.confirmed_links, assignment=material.classification)
-    (reference,) = expression_links(db, expression.id)
+    reference = next(row for row in expression_links(db, expression.id)
+                     if book_targets.identity(row["word"], row["gloss_zh"]) == (item.term_key, item.gloss_key))
+    if "confirmation" in summary:
+        summary["confirmation"]["items"].sort(key=lambda r: r["link_id"] != reference["link_id"])
     item.link_id = reference["link_id"]
     item.example_id = reference["example_id"]
     item.unit_id = reference["unit_id"]

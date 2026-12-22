@@ -5,7 +5,7 @@ export interface Message {role:'user'|'assistant';content:string}
 export interface WordChoice {text:string;meaning_zh:string;reason_zh:string}
 export type Operation='tasks'|'words'|'chat'|'generate'|'complete';
 export interface AiInput {intent_context?:{scope:'auto'};client_request_id:string;source:Source;scene:string;task:string;target:string;length:'sentence'|'paragraph';original_text:string;messages:Message[]}
-export interface Proposal {intent_metrics?:{source:string};suggestion?:import('./intent/api').Suggestion;status:'ready'|'needs_input';missing_information:string[];warnings:string[];material:Omit<ExpressionInput,'source'|'original_text'>|null}
+export interface Proposal {recommendations?:import('./api-types').ChunkOption[];focus_quotes?:import('./api-types').ChunkOption[];intent_metrics?:{source:string};suggestion?:import('./intent/api').Suggestion;status:'ready'|'needs_input';missing_information:string[];warnings:string[];material:Omit<ExpressionInput,'source'|'original_text'>|null}
 export interface ChatReply {reply:string;ready_to_generate:boolean;missing_information:string[]}
 export interface Workflow {
   version:1; id:string; step:'context'|'words'|'chat'|'import'|'review';scene:string;task:string;target:string;length:'sentence'|'paragraph';

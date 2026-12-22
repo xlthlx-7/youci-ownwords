@@ -45,8 +45,8 @@ export function LearningCard({data,bank,selected,busy,size,rememberBook,pick,res
  function learn(){
   if(!bank){if(pending&&!active)setSheet('scene');else location.hash=scenePath;return}
   if(running){location.hash=learningPath(running.id);return}
-  if(!selected){location.hash='wordbanks';return}
-  if(!selected.unseen){setSheet('done');return}
+  if(!selected){location.hash='settings';return}
+  if(!selected.unseen){pick();return}
   start.mutate(crypto.randomUUID());
  }
  function practice(mode:StudyMode){
@@ -56,7 +56,7 @@ export function LearningCard({data,bank,selected,busy,size,rememberBook,pick,res
  }
  const done=bank&&!!selected?.total&&!selected.unseen&&!selected.unresolved;
  const needsBook=bank&&!selected;
- const action=bank?needsBook?'添加词书':done?'换本词书':selected?.unseen?'新学':selected?.unresolved?'补充释义':'查看词书':'新学';
+ const action=needsBook?'前往设置':bank&&!selected?.unseen?'换本词书':'新学';
  return <>
   {running&&<div className="learn-resume">
    <a href={'#'+learningPath(running.id)}>
@@ -78,13 +78,14 @@ export function LearningCard({data,bank,selected,busy,size,rememberBook,pick,res
   {bank&&selected?<div className="study-progress book-coverage">
    <div><span>词书进度</span><span><b>{selected.covered}</b> / {selected.total} 词</span></div>
    <progress aria-label="词书进度" value={selected.covered??0} max={selected.total||1}/>
-   {!!selected.unresolved&&<a href={'#wordbanks/'+selected.id}>另有 {selected.unresolved} 个词待补释义 ›</a>}
+   {!!selected.unresolved&&<p>另有 {selected.unresolved} 个词待补释义，可在「设置 → 词库管理」中补充。</p>}
+   {!selected.total&&!selected.unresolved&&<p>这本词书暂无词汇，可在「设置 → 词库管理」中添加。</p>}
    {done&&<p>本书的词都有了用法</p>}
-  </div>:<p className="study-empty">{bank?'添加一本词书，就能从第一个未学词开始。':selected?'从这个场景里想说的一句话开始。':'选一个场景，或直接写下想说的话。'}</p>}
+  </div>:<p className="study-empty">{bank?'在「设置 → 词库管理」中添加一本词书，即可开始新学。':selected?'从这个场景里想说的一句话开始。':'选一个场景，或直接写下想说的话。'}</p>}
   {bank&&running&&<small className="next-options">更改设置从下一组新词生效</small>}
   {bank&&selected&&<StudyOptions options={options} disabled={locked}/>}
   <div className="study-actions">
-   {!(bank&&running)&&<button disabled={locked} onClick={done?pick:bank&&selected&&!selected.unseen?()=>{location.hash='wordbanks/'+selected.id}:learn}>
+   {!(bank&&running)&&<button disabled={locked} onClick={learn}>
     {action} {bank&&!!selected?.unseen?<span>{selected.unseen} 词</span>:!bank?<span>记录</span>:<Icon name="arrow"/>}
    </button>}
    {!active&&selected&&<button disabled={locked||checking||!!(filterId&&subset.error)} onClick={()=>practice('review')}>复习 <span>{checking?'…':due+' 项'}</span></button>}

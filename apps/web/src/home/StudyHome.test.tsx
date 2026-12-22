@@ -206,3 +206,13 @@ it('filters by the original ID even when the two spellings of travel coexist',as
  await waitFor(()=>expect(filtered).toHaveBeenCalledWith('s3'));
  expect(localStorage.getItem('ownwords:learning-scene')).toBe('旅游 / 酒店');
 });
+
+it('keeps book selection on home and directs vocabulary management to settings',async()=>{
+ await mount({...guidedHome,banks:[{...book,total:1,covered:0,unseen:0,unresolved:1}]});
+ expect(screen.getByText(/1 个词待补释义/)).toBeTruthy();
+ click('换本词书');
+ expect(await screen.findByRole('dialog')).toBeTruthy();
+ expect(screen.getByRole('button',{name:/职场英语.*未学/})).toBeTruthy();
+ expect(document.querySelector('a[href^="#wordbanks"],a[href^="#settings/wordbanks"]')).toBeNull();
+ expect(location.hash).toBe('#home');
+});

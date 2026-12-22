@@ -1,3 +1,4 @@
+import type {ChunkOption} from '../api-types';
 import {displayScene,normalizeScene,validScene} from './sceneCatalog';
 import {blankForm} from '../editor';
 import {confirmedLinks,positions,suggestion,withConfirmedLinks} from '../links/LinkConfirm';
@@ -12,6 +13,7 @@ export type Sense={text:string;meaning:string;reason?:string;link_id?:string|nul
 export type Hints={items:Sense[];next_offset:number|null};
 export type Context={scene:string;preset?:Selection;target?:Sense;book?:string;bankId?:string;groupId?:string;itemId?:string;question?:string};
 export type Draft={
+ options?:ChunkOption[];pool?:Sense[];
  task?:string;selection?:Selection;suggestion?:Suggestion;assistNote?:string;editNumber?:number;pendingSave?:Save;
  context:Context;stage:'input'|'choose'|'confirm';scene:string;idea:string;intent:string;question:string;
  en:string;zh:string;focus:Sense[];quotes:Choice[];hints:Hints;anchor:string;followUp:string;
@@ -48,9 +50,9 @@ export function compose(d:Draft,question:string,assist=false){
  const selected=preset&&d.selection?.scene===d.scene?{...preset,remember_alias:undefined}:undefined;
  return send<Proposal>('/api/v1/ai/generate',{
   client_request_id:crypto.randomUUID(),source:d.context.target?'word':'scene',scene:d.scene,
-  original_text:d.idea,task:d.idea.trim().slice(0,300),target:d.focus[0]?.text||'',length:'sentence',
+  original_text:d.idea,task:d.idea.trim().slice(0,300),target:d.focus[0]?.text||'',length:'paragraph',short_story:true,
   focus:d.focus.map(({text,meaning})=>({text,meaning})),
-  ...(assist&&d.focus.length?{intent_context:{scope:selected?'scene':scopeFor(d.scene),
+  ...(assist?{intent_context:{scope:selected?'scene':scopeFor(d.scene),
    ...(selected?{selected}:{})}}:{}),
   messages:[{role:'assistant',content:question.slice(0,500)},{role:'user',content:d.idea.trim()}],
  });
@@ -66,7 +68,9 @@ export function quotesFor(d:Draft,recalculate=false){
  const lines=base.en.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
  return d.focus.map(target=>{
   const choice=suggestion(base,target.text,target.meaning);
-  const saved=d.quotes.find(q=>q.word===target.text&&q.gloss===target.meaning);
+  const hint=d.options?.find(c=>sameSense(c,target));
+  const saved=d.quotes.find(q=>q.word===target.text&&q.gloss===target.meaning)??
+   (hint?{...choice,sentence:hint.sentence_index,quote:hint.quote,occurrence:0}:undefined);
   const sentence=lines[saved?.sentence??0]||'';
   const matched=saved&&(!recalculate||positions(sentence,saved.quote)[saved.occurrence]!==undefined);
   const result={...(matched?saved:choice),gloss:target.meaning,intent:d.intent,scene:base.scenes[0]};
@@ -81,6 +85,12 @@ export function quotesFor(d:Draft,recalculate=false){
 }
 export function reviewDraft(d:Draft,proposal?:Proposal,classified=false){
  const m=proposal?.material;
+ if(m){
+  const options=[...(proposal?.focus_quotes||[]),...(proposal?.recommendations||[])];
+  const extra=(proposal?.recommendations||[]).map(({text,meaning})=>({text,meaning}));
+  const pool=[...d.focus,...extra].slice(0,3);
+  d={...d,options,pool,quotes:[],focus:d.focus.length?d.focus:pool.slice(0,1)};
+ }
  const suggested=m?.scenes.map(normalizeScene).find(s=>!d.scene||s===d.scene||s.startsWith(d.scene+' / '));
  const useIntent=classified&&d.focus.length>0;
  const suggestion=useIntent?proposal?.suggestion:undefined;
@@ -103,6 +113,9 @@ export function saveMaterial(d:Draft,only=false,classified=false){
  const quotes=only?[]:quotesFor(d);
  if(quotes.some(q=>q.sentence<0||q.occurrence<0))throw new Error('同一个语块出现多次，请选择要练习的那一处。');
  const result=withConfirmedLinks(form(d),quotes);
+ if(!only&&d.options?.length){
+  result.optional_chunks=d.options.filter(o=>!d.focus.some(f=>sameSense(f,o))&&result.sentences[o.sentence_index]?.en.includes(o.quote));
+ }
  if(only)result.words=[];
  else if(classified&&d.selection)result.classification=d.selection.classification;
  if(d.context.target&&!result.confirmed_links?.length)throw new Error('请确认本词在原句中的用法。');

@@ -1,4 +1,4 @@
-"""Loopback-only v3.2 preview, isolated from the app's normal database and credentials.
+"""Loopback-only preview. Only --stories uses the configured model and speech service.
 
 Build the web app first. Run with apps/api/.venv/bin/python scripts/preview-learning.py
 from the project root. Each port gets its own persistent, initially synthetic dataset.
@@ -7,6 +7,7 @@ from the project root. Each port gets its own persistent, initially synthetic da
 from argparse import ArgumentParser
 from datetime import timedelta
 from pathlib import Path
+import os
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 import sys
@@ -218,7 +219,7 @@ class SituationFixture:
 
     def complete(self, prompt, context, schema):
         path, label = "工作 / 会议沟通", "请求推迟会议"
-        choices = context["candidates"]
+        choices = context.get("candidates", [])
         match = next((key for key, scene, item in choices if (scene, item) == (path, label)), None)
         if "已决定" in context["original_text"]:
             assert not match, "a request cannot be a candidate for an announcement"
@@ -229,14 +230,86 @@ class SituationFixture:
             answer = dict(action="create", scene=path, label=label, why="new_intent")
         if "material" not in schema["properties"]:
             return dict(classification=answer)
+        if context.get("short_story") and "周五" in context["original_text"]:
+            assert context["difficulty"] == 3 and context["max_sentences"] == 4
+            options=[
+                {"text":"push back","meaning":"推迟","quote":"push back","sentence_index":1},
+                {"text":"come over","meaning":"来访","quote":"coming over","sentence_index":0},
+                {"text":"work for","meaning":"对……合适","quote":"work for","sentence_index":2}]
+            return {"status":"ready","classification":answer, "missing_information":[],"warnings":[],
+                "recommendations":options[1:] if context["focus"] else options,
+                "material":{"title":"周会改期","task":label,"words":["push back"],"scenes":[path],"sentences":[
+                    {"en":"A client is coming over.","zh":"客户要来。"},
+                    {"en":"Can we push back our meeting until Friday?","zh":"会议可以改到周五吗？"},
+                    {"en":"Does that work for everyone?","zh":"大家方便吗？"}]}}
         sentence = dict(en="Could we push back our meeting?", zh=context["original_text"])
         return dict(status="ready", classification=answer, missing_information=[], warnings=[],
                     material=dict(title="周会改期", task="商量会议时间", words=["push back"],
                                   scenes=[path], sentences=[sentence]))
 
 
-def preview(port, folder, *, situations=False):
-    if not (ROOT / "apps/web/dist/index.html").is_file():
+def seed_notebook(app):
+    """Create actual examples, schedules and pinned notes in the isolated preview only."""
+    import json
+
+    entries = json.loads((ROOT / "scripts/scene-notes-demo.json").read_text())
+    with TestClient(app) as web:
+        for row in reversed(entries):
+            scene, title = row["scene"], row["label"]
+            term, sentence = row["word"], row["en"]
+            start = sentence.lower().index(term.lower())
+            quote = sentence[start:start + len(term)]
+            result = web.post("/api/v1/expressions", json=dict(
+                client_request_id=str(uuid4()), source="scene", title=title,
+                original_text=row["zh"], scenes=[scene], words=[term],
+                sentences=[dict(en=sentence, zh=row["zh"])],
+                classification=dict(mode="create"),
+                confirmed_links=[dict(scene=scene, word=term, gloss_zh=row["gloss"], intent_zh=title,
+                                      quote=quote, sentence_index=0, start_char=start, end_char=start+len(term))]
+            )).raise_for_status().json()["confirmation"]
+            lid = result["items"][0]["link_id"]
+            if row["state"] != "首练":
+                with app.state.session_factory.begin() as db:
+                    seed_history(db, resolve_target(db, lid), row["state"] == "复习")
+            if term in {"push back", "late checkout"}:
+                url = f"/api/v1/scene-library/scenes/{result['scene_id']}/intents/{result['intent_id']}"
+                note = web.get(url).raise_for_status().json()["intent"]
+                web.patch(url, json=dict(action="pin", pinned=True,
+                                         ref_version=note["classification"]["ref_version"])).raise_for_status()
+        with app.state.session_factory.begin() as db:
+            db.execute(update(SenseExposure).where(SenseExposure.owner_id == OWNER_ID).values(
+                study_day=study_day(now()) - timedelta(days=1), shown_at=now() - timedelta(days=1)
+            ))
+
+
+def seed_stories(app):
+    seed_notebook(app)
+    with TestClient(app) as web:
+        web.post("/api/v1/wordbanks", json={
+            "client_request_id": str(uuid4()), "name": "职场英语",
+            "words": [{"text":"postpone","meaning":"推迟","question":"你最近想把哪件事推迟到另一天？"},
+                      *[{"text":w,"meaning":m,"question":q} for w,m,q in UNSEEN]]
+        }).raise_for_status()
+        web.post("/api/v1/expressions", json={
+            "client_request_id":str(uuid4()), "source":"scene","scenes":["工作 / 会议沟通"],
+            "title":"商量把例会改到周五","words":["push back","work for"],
+            "original_text":"明天下午客户来访，想把例会改到周五，问大家方便吗？",
+            "sentences":[{"en":"A client is coming over tomorrow afternoon.","zh":"明天下午有客户来访。"},
+                         {"en":"Could we push back our weekly meeting until Friday?","zh":"周会能推迟到周五吗？"},
+                         {"en":"Does that work for everyone?","zh":"大家方便吗？"}],
+            "classification":{"mode":"create"},
+            "confirmed_links":[{"word":w,"gloss_zh":m,"scene":"工作 / 会议沟通","intent_zh":"商量例会改期",
+                "quote":w,"start_char":start,"end_char":start+len(w),"sentence_index":i}
+                for w,m,start,i in [("push back","推迟",9,1),("work for","对……合适",10,2)]],
+            "optional_chunks":[{"text":"come over","meaning":"来访","quote":"coming over","sentence_index":0}]
+        }).raise_for_status()
+
+
+def preview(port, folder, *, situations=False, notebook=False, stories=False, worker=False):
+    isolated = ".cache/story-dist"
+    default = isolated if stories and (ROOT / isolated / "index.html").is_file() else "apps/web/dist"
+    dist = ROOT / os.environ.get("OWNWORDS_PREVIEW_DIST", default)
+    if not (dist / "index.html").is_file():
         raise SystemExit("Build the local UI with npm run build first.")
     first_run = not (folder / "ownwords.sqlite3").exists()
     settings = Settings(
@@ -261,20 +334,45 @@ def preview(port, folder, *, situations=False):
         v31_learning_enabled=True,
         v32_scene_library_enabled=True,
         v32_intent_confirmation_enabled=True,
-        v32_intent_assist_enabled=situations,
+        v32_intent_assist_enabled=situations or notebook,
         v32_intent_practice_enabled=True,
         v3_semantic_enabled=False,
         v3_link_owners="",
         ios_app_enabled=False,
     )
+    draft_model = ROOT / ".cache/voice/ggml-small-q5_1.bin"
+    if (stories or notebook) and not situations and draft_model.is_file():
+        base = Settings()
+        settings = settings.model_copy(update={
+            "whisper_draft_model_path": str(draft_model),
+            "whisper_cli": base.whisper_cli, "ffmpeg_path": base.ffmpeg_path,
+        })
+    if stories:
+        from ownwords.service_settings import FIELDS, load_service_settings
+        # Inherit only provider settings. Keep all data and preference writes isolated.
+        base = load_service_settings(Settings())
+        names = (*FIELDS, "whisper_model_path", "whisper_cli", "whisper_preview_model_path", "ffmpeg_path")
+        settings = settings.model_copy(update={**{k:getattr(base,k) for k in names},
+            "v32_intent_assist_enabled":True,"v3_semantic_enabled":True})
+        if worker:
+            from ownwords.worker import run
+            if first_run:
+                raise SystemExit("Start the stories server before its worker.")
+            return run(settings)
     cfg = Config(str(ROOT / "apps/api/alembic.ini"))
     cfg.attributes["settings"] = settings
     command.upgrade(cfg, "head")
     app = create_app(settings)
+    app.state.web_dist = dist
     if situations:
         app.state.text_provider = SituationFixture()
     if first_run:
-        seed(app)
+        if stories:
+            seed_stories(app)
+        elif notebook:
+            seed_notebook(app)
+        else:
+            seed(app)
     uvicorn.run(app, host="127.0.0.1", port=port, access_log=False)
 
 
@@ -283,12 +381,25 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=8017)
     parser.add_argument("--temporary", action="store_true", help="Use a fresh disposable fixture for UI checks")
     parser.add_argument("--situations", action="store_true", help="Use deterministic AI replies for UI checks")
+    parser.add_argument("--notebook", action="store_true", help="Use isolated scene notebook examples")
+    parser.add_argument("--stories",action="store_true",help="v3.3 preview with local service configuration")
+    parser.add_argument("--worker",action="store_true",help="Run the matching isolated stories worker")
     args = parser.parse_args()
+    if args.worker and not args.stories:
+        parser.error("--worker requires --stories")
+    if args.stories and (args.temporary or args.notebook or args.situations):
+        parser.error("Choose one fixture")
     if not 1024 <= args.port <= 65535:
         parser.error("Choose a port between 1024 and 65535.")
+    if args.notebook and args.situations:
+        parser.error("Choose one fixture")
     if args.temporary:
         with TemporaryDirectory(prefix="ownwords-ui-") as tmp:
-            preview(args.port, Path(tmp), situations=args.situations)
+            preview(args.port, Path(tmp), situations=args.situations, notebook=args.notebook)
+    elif args.stories:
+        preview(args.port, ROOT / ".cache" / f"stories-preview-{args.port}", stories=True,worker=args.worker)
+    elif args.notebook:
+        preview(args.port, ROOT / ".cache" / f"notebook-preview-{args.port}", notebook=True)
     elif args.situations:
         parser.error("The simulated AI requires --temporary")
     else:

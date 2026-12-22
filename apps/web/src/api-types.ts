@@ -16,7 +16,9 @@ export interface SavedLink extends ConfirmedLink {
 export interface LinkSummary {created:number; reused:number; examples_added:number}
 export interface Sentence {unit_id?:string;practice_summary?:PracticeSummary|null;highlights?:string[]; id: string; position: number; en: string; zh: string }
 export interface PracticeSummary {level:1|2|3;chinese_count:number;english_count:number}
+export type ChunkOption={text:string;meaning:string;quote:string;sentence_index:number};
 export interface Expression {
+  optional_chunks?:ChunkOption[];
   confirmation?:import('./intent/api').Receipt;
   confirmed_links?:SavedLink[];
   link_summary?:LinkSummary;
@@ -26,6 +28,7 @@ export interface Expression {
   sentences: Sentence[]; created_at: string; updated_at: string; training_status: 'not_started'|null; training_summary:{stage:number;focus:string;target:string;total:number;independent:number;assisted:number;needs_practice:number}[]; learning_support:LearningSupport|null;
 }
 export interface ExpressionInput {
+  optional_chunks?:ChunkOption[];
   replace_example_ids?:string[];
   classification?:import('./intent/api').Assignment;
   confirmed_links?:ConfirmedLink[];
@@ -44,7 +47,7 @@ export interface BatchEnrichmentResult {
 export interface Stats { expressions: number; scenes: number; words: number }
 export interface SystemStatus {
   capabilities?:{scene_library_v32?:boolean;intent_confirmation?:boolean;intent_assist?:boolean;intent_practice?:boolean;learning_groups?:boolean;link_confirmation:boolean;link_training:boolean;link_review?:boolean;review_groups:boolean};
-  mobile_access?:boolean; mobile_network?:'lan'|'tailscale'|'server'|null; app: string; stage: string; mode: string; data_persistent: boolean; transcription: {configured: boolean; provider:'local'|'cloud'; preview_available:boolean; worker_running: boolean;device_transcript_available?:boolean}; text_ai: {implemented: boolean; configured:boolean} }
+  mobile_access?:boolean; mobile_network?:'lan'|'tailscale'|'server'|null; app: string; stage: string; mode: string; data_persistent: boolean; transcription: {configured: boolean; provider:'local'|'cloud'; preview_available:boolean; worker_running: boolean;device_transcript_available?:boolean;draft_dictation?:boolean}; text_ai: {implemented: boolean; configured:boolean} }
 export interface CollectedWord {id:string;text:string;meaning:string;expression_count:number;collected_at:string;banks:{id:string;name:string}[];tags?:{id:string;name:string}[];learning_bank_id?:string}
 export interface NamedItem {scene_version?:string;id: string; name?: string; text?: string; expression_count: number;tags?:{id:string;name:string}[]}
 export interface SelectedMaterial {id:string;revision:number}

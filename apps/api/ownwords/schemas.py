@@ -97,7 +97,16 @@ class IntentAssignment(BaseModel):
         return self
 
 
+class ChunkOption(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    text: str = Field(min_length=1, max_length=80)
+    meaning: str = Field(min_length=1, max_length=200)
+    quote: str = Field(min_length=1, max_length=200)
+    sentence_index: int = Field(ge=0, le=99, strict=True)
+
+
 class SingleExpressionFields(ExpressionFields):
+    optional_chunks: list[ChunkOption] = Field(default_factory=list, max_length=3, exclude_if=lambda v: not v)
     # Omission keeps pre-v3.2 nested receipts byte-for-byte compatible.
     classification: IntentAssignment | None = Field(default=None, exclude_if=lambda value: value is None)
     confirmed_links: list[ConfirmedLink] = Field(default_factory=list, max_length=3)

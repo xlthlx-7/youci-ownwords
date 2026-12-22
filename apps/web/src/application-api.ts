@@ -22,7 +22,7 @@ export const api = {
   names: (kind:'scenes'|'words')=>request<{items:NamedItem[];version:string;unclassified_count?:number}>(`/api/v1/${kind}`),
   tags: ()=>request<{items:NamedItem[]}>('/api/v1/tags'),
   saveTag: (name:string,existing?:NamedItem)=>request('/api/v1/tags'+(existing?`/${existing.id}`:''),{method:existing?'PATCH':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,...(existing?{expected_name:existing.name}:{})})}),
-  changeScene: (payload:{name:string;parent_path:string;expected_version:string;source_path?:string})=>request<{path:string}>('/api/v1/scenes', {method:payload.source_path?'PATCH':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),
+  changeScene: (payload:{name:string;folder_color?:number;parent_path:string;expected_version:string;source_path?:string})=>request<{path:string}>('/api/v1/scenes', {method:payload.source_path?'PATCH':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),
   collectedWord:(id:string)=>request<CollectedWord>(`/api/v1/words/${encodeURIComponent(id)}`),
   words: (sort:string,offset:number,bank_id='',q='')=>request<{items:CollectedWord[];total:number}>(`/api/v1/words?${new URLSearchParams({sort,offset:String(offset),limit:'20',bank_id,q})}`),
   save: (input:ExpressionInput, clientId:string, existing?:Expression)=>request<Expression>(existing?`/api/v1/expressions/${existing.id}`:'/api/v1/expressions',{

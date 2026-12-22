@@ -24,7 +24,7 @@ export function useDebouncedText(value:string){
 }
 
 
-type ReturnPoint={query:string;scroll:number};
+type ReturnPoint={query:string;scroll:number;only:boolean};
 
 // The history entry carries a random key only. Queries and positions live in the
 // signed-in workspace's QueryClient and are discarded when that workspace closes.
@@ -33,7 +33,8 @@ export function useLibraryPosition(){
  const [id]=useState<string>(()=>history.state?.libraryView||crypto.randomUUID());
  const [point]=useState(()=>client.getQueryData<ReturnPoint>(['library-view',id]));
  const [input,setInput]=useState(point?.query||'');
- const last=useRef<ReturnPoint>({query:input,scroll:0});
+ const [only,setOnly]=useState(point?.only??false);
+ const last=useRef<ReturnPoint>({query:input,scroll:0,only});
  const waiting=useRef(!!point?.scroll);
  useLayoutEffect(()=>{
   history.replaceState({...history.state,libraryView:id},'');
@@ -44,14 +45,14 @@ export function useLibraryPosition(){
    client.setQueryData(['library-view',id],{...last.current});
   };
  },[client,id]);
- useLayoutEffect(()=>{last.current.query=input},[input]);
+ useLayoutEffect(()=>{last.current.query=input;last.current.only=only},[input,only]);
  const restore=useCallback(()=>{
   if(point&&waiting.current){
    waiting.current=false;
    window.scrollTo(0,point.scroll);
   }
  },[point]);
- return {input,setInput,restore};
+ return {input,setInput,only,setOnly,restore};
 }
 
 export function RestorePosition({when,restore}:{when:boolean;restore:()=>void}){

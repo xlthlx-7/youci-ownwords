@@ -34,6 +34,7 @@ def system(request:Request, db=Depends(db_session)):
                              'link_training': settings.links_enabled(current_owner()), 'review_groups': settings.groups_enabled(current_owner()),
                              'link_review': settings.links_enabled(current_owner()) and settings.v3_review_enabled},
             'transcription': {'configured': settings.stt_configured, 'provider':settings.stt_provider, 'preview_available':not request.state.ios_app and settings.preview_available, 'worker_running': worker_alive(settings),
-                              'device_transcript_available':bool(request.state.ios_app and request.state.user)},
+                              'device_transcript_available':bool(request.state.ios_app and request.state.user),
+                              'draft_dictation':not request.state.ios_app and settings.draft_dictation_available},
             'text_ai': {'implemented': True, 'configured': settings.text_configured}, 'data_persistent': True}
 

@@ -507,6 +507,8 @@ def events(practice_id: str, payload: Event, request: Request, response: Respons
     def apply():
         decision = payload.action in ('correct', 'respond', 'manual_review')
         p, t = load(db, practice_id, allow_finished=decision)
+        if p.practice_kind == 'story_audio':
+            problem(409, 'STORY_ONLY', '请在情景整合练习中提交')
         if (
             (payload.action == 'respond') != (payload.choice is not None)
             or decision != (payload.expected_version is not None)

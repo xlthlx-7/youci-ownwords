@@ -33,6 +33,24 @@ beforeEach(()=>{
 });
 afterEach(()=>{cleanup();vi.restoreAllMocks()});
 
+it('keeps inflected extensions optional and quotes only the selected senses',()=>{
+ const extra={text:'come over',meaning:'来访',sentence_index:0,quote:'coming over'};
+ const primary={...context.target,sentence_index:1,quote:'pushed back'};
+ const proposal={status:'ready' as const,missing_information:[],warnings:[],material:{
+  title:'调整周会',task:'调整周会',scenes:['工作 / 周会'],words:['push back'],sentences:[
+   {en:'A client is coming over.',zh:'客户要来访。'},{en:'We pushed back our meeting.',zh:'我们推迟了周会。'}]},
+  focus_quotes:[primary],recommendations:[extra]};
+ const word=reviewDraft(initialDraft(context),proposal);
+ expect(word.focus).toEqual([context.target]);
+ const saved=saveMaterial(word);
+ expect(saved.optional_chunks).toEqual([extra]);
+ expect(saved.confirmed_links).toMatchObject([{quote:'pushed back',sentence_index:1}]);
+ const scene=reviewDraft(initialDraft({scene:'工作'}),{...proposal,focus_quotes:[],recommendations:[extra,primary]});
+ expect(scene.focus.map(x=>x.text)).toEqual(['come over']);
+ expect(saveMaterial(scene).confirmed_links).toMatchObject([{quote:'coming over',sentence_index:0}]);
+ expect(saveMaterial({...scene,focus:scene.pool!}).confirmed_links).toHaveLength(2);
+});
+
 it('preserves the same confirmation on retry, restores only the active owner, and leaves the next word untouched',async()=>{
  const save=vi.fn().mockRejectedValueOnce(new ApiError(0,'offline','网络中断')).mockResolvedValueOnce(undefined);
  const mount=show({save});

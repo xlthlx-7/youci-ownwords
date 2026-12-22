@@ -58,8 +58,11 @@ class CloudTranscriptionProvider:
 
 class LocalTranscriptionProvider:
     """Small final transcript, optional base preview, with a shared cross-process CPU lock."""
-    def __init__(self, settings: Settings, preview: bool = False):
+    def __init__(self, settings: Settings, preview: bool = False, *, draft: bool = False):
         self.preview = preview
+        self.language = 'auto' if draft else 'en'
+        if draft:
+            settings = settings.model_copy(update={'stt_provider':'local','whisper_model_path':settings.whisper_draft_model_path})
         self.settings = settings.model_copy(update={'whisper_model_path':settings.whisper_preview_model_path,'stt_timeout_seconds':15}) if preview else settings
 
     def transcribe(self, audio_path: Path, mime_type: str) -> TranscriptionResult:
@@ -86,11 +89,16 @@ class LocalTranscriptionProvider:
                     samples=array('h',recording.readframes(recording.getnframes()))
                 if duration>limit: raise ProviderError('AUDIO_TOO_LONG','录音长度超过本次处理范围，请分段练习')
                 if not samples or max(abs(v) for v in samples)<2: raise ProviderError('SILENT_AUDIO','录音没有有效声音，请检查麦克风后重录')
-                subprocess.run([s.whisper_cli,'-m',str(Path(s.whisper_model_path).expanduser()),'-f',str(wav),'-l','en','-nt','-otxt','-of',str(wav),'-ng'],check=True,timeout=s.stt_timeout_seconds,capture_output=True)
+                command = [s.whisper_cli, '-m', str(Path(s.whisper_model_path).expanduser()),
+                           '-f', str(wav), '-l', self.language, '-nt', '-otxt', '-of', str(wav), '-ng']
+                if self.language == 'auto':
+                    # Bias script, not language. Preserve English and avoid translating either language.
+                    command.extend(['--prompt', '简体中文，普通话。English.', '-bs', '1', '-bo', '1'])
+                subprocess.run(command,check=True,timeout=s.stt_timeout_seconds,capture_output=True)
                 text=wav.with_suffix('.wav.txt').read_text().strip()
                 if not text or text.casefold() in ('[blank_audio]','[silence]','(silence)'):
                     raise ProviderError('EMPTY_TRANSCRIPT', '未识别到有效文字，请检查录音后重试')
-                return TranscriptionResult(text=text, metadata={'provider':'local-preview' if self.preview else 'local','language':'en','confidence':None,'duration':duration})
+                return TranscriptionResult(text=text, metadata={'provider':'local-preview' if self.preview else 'local','language':self.language,'confidence':None,'duration':duration})
         except subprocess.TimeoutExpired:
             raise ProviderError('LOCAL_STT_TIMEOUT','本地识别超时，请缩短录音后重试') from None
         except (OSError,subprocess.SubprocessError,UnicodeError):

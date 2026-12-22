@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {registerPlugin} from '@capacitor/core';
 import type {PluginListenerHandle} from '@capacitor/core';
+import {Icon} from './Icon';
 
 interface SpeechSession {sessionId:string}
 export interface TranscriptRange {start:number;length:number}
@@ -16,7 +17,7 @@ interface SpeechResult {
 }
 
 const speech=registerPlugin<{
-  start(options:SpeechSession):Promise<{localRecognition:boolean}>;
+  start(options:SpeechSession & {dictationLocale?:'zh-CN'|'en-US'}):Promise<{localRecognition:boolean}>;
   stop(options:SpeechSession):Promise<SpeechResult>;
   cancel(options:SpeechSession):Promise<void>;
   addListener(event:'partialTranscript',callback:(event:SpeechSession & {text:string})=>void):Promise<PluginListenerHandle>;
@@ -40,6 +41,7 @@ export interface DeviceRecording {
 }
 
 interface Props {
+  dictationLabel?:string;
   disabled:boolean;
   again:boolean;
   beforeStart:()=>Promise<string>;
@@ -56,7 +58,7 @@ function release(recording:Recording){
   recording.listeners=[];
 }
 
-export function DeviceRecorder({disabled,again,beforeStart,onStarted,onStartError,onBusy,onCaption,onUnavailable,onRecording}:Props){
+export function DeviceRecorder({disabled,again,beforeStart,onStarted,onStartError,onBusy,onCaption,onUnavailable,onRecording,dictationLabel}:Props){
   const [state,setState]=useState<'idle'|'starting'|'recording'|'finishing'>('idle');
   const [seconds,setSeconds]=useState(0);
   const [error,setError]=useState('');
@@ -108,7 +110,7 @@ export function DeviceRecorder({disabled,again,beforeStart,onStarted,onStartErro
     }
   }
 
-  async function start(){
+  async function start(dictationLocale?:'zh-CN'|'en-US'){
     if(active.current||disabled)return;
     const recording:Recording={sessionId:crypto.randomUUID(),attemptId:'',listeners:[],started:false,interrupted:false,stopping:false};
     const session={sessionId:recording.sessionId};
@@ -133,7 +135,7 @@ export function DeviceRecorder({disabled,again,beforeStart,onStarted,onStartErro
       if(active.current!==recording){await interruption.remove();return;}
       recording.listeners.push(interruption);
 
-      const result=await speech.start(session);
+      const result=await speech.start(dictationLocale?{...session,dictationLocale}:session);
       if(active.current!==recording){void speech.cancel(session).catch(()=>{});return;}
       recording.started=true;
       onStarted(recording.attemptId);
@@ -154,7 +156,10 @@ export function DeviceRecorder({disabled,again,beforeStart,onStarted,onStartErro
     <div className="practice-recorder">{state==='recording'?<>
       <span className="record-indicator recording"/>
       <strong>录音中 · {seconds} 秒</strong>
-      <button className="primary" onClick={()=>{if(active.current)void finish(active.current)}}>结束录音</button>
+      <button type="button" className="primary" onClick={()=>{if(active.current)void finish(active.current)}}>{dictationLabel?'说完了':'结束录音'}</button>
+    </>:dictationLabel&&state==='idle'?<>
+      <button type="button" className="voice-open" disabled={disabled} onClick={()=>void start('zh-CN')}><Icon name="mic"/>说中文</button>
+      <button type="button" className="voice-open" disabled={disabled} onClick={()=>void start('en-US')}><Icon name="mic"/>说英文</button>
     </>:<button className="primary" disabled={disabled||state!=='idle'} onClick={()=>void start()}>
       {state==='starting'?'正在准备录音…':state==='finishing'?'正在整理文字…':again?'重练':'开始录音'}
     </button>}</div>

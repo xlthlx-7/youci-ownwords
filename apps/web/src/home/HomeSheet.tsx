@@ -53,7 +53,7 @@ export function ScopeList({items,bank,id,choose}:{items:HomeScope[];bank:boolean
    detail={s.total!==undefined?'已学 '+s.covered+' / '+s.total+' 词 · 未学 '+s.unseen+' 词':s.pending+s.due?'待首练 '+s.pending+' 项 · 复习 '+s.due+' 项':s.next_due_on?'下次复习 · '+s.next_due_on:bank?'选词，添加自己的场景':'记录一条新表达'}
    choose={()=>choose(s.id)}/>)}
   {!rows.length&&<p className="muted small">没有匹配的{bank?'词库':'场景'}</p>}
-  <a href={bank?'#wordbanks':'#library/scenes'} className="text-link">{bank?'管理词库':'管理场景'}</a>
+  {!bank&&<a href="#library/scenes" className="text-link">管理场景</a>}
  </>;
 }
 
@@ -101,7 +101,7 @@ export function WordPicker({bank}:{bank:HomeScope}){
   <ErrorBox error={list.error}/>
   {list.isPending?<p role="status">正在读取词汇…</p>:list.data?.items.map(w=>
    <Option key={JSON.stringify([w.text,w.meaning])} title={w.text} detail={w.meaning} choose={()=>choose(w.text,w.meaning)}/>)}
-  {list.data&&!list.data.items.length&&<p>{term?'没有找到词汇':'这个词库还没有词汇。'} <a className="text-link" href={'#wordbanks/'+bank.id}>查看词库</a></p>}
+  {list.data&&!list.data.items.length&&<p>{term?'没有找到词汇':'这个词库还没有词汇。可在「设置 → 词库管理」中添加。'}</p>}
   {list.data&&list.data.total>20&&<div className="pagination">
    <button disabled={!offset} onClick={()=>setOffset(offset-20)}>上一页</button>
    <span>{offset/20+1} / {Math.ceil(list.data.total/20)}</span>

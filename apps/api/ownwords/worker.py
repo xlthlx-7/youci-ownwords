@@ -143,7 +143,10 @@ def recover_interrupted(factory, settings: Settings):
 
 
 def main():
-    settings = get_settings()
+    run(get_settings())
+
+
+def run(settings: Settings):
     if settings.app_mode != 'local':
         raise SystemExit('M1 尚未实现服务器身份校验，不能以非本地模式启动。')
     settings.storage_root.mkdir(parents=True, exist_ok=True)

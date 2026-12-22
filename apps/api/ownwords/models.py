@@ -30,6 +30,7 @@ class ExpressionWord(Base):
     word_id: Mapped[str] = mapped_column(ForeignKey('words.id', ondelete='CASCADE'), primary_key=True)
 
 class Scene(Base):
+    folder_color: Mapped[int | None] = mapped_column(Integer)
     __tablename__ = 'scenes'
     __table_args__ = (UniqueConstraint('owner_id', 'normalized_name'),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
@@ -106,6 +107,7 @@ class Expression(Base):
     bank_word: Mapped[str] = mapped_column(String(80), default='', server_default='')
     task: Mapped[str] = mapped_column(String(300), default='')
     original_text: Mapped[str] = mapped_column(Text, default='')
+    optional_chunks: Mapped[list | None] = mapped_column(JSON)
     learning_support: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     revision: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
@@ -314,6 +316,7 @@ class ChunkSense(Base):
 
 
 class SceneIntent(Base):
+    pinned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __tablename__ = 'scene_intents'
     __table_args__ = (
         UniqueConstraint('owner_id', 'scene_id', 'id'),
@@ -679,3 +682,22 @@ class ReviewGroupIntentScope(Base):
     owner_id: Mapped[str] = mapped_column(String(36))
     scene_id: Mapped[str] = mapped_column(String(36))
     intent_id: Mapped[str] = mapped_column(String(36))
+
+
+class ParagraphPreference(Base):
+    __tablename__ = 'paragraph_preferences'
+    owner_id: Mapped[str] = mapped_column(ForeignKey('owners.id'), primary_key=True)
+    max_sentences: Mapped[int] = mapped_column(Integer, CheckConstraint('max_sentences BETWEEN 1 AND 5'))
+    difficulty: Mapped[int] = mapped_column(Integer, CheckConstraint('difficulty BETWEEN 1 AND 3'))
+    revision: Mapped[int] = mapped_column(default=1)
+    __mapper_args__ = {'version_id_col': revision}
+
+
+class StoryRound(Base):
+    __tablename__ = 'story_rounds'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    owner_id: Mapped[str] = mapped_column(ForeignKey('owners.id'))
+    snapshot: Mapped[dict] = mapped_column(JSON)
+    results: Mapped[list | None] = mapped_column(JSON)
+    recording_id: Mapped[str | None] = mapped_column(String(36))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

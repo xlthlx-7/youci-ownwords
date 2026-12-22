@@ -4,6 +4,7 @@ import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/reac
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {api,request} from './api';
 import {Training} from './Training';
+import {VoiceNote} from './learning/VoiceNote';
 import {trainingApi} from './training-api';
 import type {Attempt} from './training-api';
 
@@ -307,3 +308,21 @@ it.each(['reliable','uncertain','empty'] as const)('link practice keeps %s iOS r
  expect(paths.filter(path=>/server-transcription|retry-transcription|\/preview/.test(path))).toEqual([]);
  expect(screen.queryByText(/服务器转写/)).toBeNull();
 });
+
+it.each([['说中文','zh-CN','会议改到周五'],['说英文','en-US','Can we meet on Friday?']])(
+  'starts %s in one tap and fills the draft locally',async(label,locale,transcript)=>{
+    const append=vi.fn(()=>true);
+    const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+    speech.stop.mockResolvedValueOnce({...clip,transcript});
+    render(<QueryClientProvider client={client}><VoiceNote disabled={false} busy={()=>{}} append={append}/></QueryClientProvider>);
+    const button=await screen.findByRole('button',{name:label});
+    expect(speech.start).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button',{name:'开始录音'})).toBeNull();
+    fireEvent.click(button);
+    fireEvent.click(await screen.findByRole('button',{name:'说完了'}));
+    await waitFor(()=>expect(append).toHaveBeenCalledWith(transcript));
+    expect(append).toHaveBeenCalledOnce();
+    expect(speech.start).toHaveBeenCalledOnce();
+    expect(speech.start).toHaveBeenCalledWith({sessionId:expect.any(String),dictationLocale:locale});
+    expect(request).not.toHaveBeenCalled();
+  });

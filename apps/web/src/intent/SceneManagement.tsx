@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,ApiError} from '../api';
+import {colors,Folder} from './NotebookIcons';
 import {Icon} from '../Icon';
 import {ErrorBox} from '../UI';
 import {scenePaths} from '../SceneManager';
@@ -13,13 +14,13 @@ import type {SceneInfo} from './api';
 type Tree=Awaited<ReturnType<typeof api.names>>;
 type Close=()=>void;
 type Sheet={close:Close;back?:Close};
-type Edit={source:string;rootOnly?:boolean};
-type Props=Sheet&({initial:'create'|'manage'}|{initial:'detail';scene:SceneInfo});
+type Edit={source:string;rootOnly?:boolean;parent?:string};
+type Props=Sheet&({initial:'create'|'manage';parent?:string}|{initial:'detail';scene:Pick<SceneInfo,'name'|'id'>});
 
-export function EditScene({scene}:{scene:SceneInfo}){
+export function EditScene({scene}:{scene:Pick<SceneInfo,"name"|"id">}){
  const [open,setOpen]=useState(false);
  return <>
-  <button type="button" className="il-edit" aria-label="编辑场景" aria-haspopup="dialog" onClick={()=>setOpen(true)}>编辑</button>
+  <button type="button" className="il-edit" aria-label="编辑场景" aria-haspopup="dialog" onClick={()=>setOpen(true)}><Icon name="more"/></button>
   {open&&<SceneManagement initial="detail" scene={scene} close={()=>setOpen(false)}/>}
  </>;
 }
@@ -27,19 +28,19 @@ export function EditScene({scene}:{scene:SceneInfo}){
 export function SceneManagement(props:Props){
  const {close,back}=props;
  const [edit,setEdit]=useState<Edit|undefined>(()=>props.initial==='manage'?undefined:
-  {source:props.initial==='detail'?props.scene.name:'',rootOnly:props.initial==='create'});
+  props.initial==='detail'?{source:props.scene.name}:{source:'',rootOnly:!props.parent,parent:props.parent});
  const [created,setCreated]=useState('');
  const [search,setSearch]=useState('');
  const tree=useQuery({queryKey:['names','scenes'],queryFn:()=>api.names('scenes'),retry:false});
  const items=tree.data?.items??[];
  const paths=scenePaths(items.map(s=>s.name||''));
- const failed=props.initial==='detail'&&tree.data&&!items.some(s=>s.id===props.scene.id&&s.name===props.scene.name);
+ const failed=props.initial==='detail'&&tree.data&&!(props.scene.id?items.some(s=>s.id===props.scene.id&&s.name===props.scene.name):paths.includes(props.scene.name));
  const title=edit?.source?'编辑场景':edit?.rootOnly?'新增分类':edit?'新增场景':'管理场景';
  const manage=()=>{setSearch('');setCreated('');setEdit(undefined)};
  if(created)return <HomeSheet title={created.includes(' / ')?'已新增场景':'已新增分类'} close={close} back={manage}>
   <div className="il-created">
    <strong>{created}</strong>
-   <p>保存第一份表达后，就能在场景库里看到它。</p>
+   <p>已添加到场景库。可以在这个文件夹里记录表达。</p>
    <a className="il-button" href={learnHref(created)}><Icon name="plus"/>记录表达</a>
    <button type="button" className="il-quiet" onClick={manage}>管理场景</button>
   </div>
@@ -49,8 +50,14 @@ export function SceneManagement(props:Props){
    <><ErrorBox error={tree.error}/><button className="il-quiet" onClick={()=>void tree.refetch()}>重新读取</button></>}
  </HomeSheet>;
  if(edit)return <SceneForm edit={edit} tree={tree.data} close={close}
-  back={props.initial==='detail'?undefined:edit.rootOnly?back:manage}
-  saved={path=>!edit.source?setCreated(path):props.initial==='detail'?close():manage()}/>;
+  back={props.initial!=='manage'?back:manage}
+  saved={path=>{
+   if(!edit.source)setCreated(path);
+   else if(props.initial==='detail'){
+    close();
+    if(path.includes(' / ')!==edit.source.includes(' / '))location.replace('#library/scenes/'+props.scene.id);
+   }else manage();
+  }}/>;
 
  const rows=paths.filter(path=>categoryKey(path).includes(categoryKey(search)));
  const byName=new Map(items.map(item=>[item.name,item]));
@@ -87,7 +94,8 @@ function SceneForm({tree,edit,close,back,saved}:Sheet&{
  const [original]=useState(tree);
  const {source,rootOnly}=edit;
  const parts=source.split(' / ');
- const [parent,setParent]=useState(parts.length===2?parts[0]:'');
+ const [parent,setParent]=useState(edit.parent||(parts.length===2?parts[0]:''));
+ const [color,setColor]=useState<number>();
  const [name,setName]=useState(parts.at(-1)??'');
  const [deleting,setDeleting]=useState(false);
  const paths=scenePaths(original.items.map(s=>s.name||''));
@@ -101,7 +109,7 @@ function SceneForm({tree,edit,close,back,saved}:Sheet&{
   paths.some(p=>p!==source&&categoryKey(p)===categoryKey(target))?'已存在同名场景。':'';
  const save=useMutation({
   mutationFn:()=>api.changeScene({name:normalizeScene(name),parent_path:parent,expected_version:original.version,
-   ...(source?{source_path:source}:{})}),
+   ...(source?{source_path:source}:color!==undefined&&!parent?{folder_color:color}:{})}),
   onSuccess:async({path})=>{await refreshMaterialViews(cache);saved(path)},
   onError:error=>{if(error instanceof ApiError&&error.status===409)void refreshMaterialViews(cache)},
  });
@@ -120,7 +128,11 @@ function SceneForm({tree,edit,close,back,saved}:Sheet&{
     </select>
    </label>}
    {!!children.length&&<p>改名会同步更新下属的 {children.length} 个场景。请先移走或删除子场景，再删除这个分类。</p>}
-   {rootOnly&&<p>有表达的分类会显示在场景库，空分类可在「管理场景」中查看。</p>}
+   {rootOnly&&<div><small>图标颜色（可选）</small><div className="nb-colors" role="group" aria-label="图标颜色">{colors.map((c,i)=>
+    <button key={c} type="button" aria-pressed={color===i} disabled={save.isPending}
+     aria-label={['蓝色','绿色','橙色','紫色','粉色','青色'][i]} onClick={()=>setColor(color===i?undefined:i)}>
+     <Folder name={normalizeScene(name)} color={i} cover/>
+    </button>)}</div></div>}
    {hint&&<p role="alert">{hint}</p>}
    <ErrorBox error={save.error}/>
    <button className="il-button" disabled={save.isPending||!name.trim()||!!hint||target===source} type="submit">

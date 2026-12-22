@@ -1,5 +1,5 @@
 from ownwords.ownership import current_owner
-from ownwords import intent_assist
+from ownwords import intent_assist, paragraphs
 import hashlib
 import json
 from datetime import datetime, timezone
@@ -72,6 +72,9 @@ def anchor_context(payload):
 
 
 def validate_operation(operation, payload):
+    if payload.short_story and (operation != "generate" or payload.focus is None or
+            (payload.source == "word" and (not payload.focus or payload.target != payload.focus[0].text))):
+        problem(422, "STORY_INPUT", "请确认生成入口与目标语块")
     if operation == "classify":
         if (not payload.intent_context or payload.source != "custom" or not payload.original_text
                 or payload.target or payload.task or payload.avoid is not None):
@@ -159,6 +162,10 @@ def perform(operation: str, payload: AiInput, request: Request):
         else:
             prompt = BASE_PROMPT + PROMPTS[operation] + (MATERIAL_PROMPT if operation in ('complete', 'generate', 'anchor') else '')
             schema = OUTPUTS[operation].model_json_schema()
+        if payload.short_story:
+            pref = paragraphs.preferences(db)
+            context["max_sentences"], context["difficulty"] = pref["max_sentences"], pref["difficulty"]
+            prompt = BASE_PROMPT + MATERIAL_PROMPT + paragraphs.instruction(pref, payload, schema)
         if operation=='generate' and payload.focus is not None:
             prompt += (' 用户正在创建一条个人用法。focus 中每个 text 都要按其 meaning 自然出现在英文中，优先使用原词形。'
                        '场景为空时按用户原意建议具体场景。指定一级分类时在该分类下建议合适的具体场景，格式如 工作 / 周会。'
@@ -200,7 +207,10 @@ def perform(operation: str, payload: AiInput, request: Request):
                 material.pop("classification")
                 response["material"] = material
                 raw = None
+        options = response.pop("recommendations", []) if payload.short_story and isinstance(response,dict) else []
         result = {"status":"ready"} if standalone else checked_result(operation,payload,response)
+        if payload.short_story:
+            paragraphs.check_story(result, pref, payload, options)
         if plan:
             with factory() as db:
                 result = plan.finish(db,payload,result,raw,usage)

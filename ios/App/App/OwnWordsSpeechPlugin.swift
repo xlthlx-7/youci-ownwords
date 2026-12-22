@@ -296,7 +296,8 @@ final class OwnWordsSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private func prepareSpeech(for recording: SpeechRecording) {
-        let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+        let locale = recording.startCall?.getString("dictationLocale") == "zh-CN" ? "zh-CN" : "en-US"
+        let recognizer = SFSpeechRecognizer(locale: Locale(identifier: locale))
         guard let recognizer, recognizer.supportsOnDeviceRecognition else {
             begin(recording, recognizer: nil)
             return
@@ -317,6 +318,10 @@ final class OwnWordsSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private func begin(_ recording: SpeechRecording, recognizer: SFSpeechRecognizer?) {
+        if recording.startCall?.getString("dictationLocale") != nil && recognizer == nil {
+            failStart(recording, message: "该语言的本机听写暂不可用，请检查语音识别权限或改用键盘。")
+            return
+        }
         guard UIApplication.shared.applicationState != .background else {
             failStart(recording, message: "回到有词后再开始录音。")
             return

@@ -1,10 +1,13 @@
 """Recording uploads, transcription tasks and authorized audio access."""
 from uuid import uuid4
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from fastapi import APIRouter, Depends, Request, UploadFile, File, Form
 from fastapi.responses import FileResponse
 from sqlalchemy import select, func
 from ownwords.dependencies import db_session
 from ownwords.ownership import current_owner, account_operation
+from ownwords.providers.transcription import LocalTranscriptionProvider, ProviderError
 from ownwords.models import Expression, AudioAsset, Job, TrainingAttempt, TrainingUnit, now
 from ownwords.services import problem, iso
 from ownwords.training_queries import get_attempt, get_unit
@@ -14,6 +17,34 @@ from ownwords.audio_validation import (
 )
 
 router = APIRouter()
+
+
+@router.post('/api/v1/dictation')
+def dictate(request: Request, audio: UploadFile = File(...)):
+    """Only a temporary Web draft. Never create a practice, job or stored audio asset."""
+    settings = request.state.settings
+    try:
+        if request.state.ios_app:
+            problem(403, 'DEVICE_ONLY', '请使用手机端听写')
+        if not settings.draft_dictation_available:
+            problem(503, 'DICTATION_UNAVAILABLE', '未配置本地多语言听写')
+        limit = settings.max_audio_mb * 1024 * 1024
+        raw = audio.file.read(limit + 1)
+        if len(raw) > limit:
+            problem(413, 'AUDIO_TOO_LARGE', '录音过大，请分段说')
+        if len(raw) < 32:
+            problem(422, 'EMPTY_AUDIO', '未录到有效声音，请重试')
+        mime, suffix = detect_audio(raw[:16])
+        with TemporaryDirectory(prefix='ownwords-note-') as directory:
+            path = Path(directory) / ('draft' + suffix)
+            path.write_bytes(raw)
+            result = LocalTranscriptionProvider(settings, draft=True).transcribe(path, mime)
+            return {'text': result.text}
+    except ProviderError as exc:
+        problem(422 if exc.code in ('SILENT_AUDIO','EMPTY_TRANSCRIPT','AUDIO_TOO_LONG') else 503, exc.code, exc.message)
+    finally:
+        audio.file.close()
+
 
 @router.post('/api/v1/transcriptions', status_code=202)
 async def transcribe(request:Request, audio: UploadFile = File(...), attempt_id: str = Form(''), upload_key: str = Form(''),

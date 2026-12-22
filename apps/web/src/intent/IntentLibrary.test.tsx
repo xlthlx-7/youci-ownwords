@@ -49,25 +49,40 @@ beforeEach(()=>{
 });
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals()});
 
-it('lists only populated categories, supports search without leaking it into history, and retains management',async()=>{
+it('uses the saved color on the category icon and keeps both layouts free of totals',async()=>{
+ const custom={...category,name:'亲子时光',color:2};
+ vi.spyOn(libraryApi,'overview').mockResolvedValue({selected:custom,scene_count:1,categories:[custom],
+  unclassified:0,study_day:day,items:[],next_cursor:null});
+ mount(<IntentLibrary section="scenes"/>);
+ await screen.findByRole('link',{name:'亲子时光'});
+ for(const layout of ['网格','目录']){
+  if(layout==='目录')click('目录');
+  const link=screen.getByRole('link',{name:'亲子时光'});
+  expect(link.textContent).toBe('亲子时光');
+  expect(link.querySelector<HTMLElement>('.nb-folder')?.style.color).toBe('rgb(242, 153, 40)');
+  expect(link.querySelector('.nb-marker')).toBeNull();
+ }
+});
+
+it('switches from folders to an expandable tree and keeps searches out of history',async()=>{
  vi.spyOn(libraryApi,'overview').mockResolvedValue({selected:category,scene_count:1,categories:[category],unclassified:2,
   study_day:day,items:[{...scene,counts,direct:false}],next_cursor:null});
  vi.spyOn(libraryApi,'search').mockResolvedValue({items:[{kind:'expression',scene_id:'s1',id:'e',display_name:scene.name,
   title:'客户改期',snippet:'客户改期',field:'title'}],next_cursor:null});
  mount(<IntentLibrary section="scenes"/>);
+ expect((await screen.findByRole('link',{name:'工作'})).getAttribute('href')).toBe('#library/category/s0');
+ expect(screen.queryByRole('link',{name:/周会/})).toBeNull();
+ click('目录');
+ click('展开工作');
  expect((await screen.findByRole('link',{name:/周会/})).getAttribute('href')).toBe('#library/scene/s1');
  expect(screen.queryByText('旅行')).toBeNull();
  expect(screen.getByRole('link',{name:/未归类/}).getAttribute('href')).toBe('#library/scenes/unclassified');
  expect(screen.queryByRole('link',{name:/管理/})).toBeNull();
  expect(screen.getByRole('link',{name:'记录表达'}).getAttribute('href')).toBe('#learn/scene');
- click('选择场景分类');
- const dialog=screen.getByRole('dialog',{name:'选择场景分类'});
- expect(within(dialog).getByRole('link',{name:'工作'}).getAttribute('aria-current')).toBe('page');
- expect(within(dialog).getByRole('button',{name:'管理场景'})).toBeTruthy();
+ click('网格');
  expect(api.names).not.toHaveBeenCalled();
- click('关闭');
  fireEvent.change(screen.getByRole('searchbox'),{target:{value:'改期'}});
- expect((await screen.findByRole('link',{name:/客户改期/})).getAttribute('href')).toBe('#expression/e');
+ expect((await screen.findByRole('link',{name:/客户/})).getAttribute('href')).toBe('#expression/e');
  expect(location.hash).toBe('#library/scenes');
 });
 
@@ -75,9 +90,15 @@ it('renders intent cards and saved-only entry without recording a hidden target'
  vi.spyOn(libraryApi,'scene').mockResolvedValue({scene,counts:{...counts,saved:1},study_day:day,active:null,
   items:[{...intent,counts,preview:[usage]}],next_cursor:null});
  mount(<IntentLibrary section="scene" id="s1"/>);
- expect((await screen.findByRole('link',{name:/请求推迟会议/})).getAttribute('href')).toBe('#library/intent/s1/i1');
+ expect((await screen.findByRole('link',{name:'整合练习 · 请求推迟会议'})).getAttribute('href')).toBe('#library/story/s1/i1');
+ expect((await screen.findByRole('link',{name:/^请求推迟会议/})).getAttribute('href')).toBe('#library/intent/s1/i1');
  expect(screen.getByRole('link',{name:/仅保存/}).getAttribute('href')).toBe('#library/saved/s1');
+ expect(screen.queryByText('push back')).toBeNull();
  expect(reviewApi.show).not.toHaveBeenCalled();
+ click('显示语块');
+ expect(screen.getByText('push back')).toBeTruthy();
+ click('隐藏语块');
+ expect(screen.queryByText('push back')).toBeNull();
 });
 
 it('highlights the actual second occurrence after an emoji, fetches examples on demand and starts only that intent',async()=>{
@@ -218,9 +239,7 @@ it('keeps empty categories manageable, rejects reserved or invalid names and pre
  const create=vi.spyOn(api,'changeScene').mockResolvedValue({path:'亲子生活'});
  mount(<IntentLibrary section="scenes"/>);
  await screen.findByText('还没有保存到场景的表达');
- click('选择场景分类');
- expect(within(screen.getByRole('dialog')).queryByRole('link')).toBeNull();
- click('新增分类');
+ click('新建场景');
  await screen.findByLabelText('分类名称');
  for(const name of ['默认','智能匹配','工作','亲子／阅读','好'.repeat(41)]){
   input('分类名称',name);
@@ -233,23 +252,39 @@ it('keeps empty categories manageable, rejects reserved or invalid names and pre
  expect(within(dialog).getByRole('link',{name:'记录表达'}).getAttribute('href')).toBe('#learn/scene/'+encodeURIComponent('亲子生活'));
 });
 
-it('shows only available presets, searches both aliases and custom categories, and keeps stable IDs',async()=>{
+it('lists custom folders with stable IDs and supports searching only chunks',async()=>{
  const categories=['家庭','日常','社交','旅行','工作','学习','兴趣','健康','公共事务','小区志愿者'].map((name,i)=>({id:'c'+i,name,counts}));
  vi.spyOn(libraryApi,'overview').mockResolvedValue({selected:categories[9],scene_count:1,categories,unclassified:0,
   study_day:day,items:[],next_cursor:null});
- mount(<IntentLibrary section="category" id="c9"/>);
+ const search=vi.spyOn(libraryApi,'search').mockResolvedValue({items:[],next_cursor:null});
+ mount(<IntentLibrary section="scenes"/>);
  const nav=await screen.findByRole('navigation',{name:'场景分类'});
- expect(within(nav).getAllByRole('link').map(a=>a.textContent)).toEqual(categories.map(c=>c.name));
- click('选择场景分类');
- const dialog=within(screen.getByRole('dialog'));
- expect(dialog.getByText('我的自定义分类')).toBeTruthy();
- const chosen=dialog.getByRole('link',{name:'小区志愿者'});
- expect(chosen.getAttribute('aria-current')).toBe('page');
- expect(chosen.getAttribute('href')).toBe('#library/category/c9');
- fireEvent.change(dialog.getByRole('searchbox'),{target:{value:'旅游'}});
- expect(dialog.getAllByRole('link').map(a=>a.textContent)).toEqual(['旅行']);
- fireEvent.click(dialog.getByRole('link',{name:'旅行'}));
- expect(screen.queryByRole('dialog')).toBeNull();
+ expect(within(nav).getAllByRole('link').map(a=>a.getAttribute('aria-label'))).toEqual(categories.map(c=>c.name));
+ expect(within(nav).getByRole('link',{name:'小区志愿者'}).getAttribute('href')).toBe('#library/category/c9');
+ fireEvent.change(screen.getByRole('searchbox'),{target:{value:'旅游'}});
+ click('只搜语块');
+ await waitFor(()=>expect(search).toHaveBeenCalledWith('旅游',undefined,{kind:'sense'}));
+ click('取消');
+ expect(screen.getByRole('navigation',{name:'场景分类'})).toBeTruthy();
+});
+
+it('pins, renames and moves the selected note with the matching destination version',async()=>{
+ vi.mocked(api.names).mockResolvedValue({items:[{...scene,expression_count:1},{...scene,id:'s2',name:'工作 / 协作',expression_count:1}],version:'1'});
+ const change=vi.spyOn(libraryApi,'changeNote').mockResolvedValue({id:intent.id,scene_id:'s1',pinned:true});
+ mount(<IntentLibrary section="intent" id="s1" arg="i1"/>);
+ fireEvent.click(await screen.findByRole('button',{name:'置顶情景'}));
+ await waitFor(()=>expect(change).toHaveBeenCalledWith('s1',intent,{action:'pin',pinned:true}));
+ await waitFor(()=>expect((button('情景选项') as HTMLButtonElement).disabled).toBe(false));
+ click('情景选项');
+ click('重命名情景');
+ input('情景名称','请求改期');
+ click('保存名称');
+ await waitFor(()=>expect(change).toHaveBeenCalledWith('s1',intent,{action:'rename',label:'请求改期'}));
+ await waitFor(()=>expect((button('情景选项') as HTMLButtonElement).disabled).toBe(false));
+ click('情景选项');
+ click('移动到…');
+ fireEvent.click(await screen.findByRole('button',{name:/协作/}));
+ await waitFor(()=>expect(change).toHaveBeenCalledWith('s1',intent,{action:'move',scene_id:'s2',scene_version:scene.scene_version}));
 });
 
 it('checks the exact removal plan, allows cancellation and retains stale edits for review',async()=>{
@@ -277,10 +312,9 @@ it('keeps parent edits to rename only and protects children',async()=>{
   study_day:day,items:[],next_cursor:null});
  vi.mocked(api.names).mockResolvedValue({items:[{...scene,expression_count:1},{id:'s0',name:'工作',expression_count:1}],version:'v1'});
  const change=vi.spyOn(api,'changeScene').mockResolvedValue({path:'办公'});
- mount(<IntentLibrary section="scenes"/>);
- fireEvent.click(await screen.findByRole('button',{name:'选择场景分类'}));
- click('管理场景');
- fireEvent.click(await screen.findByRole('button',{name:'编辑 工作'}));
+ mount(<IntentLibrary section="category" id="s0"/>);
+ fireEvent.click(await screen.findByRole('button',{name:'编辑场景'}));
+ await screen.findByDisplayValue('工作');
  expect(screen.queryByRole('button',{name:'删除场景'})).toBeNull();
  expect(screen.queryByRole('combobox')).toBeNull();
  input('场景名称','办公');

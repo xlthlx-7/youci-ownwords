@@ -69,6 +69,14 @@ def apply_fields(db: Session, expression: Expression, payload: ExpressionFields)
             word.learning_started_at = expression.created_at or now()
     old = [(sentence.en, sentence.zh) for sentence in expression.sentences]
     incoming = [(sentence.en, sentence.zh) for sentence in payload.sentences]
+    options = getattr(payload, "optional_chunks", [])
+    if options:
+        from ownwords.paragraphs import clean_options
+        expression.optional_chunks = clean_options(
+            [c.model_dump() for c in options], [s.en for s in payload.sentences],
+            [c.word for c in payload.confirmed_links])
+    elif old != incoming:
+        expression.optional_chunks = None
     if old != incoming:
         reusable = {}
         for sentence in expression.sentences:

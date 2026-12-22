@@ -6,8 +6,9 @@ const { once } = require('node:events');
 const { join, resolve } = require('node:path');
 const assert = require('node:assert/strict');
 const root = resolve(__dirname, '..');
-const situations = process.argv.includes('--situations');
-const port = situations ? 18937 : 18936;
+const stories = process.argv.includes('--stories');
+const situations = stories || process.argv.includes('--situations');
+const port = stories ? 18938 : situations ? 18937 : 18936;
 const url = 'http://127.0.0.1:' + port + '/';
 const output = join(root, '.cache', 'learning-check');
 async function main() {
@@ -43,7 +44,7 @@ async function main() {
       headless: true,
       args: ['--disable-background-networking', '--no-first-run', '--disable-sync'],
     });
-    const tests = situations ? [situationFlows] : [homeScreens, wordStudy, sceneStudy, review, sceneLibrary, manageScenes];
+    const tests = stories ? [shortStories] : situations ? [situationFlows] : [homeScreens, wordStudy, sceneStudy, review, sceneLibrary, manageScenes];
     for (const test of tests) await run(browser, test);
     console.log('Browser checks passed. Screenshots in ' + output);
   } finally {
@@ -108,6 +109,64 @@ async function run(browser, test) {
     await context.close();
   }
 }
+async function shortStories({page, click, snap, goto, fill, expectText, url}) {
+  await page.setViewportSize({width:375,height:812});
+  await goto('settings');
+  await click('4 句');
+  await click('3 · 进阶');
+  await click('保存生成偏好');
+  await expectText(/已设置为最多 4 句/);
+  await page.reload();
+  await expectText(/已设置为最多 4 句/);
+  await snap('story-pref');
+  await goto('home');
+  await click('新学 6 词');
+  const idea='客户要来，能把会议推迟到周五吗？大家方便吗？';
+  await fill('说说你的情况',idea);
+  await click('整理成英文表达');
+  await expectText('请求推迟会议');
+  const box=name=>page.getByRole('checkbox',{name});
+  assert(await box(/目标词/).isDisabled());
+  assert(await box(/目标词/).isChecked());
+  assert.equal(await box(/work for/).isChecked(),false);
+  await box(/work for/).check();
+  await page.reload();
+  await expectText(/加入复习 · 已选 2 项/);
+  assert(await box(/work for/).isChecked());
+  await snap('story-word');
+  await click('保存并练习');
+  await page.locator('.practice-target').filter({hasText:'push back'}).waitFor();
+  const group=await (await page.request.get(url+'api/v1/learning/groups/'+page.url().split('/').at(-1))).json();
+  assert.equal(group.confirmed,1);
+  assert.equal(group.total,5);
+  await goto('library/scenes');
+  await click('工作','link');
+  await click(/会议沟通/,'link');
+  await click(/整合练习 · 请求推迟会议/,'link');
+  await fill('英文回答','Could we push back the meeting until Friday?');
+  await snap('story-round');
+  await click('核对我的表达');
+  await expectText(/这次用到的语块 · 1 \/ 2/);
+  await expectText('这次未用，不扣分');
+  await snap('story-feedback');
+  await click('对照原文','link');
+  await click('查看完整表达');
+  await click(/come over.*加入复习/);
+  await expectText('已加入待首练');
+  await snap('story-add');
+  await goto('learn/scene/'+encodeURIComponent('工作 / 会议沟通'));
+  await fill('用自己的话说',idea);
+  await click('生成短段落');
+  await expectText(/加入复习 · 已选 1 项/);
+  assert(await box(/push back/).isChecked());
+  await box(/push back/).uncheck();
+  await expectText(/加入复习 · 已选 0 项/);
+  await box(/come over/).check();
+  await click('保存，稍后练习');
+  await expectText('表达已保存');
+  console.log('PASS: story preferences, 3 sentences, locked word, independent review, integrated response, add later, scene defaults');
+}
+
 async function situationFlows({page, click, snap, goto, fill, expectText, url}) {
   const path = '工作 / 会议沟通';
   const calls = [];
@@ -177,15 +236,16 @@ async function situationFlows({page, click, snap, goto, fill, expectText, url}) 
 async function homeScreens({ page, click, snap, goto }) {
   await page.setViewportSize({ width:377, height:708 });
   await goto('library/scenes');
-  const chips=page.locator('.il-category-scroll a');
-  await chips.first().waitFor();
-  assert.equal(await chips.count(),2);
-  assert(Math.abs((await chips.first().boundingBox()).width-(await chips.last().boundingBox()).width)<1);
-  await snap('categories-two-377');
-  await click('选择场景分类');
-  await snap('categories-two-picker');
-  await page.keyboard.press('Escape');
-  await page.locator('dialog').waitFor({state:'detached'});
+  const folders=page.locator('.nb-grid a');
+  await folders.first().waitFor();
+  assert.equal(await folders.count(),2);
+  assert(Math.abs((await folders.first().boundingBox()).width-(await folders.last().boundingBox()).width)<1);
+  await snap('folders-two-377');
+  await click('目录');
+  await click('展开工作');
+  await page.locator('.nb-child').first().waitFor();
+  await snap('folders-tree-377');
+  await click('网格');
   await goto('home');
   await page.locator('.study-home').waitFor();
   const headline = page.locator('.study-banner h1');
@@ -462,7 +522,7 @@ async function review({ page, find, click, goto, snap, expectText, url, errors }
 
 async function sceneLibrary({page, find, click, snap, goto, url, expectText}) {
   await goto('library/scenes');
-  await page.locator('.il-row').first().waitFor();
+  await page.locator('.nb-grid a').first().waitFor();
   for (const w of [375, 390, 410, 1150]) {
     await page.setViewportSize({width:w, height:844});
     await snap('library' + w);
@@ -471,22 +531,40 @@ async function sceneLibrary({page, find, click, snap, goto, url, expectText}) {
   assert.equal(await page.getByText('亲子').count(), 0);
   await click('旅行', 'link');
   await page.locator('.il-row').filter({hasText:'行程调整'}).click();
-  await page.locator('.il-card').filter({hasText:'请求推迟行程'}).waitFor();
+  await page.locator('.nb-file').filter({hasText:'请求推迟行程'}).waitFor();
   await snap('library-scene');
   await click(/仅保存的表达/, 'link');
   await page.locator('.il-row').first().waitFor();
   await page.goBack();
-  await page.locator('.il-card').filter({hasText:'请求推迟行程'}).click();
+  await find('显示语块').waitFor();
+  assert.equal(await page.locator('.il-chunks').count(),0);
+  await click('显示语块');
+  await page.locator('.il-chunks').first().waitFor();
+  await click('隐藏语块');
+  await page.locator('.nb-file').filter({hasText:'请求推迟行程'}).click();
   await find('练这个情景').waitFor();
   assert.equal(await page.locator('mark').count(),2);
   await snap('library-intent');
+  await click('置顶情景');
+  await find('取消置顶').waitFor();
+  await page.reload();
+  await find('取消置顶').waitFor();
+  await click('情景选项');
+  await click('重命名情景');
+  await page.getByLabel('情景名称',{exact:true}).fill('商量推迟行程');
+  await click('保存名称');
+  await page.getByRole('heading',{name:'商量推迟行程'}).waitFor();
+  await goto('library/scenes');
+  await click(/商量推迟行程/,'link');
+  await find('取消置顶').waitFor();
   const [,sid,iid]=page.url().match(/#library\/intent\/([^/]+)\/([^/]+)/);
   await click('添加表达','link');
-  await expectText(/已选情景 · 请求推迟行程/);
+  await expectText(/已选情景 · 商量推迟行程/);
   await snap('library-prefill');
+  await click('关闭');
   await goto('library/scenes');
   await page.getByRole('searchbox').fill('push back');
-  await page.locator('.il-row').filter({hasText:'语块'}).filter({hasText:'请求推迟行程'}).click();
+  await page.locator('.il-row').filter({hasText:'语块'}).filter({hasText:'商量推迟行程'}).click();
   await find('练这个情景').waitFor();
   await page.goBack();
   await page.getByRole('searchbox').waitFor();
@@ -518,16 +596,43 @@ async function sceneLibrary({page, find, click, snap, goto, url, expectText}) {
   await click('继续本组','link');
   await expectText('试着说一遍');
   assert.equal((await active()).intent_id,iid);
+  await goto('library/intent/' + sid + '/' + iid);
+  await click('添加表达','link');
+  const editor=page.getByRole('dialog',{name:'添加表达'});
+  const idea=editor.getByLabel('我想说',{exact:true});
+  await idea.fill('明天下雨，能把行程推迟一天吗？');
+  await click('关闭');
+  await click('添加表达','link');
+  assert.equal(await idea.inputValue(),'明天下雨，能把行程推迟一天吗？');
+  await click('看看可以怎么说');
+  await click(/push back · 推迟/);
+  await click('手动填写双语表达');
+  await page.getByLabel('英文',{exact:true}).fill('Could we push back our trip by one day?');
+  await snap('library-capture');
+  await click('保存，稍后练习');
+  await page.getByRole('dialog').waitFor({state:'detached'});
+  await expectText(/2 条个人表达/);
+  await click('情景选项');
+  await click('移动到…');
+  await page.getByLabel('搜索目标文件夹').fill('协作');
+  await click(/工作 \/ 协作/);
+  await page.waitForURL(u=>u.hash.endsWith('/'+iid)&&!u.hash.includes('/'+sid+'/'));
+  await page.reload();
+  await find('取消置顶').waitFor();
+  await expectText(/2 条个人表达/);
+  await expectText('协作');
+  const moved=await active();
+  assert.equal(moved.id,group.id);
+  assert.equal(moved.scene_id,page.url().split('/').at(-2));
+  assert.equal(moved.intent_id,iid);
   console.log('PASS: scene library, saved-only, prefill, private search, guided intent group and resume');
 }
 
 async function manageScenes({page, find, click, snap, goto, expectText, url}) {
   await page.setViewportSize({width:377,height:708});
   await goto('library/scenes');
-  const picker=()=>click('选择场景分类');
   const dialog=page.getByRole('dialog');
-  await picker();
-  await click('新增分类');
+  await click('新建场景');
   await page.getByLabel('分类名称', {exact:true}).fill('家庭生活');
   await click('保存分类');
   await expectText('已新增分类');
@@ -535,7 +640,7 @@ async function manageScenes({page, find, click, snap, goto, expectText, url}) {
   await find('编辑 家庭生活').waitFor();
   await snap('scene-manager');
   await click('关闭');
-  assert.equal(await page.getByRole('link',{name:'家庭生活'}).count(),0);
+  await find('家庭生活','link').waitFor();
   // Only this disposable fixture gets extra scenes for the horizontal-overflow check.
   const testScenes=['学习','社交','兴趣','公共事务','健康','采访与社区生活','我的自定义分类示例名称很长','家庭生活 / 睡前聊天'];
   let eid;
@@ -549,29 +654,21 @@ async function manageScenes({page, find, click, snap, goto, expectText, url}) {
   }
   await page.reload();
   await find('家庭生活','link').waitFor({state:'attached'});
-  const rail=page.locator('.il-category-scroll');
-  assert(await rail.evaluate(el=>el.scrollWidth>el.clientWidth));
-  const arrow=page.getByRole('button',{name:'选择场景分类'});
-  const before=await arrow.boundingBox();
-  await snap('scene-categories-377');
-  await rail.evaluate(el=>{el.scrollLeft=el.scrollWidth});
-  assert.equal((await arrow.boundingBox()).x,before.x);
-  await snap('scene-rail-377');
-  await picker();
-  await dialog.getByText('我的自定义分类',{exact:true}).waitFor();
-  await snap('scene-picker-377');
-  await dialog.getByRole('link',{name:'家庭生活',exact:true}).click();
-  await page.locator('.il-hero h2').filter({hasText:'家庭生活'}).waitFor();
-  const inside=()=>rail.evaluate(el=>{
-    const active=el.querySelector('[aria-current]').getBoundingClientRect();
-    const bounds=el.getBoundingClientRect();
-    return active.left>=bounds.left-1 && active.right<=bounds.right+1;
-  });
-  assert(await inside());
-  await page.setViewportSize({width:320,height:640});
-  await snap('scene-rail-320');
-  assert(await inside());
+  const grid=page.locator('.nb-grid');
+  assert(await grid.locator('a').count()>=10);
+  for (const width of [377,320]){
+    await page.setViewportSize({width,height:708});
+    assert(await grid.evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await snap('scene-folders-'+width);
+  }
   await page.setViewportSize({width:377,height:708});
+  await click('目录');
+  await click('展开家庭生活');
+  await page.locator('.nb-child').filter({hasText:'睡前聊天'}).waitFor();
+  await snap('scene-tree-377');
+  await click('网格');
+  await click('家庭生活','link');
+  await page.locator('.nb-heading h1').filter({hasText:'家庭生活'}).waitFor();
   await click(/睡前聊天/,'link');
   await find('编辑场景').waitFor();
   const legacyId=page.url().split('/').at(-1);
@@ -580,7 +677,7 @@ async function manageScenes({page, find, click, snap, goto, expectText, url}) {
   await click('编辑场景');
   await page.getByLabel('场景名称',{exact:true}).fill('一起读书');
   await click('保存修改');
-  await page.locator('.il-hero h2').filter({hasText:'一起读书'}).waitFor();
+  await page.locator('.nb-heading h1').filter({hasText:'一起读书'}).waitFor();
   await click('编辑场景');
   await snap('scene-editor');
   await click('删除场景');
@@ -589,7 +686,7 @@ async function manageScenes({page, find, click, snap, goto, expectText, url}) {
   await click('取消');
   await click('删除场景');
   await click('确认删除');
-  await find('选择场景分类').waitFor();
+  await find('新建场景').waitFor();
   await page.getByRole('link',{name:/未归类的表达/}).click();
   await page.getByRole('link',{name:'练习表达7'}).waitFor();
   assert.equal((await (await page.request.get(url+'api/v1/expressions/'+eid)).json()).scenes.length,0);
@@ -612,7 +709,7 @@ async function manageScenes({page, find, click, snap, goto, expectText, url}) {
   await click('常用反馈');
   await expectText('还没有相关表达');
   assert.equal(await page.getByRole('combobox',{name:'筛选标签'}).locator('option:checked').innerText(),'常用反馈');
-  console.log('PASS: category overflow, custom paths, rename, safe removal, unclassified and content settings');
+  console.log('PASS: folder grid and tree, custom paths, rename, safe removal, unclassified and content settings');
 }
 
 main().catch((error) => {

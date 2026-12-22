@@ -43,6 +43,7 @@ def version(rows):
 class SceneChange(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=40)
+    folder_color: int | None = Field(default=None, ge=0, le=5, strict=True)
     parent_path: str = Field(default='', max_length=40)
     expected_version: str = Field(min_length=64, max_length=64)
 
@@ -120,6 +121,9 @@ def create_scene(payload: SceneChange, db: SceneDB):
     if any(p.casefold() == target.casefold() for s in rows for p in prefixes(s.name)):
         problem(409, 'SCENE_EXISTS', '同一上级下已有这个分类，请使用其他名称')
     ensure_paths(db, rows, target)
+    if payload.folder_color is not None:
+        scene = db.scalar(live_scenes().where(Scene.normalized_name == target.casefold()))
+        scene.folder_color = payload.folder_color
     commit(db)
     return {'path': target}
 

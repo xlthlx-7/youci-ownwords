@@ -70,6 +70,8 @@ def single_result(db, expression, request, summary=None):
     result = serialize(expression, include_units=enabled)
     if enabled:
         result['confirmed_links'] = expression_links(db, expression.id)
+        if expression.optional_chunks:
+            result['optional_chunks'] = expression.optional_chunks
         if summary is not None:
             result['link_summary'] = {k: v for k, v in summary.items() if k != 'confirmation'}
             if 'confirmation' in summary:

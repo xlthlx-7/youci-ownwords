@@ -238,6 +238,16 @@ class Plan:
             except (ValidationError, ValueError, IndexError, TypeError):
                 # A malformed addendum must never discard valid English.
                 proposal = None
+        # Unsupported counters cannot export historical candidates. Short stories
+        # already contain an abstract task and a scene; resolve that pair locally.
+        if payload.short_story and result.get("material") and self.metrics["source"] in {"no_tokenizer","budget"}:
+            material = result["material"]
+            title = material["task"]
+            if safe_proposal(title):
+                try:
+                    proposal = make_suggestion(db, payload, material["scenes"][0], title, "new_intent")
+                except ValueError:
+                    proposal = None
         if result["status"] == "ready" and proposal and is_fresh(db, proposal):
             result["suggestion"] = proposal
         result["intent_metrics"] = {

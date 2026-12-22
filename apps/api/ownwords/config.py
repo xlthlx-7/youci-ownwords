@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     stt_provider: Literal['cloud','local'] = 'cloud'
     whisper_model_path: str = ''
     whisper_preview_model_path: str = ''
+    whisper_draft_model_path: str = ''
     whisper_cli: str = 'whisper-cli'
     ffmpeg_path: str = 'ffmpeg'
     stt_base_url: str = ''
@@ -76,6 +77,12 @@ class Settings(BaseSettings):
     @property
     def db_url(self) -> str:
         return self.database_url or f'sqlite:///{self.storage_root.resolve() / "ownwords.sqlite3"}'
+
+    @property
+    def draft_dictation_available(self) -> bool:
+        path = Path(self.whisper_draft_model_path).expanduser()
+        return bool(path.is_file() and '.en.' not in path.name and '.en-' not in path.name
+                    and shutil.which(self.whisper_cli) and shutil.which(self.ffmpeg_path))
 
     @property
     def preview_available(self) -> bool:

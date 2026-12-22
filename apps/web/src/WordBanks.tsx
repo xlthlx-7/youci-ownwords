@@ -107,12 +107,12 @@ export function WordBanks({id,initialWord}:{id?:string;initialWord?:string}){
   const result=await bank.refetch();
   if(result.data&&!result.error)exportBank(result.data);
  }
- const title=id?(metadata?.name||(id===UNASSIGNED?'我的词汇':'词库')):linkMode?'语块库':'词库管理';
+ const title=id?(metadata?.name||(id===UNASSIGNED?'我的词汇':'词库')):'词库管理';
  const shownBanks=(list.data?.items||[]).filter(bank=>(bankFilter==='全部'||(bankFilter==='预设词库')===bank.builtin)&&bank.name.includes(query.trim()));
  const showUnassigned=bankFilter!=='预设词库'&&(!query.trim()||'未归词库 我的词汇'.includes(query.trim()));
 
  return <div className="wordbank-learning">
-  <PageTitle title={title} backHref={id?BASE_ROUTE:undefined} backLabel="返回词库管理" mobileAction={actions}/>
+  <PageTitle title={title} backHref={id?BASE_ROUTE:'#settings'} backLabel={id?'返回词库管理':'返回设置'} mobileAction={actions}/>
   {searchOpen&&<div className="wordbank-search"><Icon name="search"/><input ref={input} id="wordbank-search" aria-label={id?'搜索词汇或释义':'搜索词库'} type="search" placeholder={id?'搜索词汇 / 释义':'搜索词库'} maxLength={100} value={query} onChange={event=>setQuery(event.target.value)}/></div>}
   {!id?<><nav className="wordbank-filters wordbank-categories" aria-label="词库类型">
    {bankFilters.map(value=><button type="button" key={value} aria-pressed={bankFilter===value} onClick={()=>setBankFilter(value)}>{value}</button>)}

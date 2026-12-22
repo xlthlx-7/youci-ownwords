@@ -1,0 +1,9 @@
+.story-settings {padding:18px;background:#fff;border:1px solid #e2ebf8;border-radius:18px;color:#122848}
+.story-settings fieldset {border:0;margin:0 0 16px;padding:0;min-width:0}
+.story-settings legend {font-weight:600;padding:0 0 9px;font-size:15px}
+.story-settings fieldset>div {display:flex;gap:3px;background:#eef4fc;border-radius:14px;padding:4px}
+.story-settings fieldset button {flex:1;min-height:42px;min-width:0;background:transparent;color:#486489;font:inherit;font-size:14px;border:0;padding:0;border-radius:11px}
+.story-settings button[aria-pressed=true] {color:#1855df;background:white;box-shadow:0 2px 7px #233b6414;font-weight:630}
+.story-settings p {font-size:17px;line-height:1.5;color:#137563;margin:0 0 9px;border-left:3px solid #a4e4d3;padding:0 12px}
+.story-settings small {display:block;color:#536c90;line-height:1.6}
+.story-settings .primary {margin-top:14px}

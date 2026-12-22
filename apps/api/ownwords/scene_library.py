@@ -1,5 +1,6 @@
 """Read-only, account-local projections of personal expressions and confirmed uses."""
 
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date
@@ -37,7 +38,7 @@ from ownwords.models import (
 from ownwords.models import SceneChunkLink as Link
 from ownwords.ownership import current_owner
 from ownwords.review_policy import study_day
-from ownwords.scene_catalog import display_path
+from ownwords.scene_catalog import CATALOG, display_path
 from ownwords.services import problem
 
 router = APIRouter(prefix="/api/v1/scene-library")
@@ -223,6 +224,7 @@ def scene_info(scene):
 def overview(
     db: Reader,
     category_id: str | None = None,
+    folders: bool = False,
     category: Annotated[str | None, Query(max_length=40)] = None,
     limit: Limit = 20,
     cursor: Cursor = None,
@@ -234,6 +236,11 @@ def overview(
             select(Scene).where(Scene.owner_id == current_owner(), Scene.deleted_at.is_(None), ~Scene.name.contains(" / "))
         )
     }
+    if folders:
+        for sid, name in db.execute(select(Scene.id, Scene.name).filter_by(owner_id=current_owner(), deleted_at=None)):
+            key = display_path(name).partition(" / ")[0].casefold()
+            index.names[sid], index.roots[sid] = name, key
+            index.categories.setdefault(key, Counts())
     labels, representatives = {}, {}
     for sid, name in index.names.items():
         key = index.roots[sid]
@@ -249,15 +256,20 @@ def overview(
                 "id": parent.id if parent else representatives[key],
                 "name": display_path(parent.name) if parent else labels[key],
                 "counts": counts.result(),
+                **({"path": parent.name if parent else index.names[representatives[key]].partition(" / ")[0],
+                    "virtual": parent is None, "color": parent.folder_color if parent else None} if folders else {}),
             }
         )
     categories.sort(
         key=lambda r: (
             -r["counts"]["expressions"],
-            -index.latest[r["name"].casefold()].timestamp(),
+            -index.latest[r["name"].casefold()].timestamp() if r["counts"]["expressions"] else 0,
             r["name"].casefold(),
         )
     )
+    if folders:
+        order = {name: i for i, name in enumerate(["工作", "日常", "旅行", "学习", "社交", "兴趣", *CATALOG["extra"]])}
+        categories.sort(key=lambda r: (order.get(r["name"], 100), r["name"].casefold()))
     if category_id:
         category = require_scene(db, category_id).name.partition(" / ")[0]
     selected = display_path(category or "").casefold()
@@ -290,7 +302,18 @@ def overview(
             Expression.owner_id == current_owner(), Expression.deleted_at.is_(None), ~Expression.scenes.any()
         )
     )
+    extras = {}
+    if folders:
+        pinned = db.scalars(select(SceneIntent).where(
+            SceneIntent.owner_id == current_owner(), SceneIntent.pinned_at.is_not(None)
+        ).order_by(SceneIntent.pinned_at.desc(), SceneIntent.id))
+        extras["pins"] = [
+            {"id": r.id, "label": r.label_zh, "scene_id": r.scene_id, "path": display_path(index.names[r.scene_id])}
+            for r in pinned if r.id in index.by_intent
+        ]
+        extras["active"] = active_scope(db, index.day)
     return {
+        **extras,
         "categories": categories,
         "selected": choice,
         "items": items,
@@ -355,16 +378,28 @@ def scene_detail(sid: str, db: Reader, limit: Limit = 20, cursor: Cursor = None)
     scene = require_scene(db, sid)
     index = Index(db, sid)
     rows = [r for r in db.scalars(intent_query(sid)) if r.id in index.by_intent]
-    batch, token = page(rows, limit, cursor, ["scene", sid], lambda r: (r.normalized_label, r.id))
+    rows.sort(key=lambda r: (r.pinned_at is not None, r.pinned_at), reverse=True)
+    batch, token = page(rows, limit, cursor, ["scene", sid], lambda r: (bool(r.pinned_at), r.normalized_label, r.id))
+    summaries = {}
     previews = defaultdict(list)
     if batch:
         ids = [i.id for i in batch]
+        latest = valid(sid).with_only_columns(
+            Link.intent_id, Expression.original_text, TrainingUnit.zh, Expression.updated_at,
+            func.row_number().over(partition_by=Link.intent_id,
+                order_by=(Expression.updated_at.desc(), LinkExample.id)).label("row_num")
+        ).where(Link.intent_id.in_(ids)).subquery()
+        for row in db.execute(select(latest).where(latest.c.row_num == 1)):
+            # Do not leak target words from bilingual originals in the closed notebook.
+            excerpt = next((v for v in (row.original_text, row.zh) if v and not re.search("[A-Za-z]", v)), "")
+            summaries[row.intent_id] = {"excerpt": excerpt[:120], "updated_at": row.updated_at.isoformat() + "Z"}
         rank = func.row_number().over(partition_by=Link.intent_id, order_by=(Word.normalized_text, Link.id))
         q = usage_rows(sid, ids).add_columns(rank.label("n")).subquery()
         for item in db.execute(select(q).where(q.c.n <= 2).order_by(q.c.n)).mappings():
             previews[item.intent_id].append({k: v for k, v in item.items() if k != "n"})
     items = [
-        dict(**describe(scene, r), counts=index.by_intent[r.id].result(), preview=previews[r.id])
+        dict(**describe(scene, r), counts=index.by_intent[r.id].result(), preview=previews[r.id],
+             pinned=bool(r.pinned_at), **summaries.get(r.id, {}))
         for r in batch
     ]
     return {
@@ -444,7 +479,7 @@ def intent_detail(sid: str, iid: str, db: Reader, limit: Limit = 20, cursor: Cur
         items.append(dict(row, example_count=example.pop("total"), example=example))
     return {
         "scene": scene_info(scene),
-        "intent": describe(scene, intent),
+        "intent": dict(**describe(scene, intent), pinned=bool(intent.pinned_at)),
         "counts": index.by_intent[iid].result(),
         "items": items,
         "next_cursor": token,

@@ -32,6 +32,7 @@ class Search(BaseModel):
     q: str = Field(min_length=1, max_length=80)
     scene_id: str | None = Field(default=None, min_length=1, max_length=36)
     category: str | None = Field(default=None, min_length=1, max_length=40)
+    folders: bool = False
     kind: Literal["all", "scene", "intent", "sense", "expression"] = "all"
     cursor: str | None = Field(default=None, max_length=96)
     limit: int = Field(default=20, ge=1, le=50, strict=True)
@@ -83,6 +84,8 @@ def search(payload: Search, db: Reader):
 
     if kind in ("all", "scene"):
         rows = membership().with_only_columns(Scene.id, Scene.name).distinct()
+        if payload.folders:
+            rows = select(Scene.id, Scene.name).filter_by(owner_id=owner, deleted_at=None)
         for scene_id, name in db.execute(rows):
             label = display_path(name)
             store(
@@ -187,7 +190,7 @@ def search(payload: Search, db: Reader):
         return (r["rank"], r["kind"], r["title"].casefold(), r["id"], r["scene_id"], r.get("intent_id"))
 
     rows = sorted(hits.values(), key=order)
-    batch, token = page(rows, payload.limit, payload.cursor, ["search", sid, category, kind, q], order)
+    batch, token = page(rows, payload.limit, payload.cursor, ["search", sid, category, kind, q, payload.folders], order)
     # For expression titles and personal text only bind sightings when a full
     # confirmed quote actually occurs in the displayed text.
     by_id = defaultdict(list)

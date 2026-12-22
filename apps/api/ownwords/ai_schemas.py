@@ -21,6 +21,7 @@ class IntentContext(StrictModel):
 
 
 class AiInput(StrictModel):
+    short_story: bool | None = Field(default=None, strict=True)
     intent_context: IntentContext|None=None
     focus: list[Focus] | None = Field(default=None, max_length=3)
     avoid: list[str] | None = Field(default=None, max_length=12)
@@ -40,7 +41,7 @@ class AiInput(StrictModel):
             scope=self.intent_context
             # A pasted or edited expression already contains the evidence.
             # Guided learning only assigns a purpose to selected senses.
-            if self.source != "custom" and not self.focus:
+            if self.source != "custom" and not self.focus and not (self.short_story and self.source == "scene"):
                 raise ValueError("归类建议需要 1 到 3 个语块")
             if self.source == "custom" and (not self.original_text or self.messages or scope.selected):
                 raise ValueError("请提供本次要归纳的表达")
