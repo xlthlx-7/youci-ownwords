@@ -218,3 +218,66 @@ def test_deleted_or_edited_sentence_does_not_keep_old_citation(app, v32):
     assert not search(v32, "push back", kind="sense")["items"]
     sid = expr["scenes"][0]["id"]
     assert get(v32, "/scenes/" + sid + "/unfiled")["items"][0]["id"] == expr["id"]
+
+
+def test_derive_exact_quote_and_isolate_malformed_suggestions():
+    from ownwords.notebook_worker import extract
+
+    lines = ["We met again.", "We pushed back our meeting again."]
+    raw = dict(
+        label="说明会议延期",
+        chunks=[
+            dict(quote="missing", meaning="未出现"),
+            dict(quote="again", meaning="再次"),
+            dict(quote="meet", meaning="见面"),
+            dict(quote="pushed back", meaning="推迟", sentence_index=0),
+            dict(quote="meeting", meaning="会议"),
+            dict(quote="our"),
+        ],
+    )
+    label, rows = extract(raw, lines)
+    assert label == raw["label"]
+    assert [(r["text"], r["sentence_index"]) for r in rows] == [("pushed back", 1), ("meeting", 1)]
+
+
+def test_repair_only_failed_history_once(app, v32):
+    post(v32, example(saved=True))
+    post(v32, example(scene="工作 / 出行", saved=True))
+    settings = app.state.settings
+    cfg = history_config(settings)
+    command.downgrade(cfg, "0023_short_stories")
+    with app.state.session_factory() as db:
+        db.add(
+            Account(
+                username="owner",
+                owner_id="local-owner",
+                is_admin=True,
+                active=True,
+                password_hash="x",
+                created_at=1,
+            )
+        )
+        db.commit()
+    settings.auth_enabled = True
+    access = settings.storage_root / "server-access"
+    access.mkdir()
+    (access / "access.json").write_text(
+        json.dumps(dict(secret="z" * 50, hosts=["121.43.242.50"], origins=["https://121.43.242.50"]))
+    )
+    command.upgrade(cfg, "0024_notebook")
+    assert run(app, AI(dict(label="说明改期", chunks=[])))
+    assert run(app, AI())
+    assert not run(app, AI())
+    with app.state.session_factory() as db:
+        # Simulate an early import without a training index.
+        db.execute(text("""DELETE FROM training_units WHERE expression_id IN
+                     (SELECT expression_id FROM notebook_jobs WHERE state='failed')"""))
+        db.commit()
+    command.upgrade(cfg, "head")
+    ai = AI(dict(label="请求推迟会议", chunks=[dict(quote="push back", meaning="推迟")]))
+    assert run(app, ai)
+    command.upgrade(cfg, "head")
+    assert not run(app, ai) and len(ai.calls) == 1
+    with app.state.session_factory() as db:
+        assert db.scalars(select(NotebookJob.state)).all() == ["done", "done"]
+        assert not db.scalar(select(SceneChunkLink))

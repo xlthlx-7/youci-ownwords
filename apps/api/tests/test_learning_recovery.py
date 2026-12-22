@@ -39,7 +39,7 @@ def test_v30_index_backfills_without_seeding_progress_or_losing_text(tmp_path):
     def verify():
         with sqlite3.connect(tmp_path / "ownwords.sqlite3") as db:
             assert db.execute("select version_num from alembic_version").fetchone() == (
-                "0024_notebook",
+                "0025_note_citations",
             )
             assert db.execute("select count(*) from book_targets").fetchone()[0] == total
             for table in (
