@@ -1,6 +1,6 @@
 """User-confirmed uses. The caller owns the transaction and the SQLite writer lock."""
 
-from sqlalchemy import exists, select, update
+from sqlalchemy import delete, exists, select, update
 from sqlalchemy.orm import Session
 
 from ownwords.intent_resolution import normalized, reference, resolve_intent
@@ -11,6 +11,7 @@ from ownwords.models import (
     ExpressionScene,
     ExpressionWord,
     LinkExample,
+    NotebookPhrase,
     ProgressInitialization,
     Scene,
     SceneChunkLink,
@@ -104,6 +105,9 @@ def confirm_links(
         link, new = resolve(
             db, SceneChunkLink, dict(scene_id=scene_id, intent_id=intent.id, sense_id=sense.id)
         )
+        # A manual confirmation from the editor can also promote an existing notebook citation.
+        db.execute(delete(NotebookPhrase).filter_by(owner_id=owner, intent_id=intent.id,
+                   unit_id=unit.id, sense_id=sense.id))
         (created if new else reused).add(link.id)
         seen.add(sense.id)
         example, fresh = resolve(
@@ -148,6 +152,8 @@ def reconcile_examples(db: Session, expression_ids: list[str], *, replaced=froze
         return
     owner = current_owner()
     db.flush()
+    from ownwords.notebook import prune
+    prune(db,expression_ids)
     rows = db.execute(
         select(
             LinkExample,

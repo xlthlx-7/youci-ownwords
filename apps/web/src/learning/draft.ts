@@ -92,7 +92,7 @@ export function reviewDraft(d:Draft,proposal?:Proposal,classified=false){
   d={...d,options,pool,quotes:[],focus:d.focus.length?d.focus:pool.slice(0,1)};
  }
  const suggested=m?.scenes.map(normalizeScene).find(s=>!d.scene||s===d.scene||s.startsWith(d.scene+' / '));
- const useIntent=classified&&d.focus.length>0;
+ const useIntent=classified;
  const suggestion=useIntent?proposal?.suggestion:undefined;
  const selection=useIntent?(d.selection??(suggestion?.cross_category?undefined:suggestion)):undefined;
  const task=(m?.task||d.idea.trim()).slice(0,300);
@@ -116,7 +116,16 @@ export function saveMaterial(d:Draft,only=false,classified=false){
  if(!only&&d.options?.length){
   result.optional_chunks=d.options.filter(o=>!d.focus.some(f=>sameSense(f,o))&&result.sentences[o.sentence_index]?.en.includes(o.quote));
  }
- if(only)result.words=[];
+ if(only){
+  result.words=[];
+  if(classified){
+   const selected=d.selection&&normalizeScene(d.selection.scene)===normalizeScene(scene)&&d.selection.label===d.intent?d.selection:undefined;
+   const chunks=quotesFor(d,true).filter(q=>q.sentence>=0&&q.quote&&q.gloss&&q.occurrence>=0)
+    .map(q=>({text:q.word,meaning:q.gloss,quote:q.quote,sentence_index:q.sentence}));
+   for(const c of d.options||[])if(!chunks.some(q=>sameSense(q,c)))chunks.push(c);
+   result.notebook={scene:normalizeScene(scene),label:selected?.label,classification:selected?.classification,chunks:chunks.slice(0,3)};
+  }
+ }
  else if(classified&&d.selection)result.classification=d.selection.classification;
  if(d.context.target&&!result.confirmed_links?.length)throw new Error('请确认本词在原句中的用法。');
  return result;

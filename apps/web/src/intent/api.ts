@@ -17,10 +17,12 @@ export type Use={link_id:string;sense_id:string;intent_id:string;text:string;glo
 export type Citation={link_id:string;start_char:number;end_char:number};
 export type Example={citations?:Citation[];expression_id:string;example_id:string;link_id:string;unit_id:string;original_text:string;title:string;en:string;zh:string;quote:string;start_char:number;end_char:number};
 export type Usage=Use&{example:Example;example_count:number};
-export type Card=Intent&{excerpt?:string;updated_at?:string;counts:Counts;preview:Use[]};
+export type Card=Intent&{excerpt?:string;updated_at?:string;counts:Counts;preview:{text:string;sense_id:string;link_id:string|null}[]};
 type Match={kind:'scene'|'intent'|'sense'|'expression';scene_id:string|null;id:string;display_name:string;field:string;title:string;snippet:string;intent?:string;intent_id?:string;link_id?:string;link_ids?:string[];gloss_zh?:string};
+export type Phrase={id:string;eid:string;revision:number;text:string;gloss_zh:string;en:string;zh:string;quote:string;
+ start_char:number;citations:Citation[];link_id:string|null;status:Use['status']|null};
 export type Page<T>={items:T[];next_cursor:string|null};
-export type Overview=Page<SceneItem>&{active?:ActiveScope|null;pins?:{id:string;label:string;scene_id:string;path:string}[];scene_count:number;categories:Category[];selected:Category|null;unclassified:number;study_day:string};
+export type Overview=Page<SceneItem>&{organization?:{waiting:number;done:number;failed:number;configured:boolean};active?:ActiveScope|null;pins?:{id:string;label:string;scene_id:string;path:string}[];scene_count:number;categories:Category[];selected:Category|null;unclassified:number;study_day:string};
 export type ActiveScope={id:string;scene_id:string|null;intent_id:string|null;bank_id:string|null;mode:string;direct_only:boolean};
 type Detail<T>=Page<T>&{active:ActiveScope|null;scene:SceneInfo;counts:Counts;study_day:string};
 const base='/api/v1/scene-library';
@@ -43,8 +45,12 @@ export const libraryApi={
   '/api/v1/scenes/'+part(sid)+'?expected_version='+part(version),{method:'DELETE'}),
  overview:(category?:string,cursor?:string)=>request<Overview>(base+'/overview?folders=true&'+query(cursor,category).slice(1)),
  scene:(sid:string,cursor?:string)=>request<Detail<Card>>(url(sid)+query(cursor)),
- intent:(sid:string,iid:string,cursor?:string)=>request<Detail<Usage>&{intent:Intent}>(url(sid)+'/intents/'+part(iid)+query(cursor)),
- saved:(sid:string,cursor?:string)=>request<Page<{id:string;title:string}>&{scene:SceneInfo}>(url(sid)+'/saved'+query(cursor)),
+ intent:(sid:string,iid:string,cursor?:string)=>request<Detail<Usage>&{intent:Intent;has_phrases?:boolean}>(url(sid)+'/intents/'+part(iid)+query(cursor)),
+ unfiled:(sid:string,cursor?:string)=>request<Page<{id:string;title:string;state?:string|null}>&{configured:boolean}>(url(sid)+'/unfiled'+query(cursor)),
+ organize:(sid:string,eid:string)=>send(url(sid)+'/organize/'+part(eid),{}),
+ phrases:(sid:string,iid:string,cursor?:string)=>request<Page<Phrase>>(url(sid)+'/intents/'+part(iid)+'/phrases'+query(cursor)),
+ enroll:(item:Phrase,note:Intent)=>send<{created:number}>(base+'/phrases/'+part(item.id)+'/enroll',{
+  client_request_id:crypto.randomUUID(),expected_revision:item.revision,intent_id:note.id,ref_version:note.classification.ref_version}),
  examples:(lid:string,cursor?:string)=>request<Page<Example>>(base+'/links/'+part(lid)+'/examples'+query(cursor)),
  search:(q:string,cursor?:string,scope?:SearchScope)=>send<Page<Match>>(base+'/search',{q,cursor,folders:true,...scope}),
  choices:(scene_id:string,q='',cursor?:string)=>send<Page<Intent&{aliases:string[]}>&{scene:SceneInfo}>(base+'/choices',{scene_id,q,cursor}),

@@ -18,6 +18,7 @@ export interface Sentence {unit_id?:string;practice_summary?:PracticeSummary|nul
 export interface PracticeSummary {level:1|2|3;chinese_count:number;english_count:number}
 export type ChunkOption={text:string;meaning:string;quote:string;sentence_index:number};
 export interface Expression {
+  notebook_phrases?:{sid:string;iid:string;label_zh:string;text:string;gloss_zh:string}[];
   optional_chunks?:ChunkOption[];
   confirmation?:import('./intent/api').Receipt;
   confirmed_links?:SavedLink[];
@@ -28,6 +29,7 @@ export interface Expression {
   sentences: Sentence[]; created_at: string; updated_at: string; training_status: 'not_started'|null; training_summary:{stage:number;focus:string;target:string;total:number;independent:number;assisted:number;needs_practice:number}[]; learning_support:LearningSupport|null;
 }
 export interface ExpressionInput {
+  notebook?:{scene:string;label?:string;classification?:import('./intent/api').Assignment;chunks?:ChunkOption[]};
   optional_chunks?:ChunkOption[];
   replace_example_ids?:string[];
   classification?:import('./intent/api').Assignment;

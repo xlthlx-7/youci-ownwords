@@ -162,7 +162,7 @@ export function ExpressionLesson({context,draftId,group,save,skip,sync,dismiss,l
   {group&&<button onClick={exit} disabled={busy}>存草稿</button>}
   {skip&&draft.stage==='input'&&<button onClick={skip} disabled={busy}>暂时跳过</button>}
   {ai&&draft.stage!=='confirm'&&<button onClick={manual} disabled={busy||!word&&!scene}>手动填写双语表达</button>}
-  {!word&&draft.stage==='confirm'&&draft.focus.length>0&&<button disabled={busy} onClick={()=>action.mutate('only')}>仅保存表达</button>}
+  {!word&&draft.stage==='confirm'&&draft.focus.length>0&&<button disabled={busy} onClick={()=>action.mutate('only')}>保存表达，暂不复习</button>}
  </div>;
  const content=<>
   {draft.stage==='input'&&<>
@@ -218,16 +218,17 @@ export function ExpressionLesson({context,draftId,group,save,skip,sync,dismiss,l
     <button disabled={busy} className="lesson-primary" onClick={ai?()=>action.mutate('compose'):manual}>
      {ai?draft.focus.length?'用选中的说法整理表达':'生成短段落并推荐语块':'手动填写双语表达'} <Icon name="arrow"/>
     </button>
-    {draft.focus.length>0&&<button className="lesson-text" disabled={busy} onClick={()=>patch(reviewDraft({...draft,focus:[],quotes:[]},undefined,features.confirm))}>跳过选词，只保存表达</button>}
+    {draft.focus.length>0&&<button className="lesson-text" disabled={busy} onClick={()=>patch(reviewDraft({...draft,focus:[],quotes:[]},undefined,features.confirm))}>跳过选词，暂不复习</button>}
     {buttons}
    </div>
   </>}
   {draft.stage==='confirm'&&<>
    <ConfirmUsage draft={draft} patch={patch} busy={busy} assistant={assistant}/>
+   {!word&&features.confirm&&<p className="lesson-note">暂不复习也会保留笔记。缺少情景或语块时，AI 会根据双语原句整理。</p>}
    <div className="lesson-footer">
     {draft.focus.length?<><button className="lesson-primary" disabled={busy} onClick={()=>action.mutate('practice')}>保存并练习 <Icon name="arrow"/></button>
      <button className="lesson-secondary" disabled={busy} onClick={()=>action.mutate('later')}>{group?group.processed+1===group.total?'保存并查看本组结果':'保存并学下一个词':'保存，稍后练习'}</button>
-    </>:<button className="lesson-primary" disabled={busy} onClick={()=>action.mutate('only')}>仅保存表达</button>}
+    </>:<button className="lesson-primary" disabled={busy} onClick={()=>action.mutate('only')}>保存表达，暂不复习</button>}
     {buttons}
    </div>
   </>}

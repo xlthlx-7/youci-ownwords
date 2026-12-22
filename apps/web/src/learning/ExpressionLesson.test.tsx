@@ -104,7 +104,7 @@ it('does not turn unselected suggestions into learning targets and supports savi
  await screen.findByText('你想练哪个说法？');
  click(/push back/);
  click('手动填写双语表达');write('英文','I want to push back the meeting.');
- click('仅保存表达');
+ click('保存表达，暂不复习');
  await waitFor(()=>expect(save).toHaveBeenCalledOnce());
  const input=save.mock.calls[0][0].expression;
  expect(input.words).toEqual([]);expect(input.confirmed_links).toBeUndefined();

@@ -130,8 +130,8 @@ it('keeps an invalid choice visible until the learner explicitly chooses materia
  fireEvent.click(screen.getByText('确认用法并保存'));
  await screen.findByText(/引用已变化/);
  expect(save).not.toHaveBeenCalled();
- fireEvent.click(screen.getByText('仅保存表达'));
- await screen.findByText('仅保存了表达，未新增用法。');
+ fireEvent.click(screen.getByText('保存表达，暂不复习'));
+ await screen.findByText('表达已保存，未加入复习。');
  expect(save.mock.calls[0][0].confirmed_links).toBeUndefined();
 });
 

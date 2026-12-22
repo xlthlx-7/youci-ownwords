@@ -4,11 +4,12 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date
+from itertools import chain
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select, text
+from sqlalchemy import func, literal, select, text
 from sqlalchemy.orm import Session
 
 from ownwords import review_groups, review_routes
@@ -36,6 +37,8 @@ from ownwords.models import (
     Word,
 )
 from ownwords.models import SceneChunkLink as Link
+from ownwords.notebook import phrases, progress
+from ownwords.models import NotebookPhrase, NotebookJob
 from ownwords.ownership import current_owner
 from ownwords.review_policy import study_day
 from ownwords.scene_catalog import CATALOG, display_path
@@ -44,7 +47,8 @@ from ownwords.services import problem
 router = APIRouter(prefix="/api/v1/scene-library")
 
 
-def reading(db: Annotated[Session, Depends(db_session)]):
+def reading(request: Request, db: Annotated[Session, Depends(db_session)]):
+    db.info["settings"] = request.state.settings
     if not db.info["settings"].scene_library_enabled(current_owner()):
         problem(403, "SCENE_LIBRARY_DISABLED", "场景库暂未开放")
     # SQLite's legacy transaction mode doesn't begin a snapshot on SELECT alone.
@@ -97,7 +101,8 @@ def membership():
         .where(
             Expression.owner_id == current_owner(),
             Expression.deleted_at.is_(None),
-            Scene.owner_id == current_owner(), Scene.deleted_at.is_(None),
+            Scene.owner_id == current_owner(),
+            Scene.deleted_at.is_(None),
         )
     )
 
@@ -117,6 +122,8 @@ class Counts:
         self.confirmed.add(row.eid)
         self.intents.add(row.intent_id)
         self.senses.add(row.sense_id)
+        if not row.link_id:
+            return
         self.links.add(row.link_id)
         if row.status == "active" and row.due_on > day:
             if not self.next_due_on or row.due_on < self.next_due_on:
@@ -177,7 +184,10 @@ class Index:
             self.categories[k].expressions.add(eid)
             self.latest[k] = max(self.latest.get(k, updated), updated)
         available = set(db.scalars(pool.distinct()))
-        for row in db.execute(all_links):
+
+        citations = phrases(sid, iid).add_columns(literal(None).label("link_id"))
+
+        for row in chain(db.execute(all_links), db.execute(citations)):
             if not iid:
                 self.scenes[row.scene_id].include(row, available, self.day)
                 self.categories[self.roots[row.scene_id]].include(row, available, self.day)
@@ -233,11 +243,15 @@ def overview(
     roots = {
         s.normalized_name: s
         for s in db.scalars(
-            select(Scene).where(Scene.owner_id == current_owner(), Scene.deleted_at.is_(None), ~Scene.name.contains(" / "))
+            select(Scene).where(
+                Scene.owner_id == current_owner(), Scene.deleted_at.is_(None), ~Scene.name.contains(" / ")
+            )
         )
     }
     if folders:
-        for sid, name in db.execute(select(Scene.id, Scene.name).filter_by(owner_id=current_owner(), deleted_at=None)):
+        for sid, name in db.execute(
+            select(Scene.id, Scene.name).filter_by(owner_id=current_owner(), deleted_at=None)
+        ):
             key = display_path(name).partition(" / ")[0].casefold()
             index.names[sid], index.roots[sid] = name, key
             index.categories.setdefault(key, Counts())
@@ -256,8 +270,17 @@ def overview(
                 "id": parent.id if parent else representatives[key],
                 "name": display_path(parent.name) if parent else labels[key],
                 "counts": counts.result(),
-                **({"path": parent.name if parent else index.names[representatives[key]].partition(" / ")[0],
-                    "virtual": parent is None, "color": parent.folder_color if parent else None} if folders else {}),
+                **(
+                    {
+                        "path": parent.name
+                        if parent
+                        else index.names[representatives[key]].partition(" / ")[0],
+                        "virtual": parent is None,
+                        "color": parent.folder_color if parent else None,
+                    }
+                    if folders
+                    else {}
+                ),
             }
         )
     categories.sort(
@@ -268,7 +291,10 @@ def overview(
         )
     )
     if folders:
-        order = {name: i for i, name in enumerate(["工作", "日常", "旅行", "学习", "社交", "兴趣", *CATALOG["extra"]])}
+        order = {
+            name: i
+            for i, name in enumerate(["工作", "日常", "旅行", "学习", "社交", "兴趣", *CATALOG["extra"]])
+        }
         categories.sort(key=lambda r: (order.get(r["name"], 100), r["name"].casefold()))
     if category_id:
         category = require_scene(db, category_id).name.partition(" / ")[0]
@@ -304,14 +330,23 @@ def overview(
     )
     extras = {}
     if folders:
-        pinned = db.scalars(select(SceneIntent).where(
-            SceneIntent.owner_id == current_owner(), SceneIntent.pinned_at.is_not(None)
-        ).order_by(SceneIntent.pinned_at.desc(), SceneIntent.id))
+        pinned = db.scalars(
+            select(SceneIntent)
+            .where(SceneIntent.owner_id == current_owner(), SceneIntent.pinned_at.is_not(None))
+            .order_by(SceneIntent.pinned_at.desc(), SceneIntent.id)
+        )
         extras["pins"] = [
-            {"id": r.id, "label": r.label_zh, "scene_id": r.scene_id, "path": display_path(index.names[r.scene_id])}
-            for r in pinned if r.id in index.by_intent
+            {
+                "id": r.id,
+                "label": r.label_zh,
+                "scene_id": r.scene_id,
+                "path": display_path(index.names[r.scene_id]),
+            }
+            for r in pinned
+            if r.id in index.by_intent
         ]
         extras["active"] = active_scope(db, index.day)
+        extras["organization"] = progress(db)
     return {
         **extras,
         "categories": categories,
@@ -379,27 +414,72 @@ def scene_detail(sid: str, db: Reader, limit: Limit = 20, cursor: Cursor = None)
     index = Index(db, sid)
     rows = [r for r in db.scalars(intent_query(sid)) if r.id in index.by_intent]
     rows.sort(key=lambda r: (r.pinned_at is not None, r.pinned_at), reverse=True)
-    batch, token = page(rows, limit, cursor, ["scene", sid], lambda r: (bool(r.pinned_at), r.normalized_label, r.id))
+    batch, token = page(
+        rows, limit, cursor, ["scene", sid], lambda r: (bool(r.pinned_at), r.normalized_label, r.id)
+    )
     summaries = {}
     previews = defaultdict(list)
     if batch:
         ids = [i.id for i in batch]
-        latest = valid(sid).with_only_columns(
-            Link.intent_id, Expression.original_text, TrainingUnit.zh, Expression.updated_at,
-            func.row_number().over(partition_by=Link.intent_id,
-                order_by=(Expression.updated_at.desc(), LinkExample.id)).label("row_num")
-        ).where(Link.intent_id.in_(ids)).subquery()
+        latest = (
+            valid(sid)
+            .with_only_columns(
+                Link.intent_id,
+                Expression.original_text,
+                TrainingUnit.zh,
+                Expression.updated_at,
+                func.row_number()
+                .over(partition_by=Link.intent_id, order_by=(Expression.updated_at.desc(), LinkExample.id))
+                .label("row_num"),
+            )
+            .where(Link.intent_id.in_(ids))
+            .subquery()
+        )
         for row in db.execute(select(latest).where(latest.c.row_num == 1)):
             # Do not leak target words from bilingual originals in the closed notebook.
             excerpt = next((v for v in (row.original_text, row.zh) if v and not re.search("[A-Za-z]", v)), "")
-            summaries[row.intent_id] = {"excerpt": excerpt[:120], "updated_at": row.updated_at.isoformat() + "Z"}
+            summaries[row.intent_id] = {
+                "excerpt": excerpt[:120],
+                "updated_at": row.updated_at.isoformat() + "Z",
+            }
         rank = func.row_number().over(partition_by=Link.intent_id, order_by=(Word.normalized_text, Link.id))
         q = usage_rows(sid, ids).add_columns(rank.label("n")).subquery()
         for item in db.execute(select(q).where(q.c.n <= 2).order_by(q.c.n)).mappings():
             previews[item.intent_id].append({k: v for k, v in item.items() if k != "n"})
+        extra = (
+            phrases(sid)
+            .add_columns(
+                Word.text,
+                ChunkSense.gloss_zh,
+                TrainingUnit.zh,
+                Expression.updated_at,
+                func.row_number()
+                .over(
+                    partition_by=NotebookPhrase.intent_id,
+                    order_by=(Expression.updated_at.desc(), NotebookPhrase.id),
+                )
+                .label("n"),
+            )
+            .where(NotebookPhrase.intent_id.in_(ids))
+            .subquery()
+        )
+        for r in db.execute(select(extra).where(extra.c.n <= 3).order_by(extra.c.n)):
+            preview = previews[r.intent_id]
+            if len(preview) < 2 and not any(v["sense_id"] == r.sense_id for v in preview):
+                preview.append(dict(text=r.text, gloss_zh=r.gloss_zh, sense_id=r.sense_id, link_id=None))
+            stamp = r.updated_at.isoformat() + "Z"
+            if summaries.get(r.intent_id, {}).get("updated_at", "") < stamp:
+                summaries[r.intent_id] = dict(
+                    updated_at=stamp, excerpt="" if re.search("[A-Za-z]", r.zh) else r.zh[:120]
+                )
     items = [
-        dict(**describe(scene, r), counts=index.by_intent[r.id].result(), preview=previews[r.id],
-             pinned=bool(r.pinned_at), **summaries.get(r.id, {}))
+        dict(
+            **describe(scene, r),
+            counts=index.by_intent[r.id].result(),
+            preview=previews[r.id],
+            pinned=bool(r.pinned_at),
+            **summaries.get(r.id, {}),
+        )
         for r in batch
     ]
     return {
@@ -479,6 +559,7 @@ def intent_detail(sid: str, iid: str, db: Reader, limit: Limit = 20, cursor: Cur
         items.append(dict(row, example_count=example.pop("total"), example=example))
     return {
         "scene": scene_info(scene),
+        "has_phrases": bool(db.scalar(phrases(sid, iid).limit(1))),
         "intent": dict(**describe(scene, intent), pinned=bool(intent.pinned_at)),
         "counts": index.by_intent[iid].result(),
         "items": items,
@@ -512,10 +593,54 @@ def link_examples(lid: str, db: Reader, limit: Limit = 20, cursor: Cursor = None
     return {"items": items, "next_cursor": token}
 
 
-@router.get("/scenes/{sid}/saved")
+@router.get("/scenes/{sid}/intents/{iid}/phrases")
+def note_phrases(sid: str, iid: str, db: Reader, limit: Limit = 20, cursor: Cursor = None):
+    require_intent(db, require_scene(db, sid), iid)
+    rows = (
+        db.execute(
+            phrases(sid, iid)
+            .outerjoin(
+                Link,
+                (Link.intent_id == NotebookPhrase.intent_id)
+                & (Link.sense_id == NotebookPhrase.sense_id)
+                & (Link.owner_id == current_owner()),
+            )
+            .add_columns(
+                Word.text,
+                ChunkSense.gloss_zh,
+                Expression.title,
+                Expression.revision,
+                TrainingUnit.en,
+                TrainingUnit.zh,
+                NotebookPhrase.quote,
+                NotebookPhrase.start_char,
+                Link.status,
+                Link.id.label("link_id"),
+            )
+            .order_by(
+                Expression.updated_at.desc(),
+                Expression.id,
+                TrainingUnit.position,
+                NotebookPhrase.start_char,
+                NotebookPhrase.id,
+            )
+        )
+        .mappings()
+        .all()
+    )
+    batch, token = page(rows, limit, cursor, ["phrases", sid, iid], lambda r: (r.id, r.revision))
+    items = [dict(r) for r in batch]
+    attach_citations(db, items)
+    return {"items": items, "next_cursor": token}
+
+
+@router.get("/scenes/{sid}/unfiled")
+@router.get("/scenes/{sid}/saved", include_in_schema=False)
 def saved(sid: str, db: Reader, limit: Limit = 20, cursor: Cursor = None):
     scene = require_scene(db, sid)
-    used = valid(sid).with_only_columns(Expression.id)
+    used = (
+        valid(sid).with_only_columns(Expression.id).union_all(phrases(sid).with_only_columns(Expression.id))
+    )
     rows = (
         db.execute(
             membership()
@@ -527,7 +652,19 @@ def saved(sid: str, db: Reader, limit: Limit = 20, cursor: Cursor = None):
         .all()
     )
     batch, token = page(rows, limit, cursor, ["saved", sid], lambda r: (str(r.updated_at), r.id))
-    return {"scene": scene_info(scene), "items": batch, "next_cursor": token}
+    states = dict(
+        db.execute(
+            select(NotebookJob.expression_id, NotebookJob.state)
+            .filter_by(owner_id=current_owner(), scene_id=sid)
+            .where(NotebookJob.expression_id.in_([r.id for r in batch]))
+        ).all()
+    )
+    return {
+        "scene": scene_info(scene),
+        "items": [dict(r, state=states.get(r.id)) for r in batch],
+        "configured": db.info["settings"].text_configured,
+        "next_cursor": token,
+    }
 
 
 class Choices(BaseModel):

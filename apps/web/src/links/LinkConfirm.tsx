@@ -80,10 +80,10 @@ export function LinkConfirm({form,meaning,choices,disabled,onChange,grouped=fals
   };
   return <section className="link-confirm" aria-label="确认用法">
     <h3>{grouped?'这次练什么':'想在哪个场景用上它？'}</h3>
-    <p className="muted small">{grouped?'同一情景最多选 3 个语块。仅保存表达不会新增用法。':'每次最多选 3 项。相同场景、情景和义项共用一份进度。'}</p>
+    <p className="muted small">{grouped?'同一情景最多选 3 个语块。保存笔记时可以暂不加入复习。':'每次最多选 3 项。相同场景、情景和义项共用一份进度。'}</p>
     {autoClassify&&<p className="muted small">选择语块时，AI 会根据这次表达归纳情景。</p>}
     {!targets.length&&<p className="small">请先填写要练的单词或短语。</p>}
-    {!grouped&&!options.length&&<p className="small">请先在上方填写场景，或仅保存表达。</p>}
+    {!grouped&&!options.length&&<p className="small">请先在上方填写场景，或保存表达，暂不复习。</p>}
     {choices.length<3&&(grouped||options.length>0)&&candidates.length>0&&<div className="tags" aria-label="原文中的候选语块">
       {candidates.map(c=><button key={c.word} type="button" className="tag toggle" disabled={disabled}
         onClick={()=>onChange([...choices,c])}>＋ {c.quote}{c.gloss?' · '+c.gloss:''} · 第 {c.sentence+1} 句</button>)}

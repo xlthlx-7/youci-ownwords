@@ -118,7 +118,7 @@ export function WordPractice(){
   <section className="paper anchor-practice">
    <p role="status">{receipt.summary?
     <>新增 {receipt.summary.created} 项用法，复用 {receipt.summary.reused} 项，新增 {receipt.summary.examples_added} 条例句。</>:
-    '仅保存了表达，未新增用法。'}</p>
+    '表达已保存，未加入复习。'}</p>
    {system.data?.capabilities?.link_training&&receipt.links?.filter(link=>['pending','active'].includes(link.status)).map(link=>
     <p key={link.link_id+link.unit_id+link.start_char}><VisibleTarget source="saved" ids={[link.link_id]}>{link.word}</VisibleTarget> · {link.scene}　
      <a className="text-link" href={practiceHref(link.link_id,link.example_id)}>练用法</a></p>)}
@@ -145,7 +145,7 @@ export function WordPractice(){
  {linksEnabled||draft.choices?.length?<div className="creation-actions">
   {linksEnabled?<button className="primary" disabled={busy||!draft.choices?.length} onClick={()=>save('confirm')}>{busy?'正在保存……':'确认用法并保存'}</button>:
    <p className="muted">用法确认暂不可用，已保留选择。</p>}
-  <button className="secondary" disabled={busy} onClick={()=>save('material')}>仅保存表达</button>
+  <button className="secondary" disabled={busy} onClick={()=>save('material')}>保存表达，暂不复习</button>
  </div>:<div className="creation-actions">
   <button className="primary" disabled={busy} onClick={()=>save('next')}>{busy?'正在保存……':'下一个'}</button>
   <button className="secondary" disabled={busy} onClick={()=>save('train')}>开始复习</button>

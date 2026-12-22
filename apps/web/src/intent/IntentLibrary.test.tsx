@@ -86,13 +86,15 @@ it('switches from folders to an expandable tree and keeps searches out of histor
  expect(location.hash).toBe('#library/scenes');
 });
 
-it('renders intent cards and saved-only entry without recording a hidden target',async()=>{
+it('renders pending originals inline without recording a hidden target',async()=>{
+ vi.spyOn(libraryApi,'unfiled').mockResolvedValue({items:[{id:'original',title:'会议改期草案',state:'queued'}],configured:true,next_cursor:null});
  vi.spyOn(libraryApi,'scene').mockResolvedValue({scene,counts:{...counts,saved:1},study_day:day,active:null,
   items:[{...intent,counts,preview:[usage]}],next_cursor:null});
  mount(<IntentLibrary section="scene" id="s1"/>);
  expect((await screen.findByRole('link',{name:'整合练习 · 请求推迟会议'})).getAttribute('href')).toBe('#library/story/s1/i1');
  expect((await screen.findByRole('link',{name:/^请求推迟会议/})).getAttribute('href')).toBe('#library/intent/s1/i1');
- expect(screen.getByRole('link',{name:/仅保存/}).getAttribute('href')).toBe('#library/saved/s1');
+ expect(screen.queryByRole('link',{name:/仅保存/})).toBeNull();
+ expect((await screen.findByRole('link',{name:/会议改期草案/})).getAttribute('href')).toBe('#expression/original');
  expect(screen.queryByText('push back')).toBeNull();
  expect(reviewApi.show).not.toHaveBeenCalled();
  click('显示语块');
@@ -328,4 +330,21 @@ it('opens old word links in the new detail, with the same scope and no global me
  expect(await screen.findByRole('button',{name:'编辑场景'})).toBeTruthy();
  expect(load).toHaveBeenCalledWith('s1',undefined);
  expect(screen.queryByRole('link',{name:/管理/})).toBeNull();
+});
+
+it('opens an unscheduled note without practice buttons and adds just one grounded phrase',async()=>{
+ const item={id:'p1',eid:'e1',revision:2,text:'push back',gloss_zh:'推迟',en:'🌇 push back a meeting',
+  zh:'推迟会议',quote:'push back',start_char:2,citations:[],link_id:null,status:null};
+ vi.mocked(libraryApi.intent).mockResolvedValue({scene,counts:{...counts,links:0,pending:0},intent,
+  has_phrases:true,study_day:day,active:null,items:[],next_cursor:null});
+ vi.spyOn(libraryApi,'phrases').mockResolvedValue({items:[item],next_cursor:null});
+ const add=vi.spyOn(libraryApi,'enroll').mockResolvedValue({created:1});
+ mount(<IntentLibrary section="intent" id="s1" arg="i1"/>);
+ await screen.findByText('未加入复习');
+ expect(document.querySelector('mark')?.textContent).toBe('push back');
+ expect(screen.queryByText('情景整合表达')).toBeNull();
+ expect(add).not.toHaveBeenCalled();
+ expect(reviewApi.show).not.toHaveBeenCalled();
+ click(/加入复习/);
+ await waitFor(()=>expect(add).toHaveBeenCalledWith(item,intent));
 });

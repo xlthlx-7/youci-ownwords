@@ -1,3 +1,4 @@
+import {NotebookPhrases} from './NotebookPhrases';
 import {Original} from './Original';
 import {Capture} from './Capture';
 import {lazy,useContext,useState} from 'react';
@@ -24,7 +25,7 @@ import './Notebook.css';
 
 const Story=lazy(()=>import('./Story').then(m=>({default:m.Story})));
 const root='#library/scenes';
-const chevron=<span className="il-chevron" aria-hidden>›</span>;
+
 
 function Frame({back,title,children,action}:{back?:string;title:string;children:ReactNode;action?:ReactNode}){
  return <div className={'il-page'+(back?' il-sub':'')}>
@@ -121,31 +122,17 @@ function Detail({sid,iid}:{sid:string;iid:string}){
     <h1>{info.intent.label}</h1>
     <p>{info.counts.expressions} 条个人表达　·　{info.counts.senses} 个语块</p>
    </div>
-   {features.practice&&<a className="story-link" href={'#library/story/'+sid+'/'+iid}><Glyph name="wave"/>情景整合表达<Glyph name="arr"/></a>}
+   {features.practice&&info.counts.links>0&&<a className="story-link" href={'#library/story/'+sid+'/'+iid}><Glyph name="wave"/>情景整合表达<Glyph name="arr"/></a>}
+   {info.has_phrases&&<NotebookPhrases sid={sid} note={info.intent}/>}
    <div className="il-cards">{list.data?.pages.flatMap(p=>p.items).map(use=><UsageCard key={use.link_id} use={use}/>)}</div>
    <More list={list}/>
    <div className="il-actions il-footer">
     <Capture className="il-button il-secondary" path={info.scene.name} note={features.confirm?info.intent:undefined}><Icon name="plus"/>添加表达</Capture>
-    {features.practice&&<Start active={info.active} scene={info.scene} iid={iid} counts={info.counts}/>}
+    {features.practice&&info.counts.links>0&&<Start active={info.active} scene={info.scene} iid={iid} counts={info.counts}/>}
    </div>
   </>}
   {!info&&(list.isPending?<p role="status">正在读取个人表达…</p>:<More list={list}/>)}
  </div>;
-}
-
-function Saved({sid}:{sid:string}){
- const {restore}=useLibraryPosition();
- const list=usePages(['saved',sid],cursor=>libraryApi.saved(sid,cursor));
- const data=list.data?.pages[0];
- return <Frame title="仅保存的表达" back={sceneHref(sid)}>
-  <RestorePosition when={!!list.data} restore={restore}/>
-  <p>{data?.scene.display_name}</p>
-  {list.isPending&&<p role="status">正在查找…</p>}
-  {data&&!data.items.length&&<p className="il-empty">这个场景没有仅保存的表达。</p>}
-  <div className="il-list">{list.data?.pages.flatMap(p=>p.items).map(e=>
-   <a className="il-row" key={e.id} href={'#expression/'+e.id}><span>{e.title}</span>{chevron}</a>)}</div>
-  <More list={list}/>
- </Frame>;
 }
 
 // Existing word and expression links use #library/scenes/{id}. A parent opens
@@ -165,7 +152,7 @@ function LegacyScene({sid}:{sid:string}){
 export function IntentLibrary({section,id,arg}:{section:string;id?:string;arg?:string}){
  if(section==='scenes'&&id&&arg!=='direct')return <LegacyScene sid={id}/>;
  if((section==='scene'||section==='scenes')&&id)return <SceneDetail sid={id}/>;
- if(section==='saved'&&id)return <Saved sid={id}/>;
+ if(section==='saved'&&id)return <SceneDetail sid={id}/>;
  if(section==='story'&&id&&arg)return <Story key={id+arg} sid={id} iid={arg}/>;
  if(section==='intent'&&id&&arg)return <Detail sid={id} iid={arg}/>;
  return <Overview category={section==='category'?id:undefined}/>;

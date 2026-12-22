@@ -117,8 +117,14 @@ export function ExpressionDetail({id,wordBankHref}:{id:string;wordBankHref?:stri
      <h3>关联词汇 / 词组</h3><div className="tags">{expression.words.length?expression.words.map(word=>
       <a key={word.id} className="tag quiet" href={`#library/words/${word.id}`}>{word.text}</a>):<span className="muted">暂无关联词组</span>}</div>
     </div>
+    {!!expression.notebook_phrases?.length&&<div className="panel"><h3>情景笔记</h3>
+     {expression.notebook_phrases.map((n,i)=><p key={i}>
+      <a className="text-link" href={'#library/intent/'+n.sid+'/'+n.iid}>{n.label_zh} ›</a><br/>
+      <strong>{n.text}</strong> · {n.gloss_zh}
+     </p>)}
+    </div>}
     {(links||!!expression.confirmed_links?.length)&&<div className="panel"><h3>已确认的用法</h3>
-     {!expression.confirmed_links?.length&&<p className="muted small">还未选择用法。可以从上面的句子中选一个想记住的说法。</p>}
+     {!expression.confirmed_links?.length&&<p className="muted small">这份表达还没有加入复习的用法。</p>}
      {expression.confirmed_links?.map(link=><div key={[link.link_id,link.unit_id,link.start_char].join(':')}>
       <p><VisibleTarget ids={[link.link_id]} source="detail"><strong>{link.word}</strong></VisibleTarget> · {link.gloss_zh}</p>
       <p>{link.scene} · {link.intent_zh}</p>

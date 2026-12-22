@@ -20,6 +20,7 @@ from ownwords.models import (
     Word,
 )
 from ownwords.models import SceneChunkLink as Link
+from ownwords.notebook import phrases
 from ownwords.ownership import current_owner
 from ownwords.scene_catalog import display_path, path_label
 from ownwords.scene_library import Reader, membership, page, valid
@@ -160,6 +161,46 @@ def search(payload: Search, db: Reader):
                         intent=r.label_zh,
                         link_id=r.link_id,
                     )
+        notes = phrases(sid).add_columns(Scene.name, SceneIntent.label_zh, Word.text, ChunkSense.gloss_zh)
+        if kind in ("all", "intent"):
+            aliases = notes.outerjoin(
+                SceneIntentTerm,
+                (SceneIntentTerm.intent_id == SceneIntent.id)
+                & (SceneIntentTerm.kind == "alias")
+                & (SceneIntentTerm.owner_id == owner),
+            ).with_only_columns(
+                Scene.id,
+                Scene.name,
+                SceneIntent.id.label("iid"),
+                SceneIntent.label_zh,
+                SceneIntentTerm.raw_term,
+            )
+            for r in db.execute(aliases.distinct()):
+                store("intent", r.iid, r.id, r.name, r.label_zh, "intent", r.label_zh)
+                if r.raw_term:
+                    store("intent", r.iid, r.id, r.name, r.label_zh, "alias", r.raw_term)
+        if kind in ("all", "sense"):
+            for r in db.execute(
+                notes.where(
+                    or_(
+                        Word.normalized_text.contains(q, autoescape=True),
+                        ChunkSense.normalized_gloss.contains(q, autoescape=True),
+                    )
+                )
+            ):
+                for field, value in (("word", r.text), ("meaning", r.gloss_zh)):
+                    store(
+                        "sense",
+                        r.sense_id,
+                        r.scene_id,
+                        r.name,
+                        r.text,
+                        field,
+                        value,
+                        gloss_zh=r.gloss_zh,
+                        intent_id=r.intent_id,
+                        intent=r.label_zh,
+                    )
     if kind in ("all", "expression"):
         fields = {
             "title": Expression.title,
@@ -190,7 +231,9 @@ def search(payload: Search, db: Reader):
         return (r["rank"], r["kind"], r["title"].casefold(), r["id"], r["scene_id"], r.get("intent_id"))
 
     rows = sorted(hits.values(), key=order)
-    batch, token = page(rows, payload.limit, payload.cursor, ["search", sid, category, kind, q, payload.folders], order)
+    batch, token = page(
+        rows, payload.limit, payload.cursor, ["search", sid, category, kind, q, payload.folders], order
+    )
     # For expression titles and personal text only bind sightings when a full
     # confirmed quote actually occurs in the displayed text.
     by_id = defaultdict(list)

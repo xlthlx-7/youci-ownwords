@@ -109,11 +109,12 @@ function Standalone({context,id}:{context:Context;id:string}){
   {latest.isError&&<button className="lesson-text" onClick={()=>void latest.refetch()}>暂时无法刷新练习状态，点击重试</button>}
   <div className="lesson-box">
    {saved.confirmation?.items.some(i=>!i.created)&&<p role="status">已添加例句，原复习进度保留。</p>}
-   {links.length?<p>新增 {saved.link_summary?.created??0} 项用法，复用 {saved.link_summary?.reused??0} 项。其他用法的进度保持不变。</p>:<p>这次只记录了表达，未加入练习。</p>}
+   {links.length?<p>新增 {saved.link_summary?.created??0} 项用法，复用 {saved.link_summary?.reused??0} 项。其他用法的进度保持不变。</p>:<p>表达已保存，未加入复习。</p>}
    {links.map(l=> <p key={l.link_id}>{l.status==='pending'||l.status==='active'?
     <a className="lesson-text" href={practiceHref(l.link_id,l.example_id)}>{l.word} · {l.status==='pending'?'待首练':'补练'} ›</a>:
     <span>{l.word} · {l.status==='archived'?'已归档':'已暂停'}</span>}</p>)}
   </div>
+  {saved.notebook_phrases?.[0]&&<a className="lesson-text" href={intentHref(saved.notebook_phrases[0].sid,saved.notebook_phrases[0].iid)}>查看情景笔记</a>}
   {saved.confirmation&&<a className="lesson-primary" href={intentHref(saved.confirmation.scene_id,saved.confirmation.intent_id)}>查看这个情景</a>}
   <a href={'#expression/'+saved.id} className={saved.confirmation?'lesson-text':'lesson-primary'}>查看表达</a>
   <a className="lesson-text" href="#home">返回首页</a>

@@ -1,6 +1,7 @@
 from ownwords.ownership import current_owner
 import fcntl
 import json
+import logging
 import signal
 import time
 from datetime import datetime, timedelta, timezone
@@ -158,12 +159,18 @@ def run(settings: Settings):
         running = False
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
+    from ownwords.notebook_worker import process_notebook, recover
     with (settings.storage_root / '.worker.lock').open('a') as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise SystemExit('已有任务执行器，不能重复启动。') from None
         try:
+            # Expired requests require user retry, never automatic rebilling.
+            with factory() as db:
+                recover(db,settings)
+                db.commit()
+            last_check = time.monotonic()
             while running:
                 heartbeat_path(settings).write_text(json.dumps({'timestamp': time.time()}))
                 try:
@@ -173,6 +180,16 @@ def run(settings: Settings):
                     continue
                 recover_interrupted(factory, active)
                 if not process_next(factory, active, transcription_provider(active)):
+                    if time.monotonic()-last_check>60:
+                        with factory() as db:
+                            recover(db,active)
+                            db.commit()
+                        last_check=time.monotonic()
+                    try:
+                        if process_notebook(factory,active):
+                            continue
+                    except Exception as exc:
+                        logging.warning("Notebook queue unavailable (%s)",type(exc).__name__)
                     time.sleep(1)
         finally:
             heartbeat_path(settings).unlink(missing_ok=True)

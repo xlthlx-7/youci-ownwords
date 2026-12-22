@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import defer, lazyload, load_only, selectinload
 from sqlalchemy.orm.exc import StaleDataError
 from ownwords.dependencies import db_session
+from ownwords.notebook import expression_notes, save_note
 from ownwords.ownership import current_owner
 from ownwords.models import Expression, Scene, Word, Tag, Sentence, TrainingUnit, OperationReceipt, now
 from ownwords.schemas import ExpressionBatchCreate, ExpressionBulkChange, ExpressionCreate, ExpressionUpdate
@@ -70,6 +71,10 @@ def single_result(db, expression, request, summary=None):
     result = serialize(expression, include_units=enabled)
     if enabled:
         result['confirmed_links'] = expression_links(db, expression.id)
+        if request.state.settings.scene_library_enabled(current_owner()):
+            notes = expression_notes(db, expression.id)
+            if notes:
+                result['notebook_phrases'] = notes
         if expression.optional_chunks:
             result['optional_chunks'] = expression.optional_chunks
         if summary is not None:
@@ -115,6 +120,7 @@ def create_expression_batch(payload: ExpressionBatchCreate, request: Request, db
                     db.add(expression)
                     with db.no_autoflush:
                         apply_fields(db, expression, item)
+                    save_note(db,expression,item)
                     expressions.append(expression)
                     if selected:
                         summaries.append(confirm_links(db, expression, item.confirmed_links)
@@ -231,6 +237,7 @@ def save_single(db, request, payload, expression_id=None):
                 if replaced:
                     replaced.difference_update(i['example_id'] for i in summary['confirmation']['items'])
                 reconcile_examples(db, [expression.id], replaced=replaced)
+            save_note(db,expression,payload)
             if payload.confirmed_links or (expression_id and payload.client_request_id):
                 db.add(OperationReceipt(owner_id=owner, operation=operation,
                     client_request_id=payload.client_request_id, request_hash=digest,

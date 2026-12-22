@@ -1,3 +1,4 @@
+import {Unfiled,useOrganizationUpdates} from './NotebookPhrases';
 import {Capture} from './Capture';
 import {useContext,useState} from 'react';
 import type {ReactNode} from 'react';
@@ -101,11 +102,16 @@ function Shelves({info}:{info:FolderIndex}){
  const {preference,remember}=useWordPreferences();
  const [tree,setTree]=useState(()=>preference(viewKey)==='tree');
  const [expanded,setExpanded]=useState(()=>preference('ownwords:scene-expanded'));
- const {categories,pins}=info;
+ const {categories,pins,organization:org}=info;
+ useOrganizationUpdates(!!org?.configured&&org.waiting>0);
  return <>
   <div className="nb-line"><h2>我的场景</h2><button onClick={()=>{
    setTree(!tree);remember(viewKey,tree?'grid':'tree');
   }}><Glyph name={tree?'tiles':'list'}/>{tree?'网格':'目录'}</button></div>
+  {org&&!!(org.waiting||org.failed||org.done)&&<p className="nb-progress" role="status">
+   已整理 {org.done} 份{org.waiting>0&&(org.configured?' · 整理中 '+org.waiting:' · 待配置文本 AI 后整理 '+org.waiting)}
+   {org.failed>0&&' · 需核对 '+org.failed}　未自动加入复习
+  </p>}
   {!categories.length&&<div className="il-empty"><p>还没有保存到场景的表达</p><p>新建一个场景，或者先记录你想说的话。</p>
    <Capture className="il-button"><Icon name="plus"/>记录第一份表达</Capture></div>}
   <nav aria-label="场景分类" className={tree?'il-list nb-tree':'nb-grid'}>
@@ -160,11 +166,11 @@ function NoteRows({list,sid,direct=false}:{list:Pages;sid:string;direct?:boolean
     <Glyph name="note"/><span><span className="nb-title"><b>{c.label}</b>
      {c.updated_at&&info&&<time dateTime={c.updated_at}>{dateLabel(c.updated_at,info.study_day)}</time>}</span>
      {c.excerpt&&<small>{c.excerpt}</small>}
-     {visible&&<span className="il-chunks">{c.preview.map(t=><span key={t.link_id}>
-      <VisibleTarget ids={[t.link_id]} source="detail">{t.text}</VisibleTarget></span>)}
+     {visible&&<span className="il-chunks">{c.preview.map(t=><span key={t.sense_id}>
+      <VisibleTarget ids={t.link_id?[t.link_id]:[]} source="detail">{t.text}</VisibleTarget></span>)}
       {c.counts.senses>c.preview.length&&<small>另 {c.counts.senses-c.preview.length} 个</small>}</span>}
     </span>
-   </a>{features.practice&&<a className="story-quick" href={'#library/story/'+sid+'/'+c.id}
+   </a>{features.practice&&c.counts.links>0&&<a className="story-quick" href={'#library/story/'+sid+'/'+c.id}
     aria-label={'整合练习 · '+c.label} title="情景整合表达"><Glyph name="wave"/></a>}</div>)}</div>
   </>;
  }
@@ -173,7 +179,7 @@ function NoteRows({list,sid,direct=false}:{list:Pages;sid:string;direct?:boolean
   {section(others,direct?'直接保存在这里':pins.length?'其他情景':'情景',!pins.length)}
   {list.isPending&&<p role="status">正在读取情景…</p>}
   <More list={list}/>
-  {!!info?.counts.saved&&<a className="il-aux" href={'#library/saved/'+sid}>仅保存的表达<span>{info.counts.saved} 份　›</span></a>}
+  {!!info?.counts.saved&&<Unfiled sid={sid}/>}
  </>;
 }
 

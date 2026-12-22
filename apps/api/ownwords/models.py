@@ -701,3 +701,42 @@ class StoryRound(Base):
     results: Mapped[list | None] = mapped_column(JSON)
     recording_id: Mapped[str | None] = mapped_column(String(36))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class NotebookPhrase(Base):
+    """A grounded citation, independent of both scheduling and practice evidence."""
+    __tablename__ = "notebook_phrases"
+    __table_args__ = (
+        ForeignKeyConstraint(["owner_id", "scene_id", "intent_id"],
+                             ["scene_intents.owner_id", "scene_intents.scene_id", "scene_intents.id"]),
+        ForeignKeyConstraint(["owner_id", "unit_id"], ["training_units.owner_id", "training_units.id"]),
+        ForeignKeyConstraint(["owner_id", "sense_id"], ["chunk_senses.owner_id", "chunk_senses.id"]),
+        UniqueConstraint("owner_id", "intent_id", "unit_id", "sense_id"),
+        Index("ix_notebook_scene", "owner_id", "scene_id", "intent_id"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    owner_id: Mapped[str] = mapped_column(String(36))
+    scene_id: Mapped[str] = mapped_column(String(36))
+    intent_id: Mapped[str] = mapped_column(String(36))
+    unit_id: Mapped[str] = mapped_column(String(36))
+    sense_id: Mapped[str] = mapped_column(String(36))
+    quote: Mapped[str] = mapped_column(Text)
+    start_char: Mapped[int] = mapped_column(Integer)
+
+
+class NotebookJob(Base):
+    __tablename__ = "notebook_jobs"
+    __table_args__ = (
+        ForeignKeyConstraint(["expression_id", "scene_id"],
+                             ["expression_scenes.expression_id", "expression_scenes.scene_id"], ondelete="CASCADE"),
+        CheckConstraint("state in ('queued','running','failed','done','skipped')"),
+        Index("ix_notebook_queue", "state", "updated_at"),
+    )
+    owner_id: Mapped[str] = mapped_column(ForeignKey("owners.id"), primary_key=True)
+    expression_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    scene_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer)
+    preset: Mapped[str | None] = mapped_column(String(36))
+    history: Mapped[bool] = mapped_column(default=False)
+    state: Mapped[str] = mapped_column(String(12), default="queued")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)

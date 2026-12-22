@@ -76,9 +76,18 @@ export function EditorForm({existing,source,initialForm,draftId,onBack,onSaved,n
  },[form,choices,draftKey,initial.clientId,existing?.revision,storage,grouped,grouping,groupIndex,evidence]);
 
  const save=useMutation({mutationFn:(materialOnly:boolean)=>{
-  if(!materialOnly&&choices.length&&!linkMode)throw new Error('暂时无法确认用法，请仅保存表达或稍后重试。');
+  if(!materialOnly&&choices.length&&!linkMode)throw new Error('暂时无法确认用法，请保存表达，暂不复习或稍后重试。');
   if(!materialOnly&&!grouped&&initial.grouping?.selection)throw new Error('情景确认暂未开放，已保留草稿。');
   const input=materialOnly?parseForm(form):grouped?groupedInput(form,choices,grouping,existing):withConfirmedLinks(form,choices,existing);
+  if(materialOnly&&grouped){
+   const selected=grouping.selection;
+   const scene=selected?.scene||input.scenes[0];
+   if(scene){
+    if(!input.scenes.includes(scene))input.scenes.push(scene);
+    input.notebook={scene,label:selected?.label,classification:selected?.classification,
+     chunks:choices.filter(c=>c.quote&&c.gloss&&c.sentence>=0).map(c=>({text:c.word,meaning:c.gloss,quote:c.quote,sentence_index:c.sentence}))};
+   }
+  }
   return api.save(input,initial.clientId,existing);
  },onSuccess:async result=>{
   savedRef.current=true;
@@ -202,12 +211,13 @@ export function EditorForm({existing,source,initialForm,draftId,onBack,onSaved,n
      </aside>
     </div>
    </fieldset>
+   {grouped&&<p className="muted small">暂不复习会保留已有进度。场景中缺少情景或语块时，AI 会根据双语原句整理。</p>}
    <div className="save-bar">
     <div><ErrorBox error={error}/><p className="small muted">{draftNote}</p></div>
     <div className="creation-actions">
      <button className="secondary" type={linkMode&&choices.length?'button':'submit'} data-action="material" disabled={busy}
       onClick={e=>{if(e.currentTarget.type==='button'&&e.currentTarget.form?.reportValidity())submit(true)}}>
-      {linkMode?'仅保存表达':'只保存，稍后练习'}
+      {linkMode?'保存表达，暂不复习':'只保存，稍后练习'}
      </button>
      <button className="primary" type="submit" disabled={busy||(linkMode&&!choices.length)}>
       {save.isPending?'正在保存……':assistant.pending?'正在归纳…':!linkMode?'保存并复习':needsAI?'先用 AI 归纳':'确认用法并保存'}

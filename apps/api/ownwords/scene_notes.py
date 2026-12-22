@@ -29,6 +29,8 @@ from ownwords.models import (
 )
 from ownwords.ownership import current_owner
 from ownwords.scene_library import valid
+from ownwords.notebook import phrases
+from ownwords.models import NotebookPhrase
 from ownwords.scenes import commit
 from ownwords.services import problem
 
@@ -86,6 +88,13 @@ def relocate(db, note, dest, expressions):
             .where(SceneChunkLink.intent_id != note.id, Expression.id.in_(expressions))
         )
     )
+    other.update(
+        db.scalars(
+            phrases(sid)
+            .with_only_columns(Expression.id)
+            .where(NotebookPhrase.intent_id != note.id, Expression.id.in_(expressions))
+        )
+    )
     present = set(
         db.scalars(
             select(ExpressionScene.expression_id).where(
@@ -110,7 +119,7 @@ def relocate(db, note, dest, expressions):
         .where(ReviewGroup.owner_id == owner, ReviewGroup.id.in_(groups))
         .values(scene_id=dest)
     )
-    for model in (scope, term):
+    for model in (scope, term, NotebookPhrase):
         db.execute(
             update(model).filter_by(owner_id=owner, scene_id=sid, intent_id=note.id).values(scene_id=dest)
         )
@@ -132,6 +141,7 @@ def change_note(
     expressions = set(
         db.scalars(valid(sid).with_only_columns(Expression.id).where(SceneChunkLink.intent_id == iid))
     )
+    expressions.update(db.scalars(phrases(sid, iid).with_only_columns(Expression.id)))
     if not expressions:
         problem(404, "INTENT_EMPTY", "这个情景已没有有效表达")
     if isinstance(payload, Pin):

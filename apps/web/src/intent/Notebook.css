@@ -156,3 +156,11 @@
 .story-page .lesson-box {margin-bottom:14px}
 .story-verdict {padding:12px 0;border-bottom:1px solid #dce8f9;font-size:16px}
 .story-verdict b {color:#007966}
+
+.nb-inline { margin-top: 12px }
+.nb-inline-row { display:flex; align-items:center; gap:8px; padding-right:14px; color:#7992b1 }
+.nb-inline-row+.nb-inline-row { border-top:1px solid #e6edf7 }
+.nb-inline-row .il-row { flex:1; min-width:0; border:0 }
+.nb-inline-row button,.nb-phrase .il-card-bottom button { min-height:44px; color:#1e59d6; font-weight:600 }
+.nb-phrase .il-card-bottom small { color:#536c8e }
+.nb-progress { margin:12px 0 0; font-size:13px; color:#496689; line-height:1.65 }

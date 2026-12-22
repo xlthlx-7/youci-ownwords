@@ -132,7 +132,7 @@ it('classifies on the first selected chunk and reuses the request key after a di
  expect(network).toHaveBeenCalledTimes(2);
  type('中文对照','周会已经推迟了。');
  expect(screen.queryByText(label)).toBeNull();
- click('仅保存表达');
+ click('保存表达，暂不复习');
  await waitFor(()=>expect(api.save).toHaveBeenCalledOnce());
  const input=vi.mocked(api.save).mock.calls[0][0];
  expect(input.classification).toBeUndefined();

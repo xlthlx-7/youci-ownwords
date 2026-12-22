@@ -142,7 +142,7 @@ function BatchSection({linkMode,item,index,onChange,onRemove,onEnrich,locked,can
      <MetadataField label="表达标签" values={item.tags} onChange={tags=>onChange({...item,tags})}/>
      <MetadataField label="重点词汇 / 词组" values={item.words} onChange={words=>onChange({...item,words})}/>
     </div>
-    {!linkMode&&!!item.choices?.length&&<button type="button" disabled={locked} onClick={()=>onChange({...item,choices:[]})}>用法确认暂不可用，移除选择后仅保存材料</button>}
+    {!linkMode&&!!item.choices?.length&&<button type="button" disabled={locked} onClick={()=>onChange({...item,choices:[]})}>用法确认暂不可用，移除选择后保存原文</button>}
     {linkMode&&<LinkConfirm form={batchForm(item)} choices={item.choices||[]} meaning="" disabled={locked||running}
       onChange={choices=>onChange({...item,choices})}/>}
    </fieldset>

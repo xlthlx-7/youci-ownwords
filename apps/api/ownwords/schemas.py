@@ -105,7 +105,22 @@ class ChunkOption(BaseModel):
     sentence_index: int = Field(ge=0, le=99, strict=True)
 
 
+class NotebookInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    scene: str = Field(min_length=1, max_length=40)
+    label: str = Field(default="", max_length=300)
+    classification: IntentAssignment | None = None
+    chunks: list[ChunkOption] = Field(default_factory=list, max_length=3)
+
+    @model_validator(mode="after")
+    def check_label(self):
+        if self.classification and (not self.label or self.classification.mode=="create" and not 2<=len(self.label)<=24):
+            raise ValueError("请核对情景标题")
+        return self
+
+
 class SingleExpressionFields(ExpressionFields):
+    notebook: NotebookInput | None = Field(default=None, exclude_if=lambda value: value is None)
     optional_chunks: list[ChunkOption] = Field(default_factory=list, max_length=3, exclude_if=lambda v: not v)
     # Omission keeps pre-v3.2 nested receipts byte-for-byte compatible.
     classification: IntentAssignment | None = Field(default=None, exclude_if=lambda value: value is None)
@@ -114,6 +129,8 @@ class SingleExpressionFields(ExpressionFields):
 
     @model_validator(mode="after")
     def one_assignment(self):
+        if self.notebook and (self.confirmed_links or self.classification):
+            raise ValueError("请分别保存笔记或确认复习")
         if self.classification:
             choices = {(c.scene, c.intent_zh) for c in self.confirmed_links}
             if len(choices) != 1:
